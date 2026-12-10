@@ -1030,7 +1030,10 @@ object StandaloneYouTubeJsPlayerManager {
             try {
                 val jsCode = cachedJavaScriptPlayerCode
                     ?: throw IllegalStateException("JavaScript player code is null")
-                val fnName = Regex("""(?:\.get\("n"\)\s*&&\s*([A-Za-z0-9_$]+)\(|[A-Za-z0-9_$]+\s*=\s*function\([A-Za-z0-9_$]+\)\s*\{[^}]*\.split\(""")""")
+                val fnName = Regex(
+                    """(?:\.get\("n"\)\s*&&\s*([A-Za-z0-9_$]+)\(|[A-Za-z0-9_$]+\s*=\s*function\([A-Za-z0-9_$]+\)\s*\{[^}]*\.split\("""" +
+                        "\"\")",
+                )
                     .find(jsCode)
                     ?.groupValues
                     ?.getOrNull(1)
