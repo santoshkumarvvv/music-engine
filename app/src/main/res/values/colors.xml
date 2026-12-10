@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_black">#09090B</color>
+    <color name="bg_pure_black">#000000</color>
+    <color name="surface_card">#151519</color>
+    <color name="surface_card_active">#1F1C12</color>
+    <color name="surface_player">#121216</color>
+    <color name="gold_primary">#D4AF37</color>
+    <color name="gold_bright">#FFD700</color>
+    <color name="gold_dim">#8A7020</color>
+    <color name="gold_stroke">#44D4AF37</color>
+    <color name="gold_badge_bg">#24D4AF37</color>
+    <color name="text_primary">#F5F5F7</color>
+    <color name="text_secondary">#A0A0AB</color>
+    <color name="text_muted">#6E6E77</color>
+</resources>

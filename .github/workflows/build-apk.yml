@@ -22,7 +22,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Android SDK Command-line Tools (Platform 33 & Build-Tools 34.0.0)
+      - name: Install Android SDK (Platform 33 & Build-Tools 34.0.0)
         run: |
           mkdir -p "$HOME/android-sdk/cmdline-tools"
           curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
@@ -35,11 +35,10 @@ jobs:
           yes | "$HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-33" "build-tools;34.0.0"
 
-      - name: Build Release APK
+      - name: Build Release APK with gradlew
         run: |
-          curl -sSL https://services.gradle.org/distributions/gradle-8.5-bin.zip -o gradle.zip
-          unzip -q gradle.zip
-          ./gradle-8.5/bin/gradle assembleRelease --no-daemon
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon -PversionName=1.0.${{ github.run_number }} -PversionCode=${{ github.run_number }}
           cp app/build/outputs/apk/release/*-release*.apk app-release.apk
 
       - name: Upload APK to GitHub Release

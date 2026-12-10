@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">InnerTube Music</string>
+    <string name="search_hint">गाने, सिंगर या एल्बम खोजें…</string>
+    <string name="home_header">Trending &amp; Home</string>
+    <string name="search_results_header">Search Results</string>
+    <string name="loading_tracks">Loading tracks…</string>
+    <string name="no_tracks_found">No songs found. Try another search.</string>
+    <string name="resolving_stream">Loading audio stream…</string>
+    <string name="update_title">New Update Available</string>
+    <string name="update_install">Download &amp; Install</string>
+    <string name="update_later">Later</string>
+</resources>
