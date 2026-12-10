@@ -21,6 +21,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
 
       - name: Install Android SDK (Platform 33 & Build-Tools 34.0.0)
         run: |
@@ -42,10 +43,19 @@ jobs:
           cp app/build/outputs/apk/release/*-release*.apk app-release.apk
 
       - name: Upload APK to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Release v1.0.${{ github.run_number }}
-          files: app-release.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" app-release.apk --clobber && exit 0
+            else
+              gh release create "$TAG" app-release.apk \
+                --title "Release $TAG" \
+                --notes "Automated release $TAG" && exit 0
+            fi
+            echo "Release upload attempt $attempt failed, retrying in 10s..."
+            sleep 10
+          done
+          exit 1
