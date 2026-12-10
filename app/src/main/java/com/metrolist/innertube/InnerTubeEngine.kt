@@ -14,6 +14,15 @@ import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.Parameters
+import io.ktor.http.URLBuilder
+import io.ktor.http.parseQueryString
+import java.net.Proxy
+import java.net.URL
+import java.util.regex.Pattern
+import org.mozilla.javascript.Context as RhinoContext
+import org.mozilla.javascript.Function as RhinoFunction
+import org.mozilla.javascript.Scriptable
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -179,6 +188,17 @@ data class YouTubeClient(
             androidSdkVersion = 30,
             clientNameHeaderId = "28",
             useSignatureTimestamp = false,
+        )
+
+        val TVHTML5_EMBEDDED = YouTubeClient(
+            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            clientVersion = "2.0",
+            userAgent = DESKTOP_USER_AGENT,
+            platform = null,
+            androidSdkVersion = null,
+            clientNameHeaderId = "85",
+            isEmbedded = true,
+            useSignatureTimestamp = true,
         )
     }
 }
@@ -899,6 +919,324 @@ private fun ShelfItemWrapper.toItem(): Item? {
 private fun RunsText.joinedText(): String =
     runs.joinToString(separator = "") { it.text.orEmpty() }
 
+fun interface JsCodeFetcher {
+    fun fetchText(url: String): String
+}
+
+fun interface JsFunctionRunner {
+    fun run(jsCode: String, functionName: String, vararg args: String): String?
+}
+
+class RhinoJsFunctionRunner : JsFunctionRunner {
+    override fun run(jsCode: String, functionName: String, vararg args: String): String? {
+        val cx = RhinoContext.enter()
+        return try {
+            cx.optimizationLevel = -1
+            val scope: Scriptable = cx.initStandardObjects()
+            cx.evaluateString(scope, jsCode, "extracted_fn.js", 1, null)
+
+            val fnObj = scope.get(functionName, scope) as? RhinoFunction
+                ?: error("Function '$functionName' not found")
+
+            val jsArgs = args.map { RhinoContext.javaToJS(it, scope) }.toTypedArray()
+            val result = fnObj.call(cx, scope, scope, jsArgs)
+            RhinoContext.toString(result)
+        } finally {
+            RhinoContext.exit()
+        }
+    }
+}
+
+object StandaloneYouTubeJsPlayerManager {
+    private val cachedThrottlingParameters = HashMap<String, String>()
+    private val throttlingParamPattern: Pattern =
+        Pattern.compile("""[?&]n=([^&]+)""")
+    private val embeddedBaseJsUrlPattern: Pattern =
+        Pattern.compile(""""jsUrl"\s*:\s*"([^"]+base\.js[^"]*)"""")
+
+    @Volatile
+    private var cachedJavaScriptPlayerCode: String? = null
+
+    @Volatile
+    private var cachedSignatureDeobfuscationFunction: String? = null
+
+    @Volatile
+    private var cachedSignatureTimestamp: Int? = null
+
+    @Volatile
+    private var cachedThrottlingDeobfuscationFunction: String? = null
+
+    @Volatile
+    private var cachedThrottlingDeobfuscationFunctionName: String? = null
+
+    private var sigDeobFuncExtractionEx: Exception? = null
+    private var sigTimestampExtractionEx: Exception? = null
+    private var throttlingDeobfFuncExtractionEx: Exception? = null
+
+    private var jsFetcher: JsCodeFetcher = JsCodeFetcher { url -> URL(url).readText() }
+    private var jsRunner: JsFunctionRunner? = null
+
+    fun configure(
+        jsFetcher: JsCodeFetcher? = null,
+        jsRunner: JsFunctionRunner? = null,
+    ) {
+        jsFetcher?.let { this.jsFetcher = it }
+        jsRunner?.let { this.jsRunner = it }
+    }
+
+    fun configureWithRhino(
+        jsFetcher: JsCodeFetcher? = null,
+    ) {
+        configure(
+            jsFetcher = jsFetcher,
+            jsRunner = RhinoJsFunctionRunner(),
+        )
+    }
+
+    fun resetCache() {
+        cachedJavaScriptPlayerCode = null
+        cachedSignatureDeobfuscationFunction = null
+        cachedSignatureTimestamp = null
+        cachedThrottlingDeobfuscationFunction = null
+        cachedThrottlingDeobfuscationFunctionName = null
+        sigDeobFuncExtractionEx = null
+        sigTimestampExtractionEx = null
+        throttlingDeobfFuncExtractionEx = null
+        cachedThrottlingParameters.clear()
+    }
+
+    fun extractBaseJsUrl(videoId: String, iframeResourceUrl: String? = null): String {
+        val rawUrl = iframeResourceUrl?.takeIf { it.isNotBlank() } ?: run {
+            val embedHtml = jsFetcher.fetchText("https://www.youtube.com/embed/$videoId")
+            val scriptSrcMatch = Regex("""<script[^>]+src=["']([^"']*base\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+                .find(embedHtml)
+                ?.groupValues
+                ?.getOrNull(1)
+            if (!scriptSrcMatch.isNullOrBlank()) {
+                scriptSrcMatch
+            } else {
+                val matcher = embeddedBaseJsUrlPattern.matcher(embedHtml)
+                if (!matcher.find()) {
+                    throw IllegalStateException("Embedded watch page didn't provide JavaScript base player's URL")
+                }
+                (matcher.group(1) ?: "").replace("\\/", "/")
+            }
+        }
+
+        val normalizedUrl = when {
+            rawUrl.startsWith("//") -> "https:$rawUrl"
+            rawUrl.startsWith("/") -> "https://www.youtube.com$rawUrl"
+            else -> rawUrl
+        }
+        URL(normalizedUrl)
+        return normalizedUrl
+    }
+
+    fun extractJavaScriptCodeIfNeeded(videoId: String, iframeResourceUrl: String? = null) {
+        if (cachedJavaScriptPlayerCode != null) return
+        val baseJsUrl = extractBaseJsUrl(videoId, iframeResourceUrl)
+        cachedJavaScriptPlayerCode = jsFetcher.fetchText(baseJsUrl)
+    }
+
+    fun extractSignatureFunction(playerJs: String): String {
+        val entryMatch = Regex(
+            """\b([A-Za-z0-9_$]+)\s*=\s*function\(\s*([A-Za-z0-9_$]+)\s*\)\s*\{\s*\2\s*=\s*\2\.split\(["']["']\)\s*;([\s\S]*?)return\s+\2\.join\(["']["']\)\s*\}"""
+        ).find(playerJs)
+            ?: throw IllegalStateException("Could not parse signature deobfuscation function")
+
+        val helperObjName = Regex("""([A-Za-z0-9_$]+)\.[A-Za-z0-9_$]+\(""")
+            .find(entryMatch.groupValues[3])
+            ?.groupValues
+            ?.getOrNull(1)
+
+        val helperObjCode = helperObjName?.let { name ->
+            Regex("""var\s+${Regex.escape(name)}\s*=\s*\{[\s\S]*?\n\};""")
+                .find(playerJs)
+                ?.value
+                .orEmpty()
+        }.orEmpty()
+
+        val rawFnBody = entryMatch.value.replaceFirst(
+            Regex("""^function\s+[A-Za-z0-9_$]+"""),
+            "function deobfuscate"
+        )
+        val normalizedFn = if (rawFnBody.trimStart().startsWith("function ")) {
+            rawFnBody
+        } else {
+            "function deobfuscate(${entryMatch.groupValues[2]}) { ${entryMatch.groupValues[2]} = ${entryMatch.groupValues[2]}.split(\"\");${entryMatch.groupValues[3]}return ${entryMatch.groupValues[2]}.join(\"\"); }"
+        }
+
+        return buildString {
+            if (helperObjCode.isNotBlank()) {
+                appendLine(helperObjCode)
+            }
+            appendLine(normalizedFn)
+        }
+    }
+
+    fun deobfuscateSignature(videoId: String, signature: String): String? {
+        sigDeobFuncExtractionEx?.let { throw it }
+        extractJavaScriptCodeIfNeeded(videoId)
+
+        if (cachedSignatureDeobfuscationFunction == null) {
+            try {
+                val jsCode = cachedJavaScriptPlayerCode
+                    ?: throw IllegalStateException("JavaScript player code is null")
+                cachedSignatureDeobfuscationFunction = extractSignatureFunction(jsCode)
+            } catch (e: Exception) {
+                sigDeobFuncExtractionEx = e
+                throw e
+            }
+        }
+
+        return try {
+            val runner = jsRunner
+                ?: throw IllegalStateException("JsFunctionRunner is not configured")
+            runner.run(cachedSignatureDeobfuscationFunction!!, "deobfuscate", signature).orEmpty()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getSignatureTimestamp(videoId: String): Int? {
+        cachedSignatureTimestamp?.let { return it }
+        sigTimestampExtractionEx?.let { throw it }
+
+        extractJavaScriptCodeIfNeeded(videoId)
+        try {
+            val jsCode = cachedJavaScriptPlayerCode
+                ?: throw IllegalStateException("JavaScript player code is null")
+            val match = Regex("""(?:signatureTimestamp|sts)\s*:\s*(\d+)""").find(jsCode)
+                ?: throw IllegalStateException("Could not find signature timestamp")
+            cachedSignatureTimestamp = match.groupValues[1].toInt()
+        } catch (e: Exception) {
+            sigTimestampExtractionEx = e
+            throw e
+        }
+        return cachedSignatureTimestamp
+    }
+
+    fun getUrlWithThrottlingParameterDeobfuscated(videoId: String, streamUrl: String): String? {
+        if (!streamUrl.contains("&n=") && !streamUrl.contains("?n=")) {
+            return streamUrl
+        }
+        val matcher = throttlingParamPattern.matcher(streamUrl)
+        val nParam = if (matcher.find()) matcher.group(1) else null
+        if (nParam.isNullOrEmpty()) {
+            return streamUrl
+        }
+
+        cachedThrottlingParameters[nParam]?.let { cachedDeobf ->
+            return streamUrl.replace(nParam, cachedDeobf)
+        }
+
+        extractJavaScriptCodeIfNeeded(videoId)
+        throttlingDeobfFuncExtractionEx?.let { throw it }
+
+        if (cachedThrottlingDeobfuscationFunction == null) {
+            try {
+                val jsCode = cachedJavaScriptPlayerCode
+                    ?: throw IllegalStateException("JavaScript player code is null")
+                val fnName = Regex(
+                    """(?:\.get\("n"\)\s*&&\s*([A-Za-z0-9_$]+)\(|[A-Za-z0-9_$]+\s*=\s*function\([A-Za-z0-9_$]+\)\s*\{[^}]*\.split\("""" +
+                        "\"\")",
+                )
+                    .find(jsCode)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?: throw IllegalStateException("Could not find throttling function name")
+                val fnDef = Regex("""(?:function\s+${Regex.escape(fnName)}|(?:var|let|const)\s+${Regex.escape(fnName)}\s*=\s*function)\s*\([^)]*\)\s*\{[\s\S]*?\n\}""")
+                    .find(jsCode)
+                    ?.value
+                    ?: throw IllegalStateException("Could not extract throttling function body")
+
+                cachedThrottlingDeobfuscationFunctionName = fnName
+                cachedThrottlingDeobfuscationFunction = fnDef
+            } catch (e: Exception) {
+                throttlingDeobfFuncExtractionEx = e
+                throw e
+            }
+        }
+
+        return try {
+            val runner = jsRunner
+                ?: throw IllegalStateException("JsFunctionRunner is not configured")
+            val fnCode = cachedThrottlingDeobfuscationFunction!!
+            val fnName = cachedThrottlingDeobfuscationFunctionName!!
+            val deobfN = runner.run(fnCode, fnName, nParam)
+            if (deobfN.isNullOrEmpty()) {
+                throw IllegalStateException("Extracted n-parameter is empty")
+            }
+            cachedThrottlingParameters[nParam] = deobfN
+            streamUrl.replace(nParam, deobfN)
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+fun interface SignatureDeobfuscator {
+    fun deobfuscate(playerJs: String, signature: String): String
+}
+
+fun interface ThrottlingParameterDeobfuscator {
+    fun deobfuscateUrl(playerJs: String, streamUrl: String): String
+}
+
+object StandaloneSignatureCipher {
+    @Volatile
+    private var isInitialized = false
+
+    private var proxy: Proxy? = null
+    private var proxyAuth: String? = null
+    private var signatureDeobfuscator: SignatureDeobfuscator = SignatureDeobfuscator { _, sig -> sig }
+    private var throttlingDeobfuscator: ThrottlingParameterDeobfuscator =
+        ThrottlingParameterDeobfuscator { _, url -> url }
+
+    fun init(
+        proxy: Proxy? = null,
+        proxyAuth: String? = null,
+        signatureDeobfuscator: SignatureDeobfuscator? = null,
+        throttlingDeobfuscator: ThrottlingParameterDeobfuscator? = null,
+    ) {
+        if (isInitialized) return
+        this.proxy = proxy
+        this.proxyAuth = proxyAuth
+        signatureDeobfuscator?.let { this.signatureDeobfuscator = it }
+        throttlingDeobfuscator?.let { this.throttlingDeobfuscator = it }
+        isInitialized = true
+    }
+
+    fun resolveFormatUrl(format: Format, videoId: String): String? {
+        init()
+        return try {
+            val baseUrl = format.url ?: run {
+                val cipher = format.signatureCipher ?: return null
+                val params: Parameters = parseQueryString(cipher)
+                val encryptedSignature = params["s"]
+                    ?: throw IllegalStateException("Could not parse cipher signature")
+                val signatureParam = params["sp"]
+                    ?: throw IllegalStateException("Could not parse cipher signature parameter")
+                val rawUrl = params["url"]
+                    ?: throw IllegalStateException("Could not parse cipher url")
+
+                val decipheredSignature =
+                    StandaloneYouTubeJsPlayerManager.deobfuscateSignature(videoId, encryptedSignature)
+                        ?: signatureDeobfuscator.deobfuscate(videoId, encryptedSignature)
+
+                URLBuilder(rawUrl).apply {
+                    parameters[signatureParam] = decipheredSignature
+                }.buildString()
+            }
+
+            StandaloneYouTubeJsPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, baseUrl)
+                ?: throttlingDeobfuscator.deobfuscateUrl(videoId, baseUrl)
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
 suspend fun resolvePlayableAudioStreamUrl(
     innerTube: InnerTube,
     videoId: String,
@@ -912,10 +1250,13 @@ suspend fun resolvePlayableAudioStreamUrl(
         client
     }
 
-    val playerClients = listOf(primaryClient, YouTubeClient.ANDROID_VR_STREAM)
+    val directClients = listOf(primaryClient, YouTubeClient.ANDROID_VR_STREAM)
         .distinctBy { "${it.clientName}:${it.clientVersion}" }
 
-    for (candidateClient in playerClients) {
+    val cipherCandidates = mutableListOf<Format>()
+
+    // Pass 1: Direct URL only (skip signatureCipher), pick highest bitrate audio/*
+    for (candidateClient in directClients) {
         val response = try {
             innerTube.player(
                 client = candidateClient,
@@ -925,25 +1266,75 @@ suspend fun resolvePlayableAudioStreamUrl(
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.e("InnerTubeEngine", "resolvePlayableAudioStreamUrl: player failed for ${candidateClient.clientName}/${candidateClient.clientVersion}", e)
+            Log.e(
+                "InnerTubeEngine",
+                "resolvePlayableAudioStreamUrl: direct player failed for ${candidateClient.clientName}/${candidateClient.clientVersion}",
+                e,
+            )
             null
         } ?: continue
 
-        val directAudioFormat = (
+        val allAudio = (
             response.streamingData?.adaptiveFormats.orEmpty() +
                 response.streamingData?.formats.orEmpty()
             )
             .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
+
+        val bestDirect = allAudio
             .filter { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
             .maxByOrNull { it.bitrate }
 
-        val directUrl = directAudioFormat?.url
-        if (!directUrl.isNullOrBlank()) {
-            return directUrl
+        if (!bestDirect?.url.isNullOrBlank()) {
+            return bestDirect!!.url
         }
+
+        cipherCandidates += allAudio.filter { !it.signatureCipher.isNullOrBlank() }
     }
 
-    return null
+    // Pass 2: 404 / no direct URL fallback -> Rhino signature decipher path with retry
+    return try {
+        withRetry(times = 2, delayMillis = 500L) {
+            StandaloneYouTubeJsPlayerManager.configureWithRhino()
+            StandaloneSignatureCipher.init()
+
+            val formatsToDecipher = if (cipherCandidates.isNotEmpty()) {
+                cipherCandidates.sortedByDescending { it.bitrate }
+            } else {
+                val sts = try {
+                    StandaloneYouTubeJsPlayerManager.getSignatureTimestamp(videoId)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.e("InnerTubeEngine", "getSignatureTimestamp failed", e)
+                    null
+                }
+                val fallbackResp = innerTube.player(
+                    client = YouTubeClient.TVHTML5_EMBEDDED,
+                    videoId = videoId,
+                    playlistId = playlistId,
+                    signatureTimestamp = sts,
+                    poToken = poToken,
+                )
+                (
+                    fallbackResp.streamingData?.adaptiveFormats.orEmpty() +
+                        fallbackResp.streamingData?.formats.orEmpty()
+                    )
+                    .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
+                    .sortedByDescending { it.bitrate }
+            }
+
+            for (format in formatsToDecipher) {
+                val resolved = StandaloneSignatureCipher.resolveFormatUrl(format, videoId)
+                if (!resolved.isNullOrBlank()) {
+                    return@withRetry resolved
+                }
+            }
+            throw IllegalStateException("No playable audio URL resolved via signature decipher fallback")
+        }
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Log.e("InnerTubeEngine", "resolvePlayableAudioStreamUrl: signature decipher fallback failed", e)
+        null
+    }
 }
 
 fun main() = runBlocking {
