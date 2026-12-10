@@ -1,5 +1,8 @@
 package com.metrolist.innertube
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -114,8 +117,8 @@ data class YouTubeLocale(
 
 data class YouTubeClient(
     val clientName: String = "WEB",
-    val clientVersion: String = "2.20241010.00.00",
-    val userAgent: String = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+    val clientVersion: String = "2.20241127.01.00",
+    val userAgent: String = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     val isEmbedded: Boolean = false,
     val useSignatureTimestamp: Boolean = false,
     val useWebPoTokens: Boolean = false,
@@ -138,8 +141,8 @@ data class YouTubeClient(
     companion object {
         val WEB = YouTubeClient(
             clientName = "WEB",
-            clientVersion = "2.20241010.00.00",
-            userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+            clientVersion = "2.20241127.01.00",
+            userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             useSignatureTimestamp = true,
         )
     }
@@ -452,7 +455,8 @@ suspend fun <T> withRetry(
     while (true) {
         try {
             return block()
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
             if (attemptsLeft <= 0) throw e
             attemptsLeft--
             delay(delayMillis)
@@ -468,10 +472,36 @@ class InnerTube(
     private val authorization: String? = null,
     private val baseUrl: String = "https://music.youtube.com/youtubei/v1/",
 ) {
-    suspend fun generateVisitorData(client: YouTubeClient = YouTubeClient.WEB): String? {
+    companion object {
+        private const val TAG = "InnerTubeEngine"
+
+        private val jsonParser = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
+
+        private val sharedHttpClient: HttpClient by lazy {
+            HttpClient(OkHttp) {
+                install(ContentNegotiation) {
+                    json(jsonParser)
+                }
+            }
+        }
+
+        val instance: InnerTube by lazy {
+            InnerTube(
+                httpClient = sharedHttpClient,
+                locale = YouTubeLocale(hl = "en", gl = "IN"),
+            )
+        }
+    }
+
+    suspend fun generateVisitorData(client: YouTubeClient = YouTubeClient.WEB): String {
         visitorData?.takeIf { it.isNotBlank() }?.let { return it }
 
-        val fromBrowse = runCatching {
+        var lastError: Exception? = null
+
+        val fromBrowse: String? = try {
             val probeBody = BrowseBody(
                 context = client.toContext(
                     locale = locale,
@@ -488,14 +518,19 @@ class InnerTube(
                 }.body()
             }
             probeResponse.responseContext?.visitorData?.takeIf { it.isNotBlank() }
-        }.getOrNull()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            lastError = e
+            Log.e(TAG, "generateVisitorData: browse probe failed", e)
+            null
+        }
 
         if (fromBrowse != null) {
             visitorData = fromBrowse
             return fromBrowse
         }
 
-        val fromPage = runCatching {
+        val fromPage: String? = try {
             val html = withRetry(times = 2, delayMillis = 500L) {
                 httpClient.get("https://music.youtube.com/") {
                     header("User-Agent", client.userAgent)
@@ -504,12 +539,22 @@ class InnerTube(
             Regex(""""VISITOR_DATA"\s*:\s*"([^"]+)"""").find(html)?.groupValues?.getOrNull(1)
                 ?: Regex("""ytcfg\.set\(\s*\{[^}]*"VISITOR_DATA"\s*:\s*"([^"]+)"""").find(html)
                     ?.groupValues?.getOrNull(1)
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            lastError = e
+            Log.e(TAG, "generateVisitorData: HTML page fetch failed", e)
+            null
+        }?.takeIf { it.isNotBlank() }
 
         if (fromPage != null) {
             visitorData = fromPage
+            return fromPage
         }
-        return fromPage
+
+        throw IllegalStateException(
+            "Failed to generate visitorData from both browse probe and HTML page",
+            lastError,
+        )
     }
 
     suspend fun player(
@@ -580,19 +625,28 @@ class InnerTube(
             continuation = continuationToken,
         )
 
-        val response: BrowseResponse = withRetry(times = 2, delayMillis = 500L) {
-            httpClient.post {
+        val (rawBody, response) = withRetry(times = 2, delayMillis = 500L) {
+            val raw = httpClient.post {
                 url("${baseUrl.trimEnd('/')}/browse")
                 applyYouTubeClient(client = client, includeAuth = true)
                 setBody(body)
-            }.body()
+            }.bodyAsText()
+            val decoded = jsonParser.decodeFromString(BrowseResponse.serializer(), raw)
+            raw to decoded
         }
 
         response.responseContext?.visitorData?.takeIf { it.isNotBlank() }?.let {
             visitorData = it
         }
 
-        return parseBrowseResponse(response, strategy)
+        val parsedPage = parseBrowseResponse(response, strategy)
+        if (parsedPage.sections.isEmpty()) {
+            Log.d(
+                TAG,
+                "browse($browseId) returned empty sections. Raw response (first 500 chars): ${rawBody.take(500)}",
+            )
+        }
+        return parsedPage
     }
 
     suspend fun search(

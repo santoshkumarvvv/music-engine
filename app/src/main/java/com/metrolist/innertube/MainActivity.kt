@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.Log
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -28,6 +29,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.imageview.ShapeableImageView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -503,11 +505,11 @@ class MainActivity : AppCompatActivity() {
     private fun loadHomeContent() {
         lifecycleScope.launch {
             layoutHomeLoading.visibility = View.VISIBLE
-            val loadedTracks = withContext(Dispatchers.IO) {
-                val combined = linkedMapOf<String, TrackItem>()
+            try {
+                val loadedTracks = withContext(Dispatchers.IO) {
+                    val combined = linkedMapOf<String, TrackItem>()
 
-                runCatching {
-                    val browsePage = MusicPlayerController.innerTube.browse(
+                    val browsePage = InnerTube.instance.browse(
                         client = YouTubeClient.WEB,
                         browseId = "FEmusic_home",
                     )
@@ -525,11 +527,9 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
-                }
 
-                if (combined.size < 14) {
-                    runCatching {
-                        val searchResult = MusicPlayerController.innerTube.search(
+                    if (combined.size < 14) {
+                        val searchResult = InnerTube.instance.search(
                             query = "Arijit Singh The Weeknd Atif Aslam trending songs",
                             client = YouTubeClient.WEB,
                         )
@@ -539,21 +539,30 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+
+                    combined.values.toList()
                 }
 
-                combined.values.toList()
-            }
+                if (loadedTracks.isNotEmpty()) {
+                    homeTracks = loadedTracks
+                    bindFeaturedTrack(loadedTracks.first())
+                    val pickedList = loadedTracks.drop(1).take(10).ifEmpty { loadedTracks.take(10) }
+                    pickedAdapter.submitList(pickedList)
 
-            layoutHomeLoading.visibility = View.GONE
-            if (loadedTracks.isNotEmpty()) {
-                homeTracks = loadedTracks
-                bindFeaturedTrack(loadedTracks.first())
-                val pickedList = loadedTracks.drop(1).take(10).ifEmpty { loadedTracks.take(10) }
-                pickedAdapter.submitList(pickedList)
-
-                homeArtists = deriveArtistsFromTracks(loadedTracks)
-                homeArtistsAdapter.submitList(homeArtists)
-                MusicPlayerController.updateHomeCache(homeTracks, homeArtists)
+                    homeArtists = deriveArtistsFromTracks(loadedTracks)
+                    homeArtistsAdapter.submitList(homeArtists)
+                    MusicPlayerController.updateHomeCache(homeTracks, homeArtists)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e("MainActivity", "loadHomeContent failed", e)
+                Toast.makeText(
+                    this@MainActivity,
+                    "Load failed: ${e.message}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } finally {
+                layoutHomeLoading.visibility = View.GONE
             }
         }
     }
@@ -612,9 +621,9 @@ class MainActivity : AppCompatActivity() {
             pbSearchLoading.visibility = View.VISIBLE
             tvSearchEmpty.visibility = View.GONE
 
-            val results = withContext(Dispatchers.IO) {
-                runCatching {
-                    val response = MusicPlayerController.innerTube.search(
+            try {
+                val results = withContext(Dispatchers.IO) {
+                    val response = InnerTube.instance.search(
                         query = query,
                         client = YouTubeClient.WEB,
                     )
@@ -625,16 +634,28 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     unique.values.toList()
-                }.getOrDefault(emptyList())
-            }
+                }
 
-            pbSearchLoading.visibility = View.GONE
-            searchAdapter.submitList(results)
-            if (results.isEmpty()) {
+                searchAdapter.submitList(results)
+                if (results.isEmpty()) {
+                    tvSearchEmpty.text = getString(R.string.no_tracks_found)
+                    tvSearchEmpty.visibility = View.VISIBLE
+                } else {
+                    tvSearchEmpty.visibility = View.GONE
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e("MainActivity", "triggerSearch failed for query=$query", e)
+                Toast.makeText(
+                    this@MainActivity,
+                    "Load failed: ${e.message}",
+                    Toast.LENGTH_LONG,
+                ).show()
+                searchAdapter.submitList(emptyList())
                 tvSearchEmpty.text = getString(R.string.no_tracks_found)
                 tvSearchEmpty.visibility = View.VISIBLE
-            } else {
-                tvSearchEmpty.visibility = View.GONE
+            } finally {
+                pbSearchLoading.visibility = View.GONE
             }
         }
     }
