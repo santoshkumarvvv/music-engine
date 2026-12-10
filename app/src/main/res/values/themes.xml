@@ -5,8 +5,27 @@
         <item name="colorOnPrimary">@color/bg_pure_black</item>
         <item name="colorSecondary">@color/gold_bright</item>
         <item name="colorOnSecondary">@color/bg_pure_black</item>
-        <item name="android:windowBackground">@color/bg_black</item>
+        <item name="android:windowBackground">@color/bg_pure_black</item>
         <item name="android:statusBarColor">@color/bg_pure_black</item>
         <item name="android:navigationBarColor">@color/bg_pure_black</item>
+        <item name="android:windowActivityTransitions">true</item>
+        <item name="android:windowContentTransitions">true</item>
+        <item name="android:windowSharedElementEnterTransition">@transition/shared_avatar_transition</item>
+        <item name="android:windowSharedElementReturnTransition">@transition/shared_avatar_transition</item>
+    </style>
+
+    <style name="ShapeCircle">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <style name="ShapeRoundedSquare12">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">12dp</item>
+    </style>
+
+    <style name="ShapeRoundedSquare24">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
     </style>
 </resources>

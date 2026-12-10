@@ -3,15 +3,19 @@ package com.metrolist.innertube
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
-import com.google.android.material.card.MaterialCardView
 
 class SongAdapter(
     private val onSongClick: (position: Int, track: TrackItem) -> Unit,
+    private val onPlayNextClick: (track: TrackItem) -> Unit = {},
+    private val onToggleStarClick: (track: TrackItem) -> Unit = {},
+    private val onOpenArtistClick: (artistName: String, thumbnail: String?, anchorView: View) -> Unit = { _, _, _ -> },
 ) : RecyclerView.Adapter<SongAdapter.SongViewHolder>() {
 
     private val items = mutableListOf<TrackItem>()
@@ -26,24 +30,16 @@ class SongAdapter(
     fun getItems(): List<TrackItem> = items.toList()
 
     fun setPlayingVideoId(videoId: String?) {
+        if (playingVideoId == videoId) return
         val oldId = playingVideoId
         playingVideoId = videoId
         if (oldId != null) {
-            val oldIndex = items.indexOfFirst { it.videoId == oldId }
-            if (oldIndex >= 0) notifyItemChanged(oldIndex)
+            val oldIdx = items.indexOfFirst { it.videoId == oldId }
+            if (oldIdx >= 0) notifyItemChanged(oldIdx)
         }
         if (videoId != null) {
-            val newIndex = items.indexOfFirst { it.videoId == videoId }
-            if (newIndex >= 0) notifyItemChanged(newIndex)
-        }
-    }
-
-    fun updateTrackDuration(videoId: String, formattedDuration: String) {
-        if (formattedDuration.isBlank() || formattedDuration == "0:00") return
-        val index = items.indexOfFirst { it.videoId == videoId }
-        if (index >= 0 && items[index].duration != formattedDuration) {
-            items[index] = items[index].copy(duration = formattedDuration)
-            notifyItemChanged(index)
+            val newIdx = items.indexOfFirst { it.videoId == videoId }
+            if (newIdx >= 0) notifyItemChanged(newIdx)
         }
     }
 
@@ -56,28 +52,72 @@ class SongAdapter(
     override fun onBindViewHolder(holder: SongViewHolder, position: Int) {
         val track = items[position]
         val isPlaying = track.videoId == playingVideoId
-        holder.bind(track, isPlaying) {
-            val currentPos = holder.bindingAdapterPosition
-            if (currentPos != RecyclerView.NO_POSITION) {
-                onSongClick(currentPos, items[currentPos])
-            }
-        }
+        holder.bind(
+            track = track,
+            isPlaying = isPlaying,
+            onRowClick = {
+                val pos = holder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) {
+                    onSongClick(pos, items[pos])
+                }
+            },
+            onMenuClick = { anchor, thumbView ->
+                val context = anchor.context
+                val popup = PopupMenu(context, anchor)
+                val isStarred = MusicPlayerController.isTrackStarred(track.videoId)
+                popup.menu.add(0, 1, 0, "Play now")
+                popup.menu.add(0, 2, 1, "Play next")
+                popup.menu.add(0, 3, 2, if (isStarred) "Remove from Starred" else "Add to Starred")
+                popup.menu.add(0, 4, 3, "Go to artist")
+                popup.setOnMenuItemClickListener { menuItem ->
+                    when (menuItem.itemId) {
+                        1 -> {
+                            val pos = holder.bindingAdapterPosition
+                            if (pos != RecyclerView.NO_POSITION) onSongClick(pos, items[pos])
+                            true
+                        }
+                        2 -> {
+                            onPlayNextClick(track)
+                            true
+                        }
+                        3 -> {
+                            onToggleStarClick(track)
+                            true
+                        }
+                        4 -> {
+                            onOpenArtistClick(extractPrimaryArtistName(track.artist), track.thumbnail, thumbView)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                popup.show()
+            },
+        )
     }
 
     override fun getItemCount(): Int = items.size
 
     class SongViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        private val cardSong: MaterialCardView = itemView.findViewById(R.id.cardSong)
+        private val rowSongRoot: View = itemView.findViewById(R.id.rowSongRoot)
         private val ivThumbnail: ImageView = itemView.findViewById(R.id.ivThumbnail)
         private val tvTitle: TextView = itemView.findViewById(R.id.tvTitle)
         private val tvArtist: TextView = itemView.findViewById(R.id.tvArtist)
-        private val tvDuration: TextView = itemView.findViewById(R.id.tvDuration)
+        private val btnSongMenu: ImageButton = itemView.findViewById(R.id.btnSongMenu)
 
-        fun bind(track: TrackItem, isPlaying: Boolean, onClick: () -> Unit) {
-            val context = itemView.context
+        fun bind(
+            track: TrackItem,
+            isPlaying: Boolean,
+            onRowClick: () -> Unit,
+            onMenuClick: (anchor: View, thumbView: View) -> Unit,
+        ) {
+            val ctx = itemView.context
             tvTitle.text = track.title
-            tvArtist.text = track.artist
-            tvDuration.text = track.duration
+            tvArtist.text = if (track.duration != "--:--") {
+                "${track.artist} • ${track.duration}"
+            } else {
+                track.artist
+            }
 
             ivThumbnail.load(track.thumbnail) {
                 crossfade(true)
@@ -86,18 +126,13 @@ class SongAdapter(
             }
 
             if (isPlaying) {
-                cardSong.setCardBackgroundColor(ContextCompat.getColor(context, R.color.surface_card_active))
-                cardSong.strokeColor = ContextCompat.getColor(context, R.color.gold_primary)
-                cardSong.strokeWidth = (1.6f * context.resources.displayMetrics.density).toInt()
-                tvTitle.setTextColor(ContextCompat.getColor(context, R.color.gold_bright))
+                tvTitle.setTextColor(ContextCompat.getColor(ctx, R.color.gold_bright))
             } else {
-                cardSong.setCardBackgroundColor(ContextCompat.getColor(context, R.color.surface_card))
-                cardSong.strokeColor = ContextCompat.getColor(context, R.color.gold_stroke)
-                cardSong.strokeWidth = (1.0f * context.resources.displayMetrics.density).toInt()
-                tvTitle.setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                tvTitle.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
             }
 
-            cardSong.setOnClickListener { onClick() }
+            rowSongRoot.setOnClickListener { onRowClick() }
+            btnSongMenu.setOnClickListener { onMenuClick(btnSongMenu, ivThumbnail) }
         }
     }
 }

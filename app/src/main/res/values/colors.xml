@@ -1,16 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_black">#09090B</color>
     <color name="bg_pure_black">#000000</color>
-    <color name="surface_card">#151519</color>
-    <color name="surface_card_active">#1F1C12</color>
-    <color name="surface_player">#121216</color>
+    <color name="bg_gradient_top">#18181D</color>
+    <color name="bg_gradient_mid">#0A0A0D</color>
+    <color name="surface_card">#141418</color>
+    <color name="surface_card_active">#1E1B12</color>
+    <color name="surface_glass">#E815151B</color>
+    <color name="surface_nav_bar">#F2060608</color>
+    <color name="nav_pill_active">#24242C</color>
+    <color name="divider_subtle">#1EFFFFFF</color>
+    <color name="border_subtle">#2EFFFFFF</color>
+    <color name="border_white">#FFFFFFFF</color>
+
     <color name="gold_primary">#D4AF37</color>
     <color name="gold_bright">#FFD700</color>
     <color name="gold_dim">#8A7020</color>
-    <color name="gold_stroke">#44D4AF37</color>
-    <color name="gold_badge_bg">#24D4AF37</color>
-    <color name="text_primary">#F5F5F7</color>
-    <color name="text_secondary">#A0A0AB</color>
-    <color name="text_muted">#6E6E77</color>
+
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_secondary">#A0A0AC</color>
+    <color name="text_muted">#6E6E7A</color>
 </resources>

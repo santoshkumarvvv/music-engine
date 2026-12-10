@@ -1,6 +1,8 @@
 package com.metrolist.innertube
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -11,229 +13,366 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ProgressBar
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.annotation.OptIn
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.google.android.material.card.MaterialCardView
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.serialization.kotlinx.json.json
+import com.google.android.material.imageview.ShapeableImageView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var tvSectionLabel: TextView
+    private enum class MainTab { HOME, LIBRARY, SEARCH }
+
+    private var activeTab: MainTab = MainTab.HOME
+
+    // Screen containers
+    private lateinit var viewHome: View
+    private lateinit var viewLibrary: View
+    private lateinit var viewSearch: View
+
+    // Home views
+    private lateinit var btnProfile: ImageButton
+    private lateinit var layoutHomeLoading: View
+    private lateinit var cardFeatured: MaterialCardView
+    private lateinit var ivFeaturedBanner: ImageView
+    private lateinit var layoutFeaturedArtistBadge: View
+    private lateinit var ivFeaturedArtistLogo: ShapeableImageView
+    private lateinit var tvFeaturedArtistName: TextView
+    private lateinit var tvFeaturedTitle: TextView
+    private lateinit var btnFeaturedPlay: ImageButton
+    private lateinit var rvPickedForYou: RecyclerView
+    private lateinit var rvHomeArtists: RecyclerView
+
+    // Library views
+    private lateinit var btnLibraryMenu: ImageButton
+    private lateinit var rowLibPlaylists: View
+    private lateinit var rowLibAlbums: View
+    private lateinit var rowLibArtists: View
+    private lateinit var rowLibAllTracks: View
+    private lateinit var cardStarredContainer: View
+    private lateinit var ivStarredCardBg: ImageView
+    private lateinit var tvStarredCount: TextView
+    private lateinit var viewLibraryDetail: View
+    private lateinit var btnLibraryDetailBack: ImageButton
+    private lateinit var tvLibraryDetailTitle: TextView
+    private lateinit var rvLibraryDetail: RecyclerView
+    private lateinit var tvLibraryDetailEmpty: TextView
+
+    // Search views
     private lateinit var etSearch: EditText
     private lateinit var btnClearSearch: ImageButton
-    private lateinit var rvSongs: RecyclerView
-    private lateinit var layoutLoading: LinearLayout
-    private lateinit var tvLoadingStatus: TextView
-    private lateinit var tvEmptyState: TextView
+    private lateinit var rvSearchResults: RecyclerView
+    private lateinit var pbSearchLoading: ProgressBar
+    private lateinit var tvSearchEmpty: TextView
 
-    private lateinit var cardPlayerBar: MaterialCardView
-    private lateinit var ivPlayerThumb: ImageView
-    private lateinit var tvPlayerTitle: TextView
-    private lateinit var tvPlayerArtist: TextView
-    private lateinit var btnPrev: ImageButton
-    private lateinit var btnPlayPause: ImageButton
-    private lateinit var pbPlayerBuffering: ProgressBar
-    private lateinit var btnNext: ImageButton
-    private lateinit var tvCurrentTime: TextView
-    private lateinit var seekBar: SeekBar
-    private lateinit var tvTotalTime: TextView
+    // Bottom Navigation views
+    private lateinit var navTabHome: LinearLayout
+    private lateinit var navTabLibrary: LinearLayout
+    private lateinit var navTabSearch: LinearLayout
+    private lateinit var ivNavHome: ImageView
+    private lateinit var ivNavLibrary: ImageView
+    private lateinit var ivNavSearch: ImageView
+    private lateinit var tvNavHome: TextView
+    private lateinit var tvNavLibrary: TextView
+    private lateinit var tvNavSearch: TextView
 
-    private lateinit var songAdapter: SongAdapter
-    private var exoPlayer: ExoPlayer? = null
+    // Adapters
+    private lateinit var pickedAdapter: SongAdapter
+    private lateinit var homeArtistsAdapter: ArtistAvatarAdapter
+    private lateinit var searchAdapter: SongAdapter
+    private lateinit var libraryTrackAdapter: SongAdapter
+    private lateinit var libraryArtistsAdapter: ArtistAvatarAdapter
 
-    private val httpClient by lazy {
-        HttpClient(OkHttp) {
-            install(ContentNegotiation) {
-                json(
-                    Json {
-                        ignoreUnknownKeys = true
-                        isLenient = true
-                    }
-                )
-            }
-        }
-    }
-
-    private val innerTube by lazy {
-        InnerTube(
-            httpClient = httpClient,
-            locale = YouTubeLocale(hl = "en", gl = "IN"),
-        )
-    }
-
+    private var featuredTrack: TrackItem? = null
     private var homeTracks: List<TrackItem> = emptyList()
-    private val playbackQueue = mutableListOf<TrackItem>()
-    private var currentQueueIndex: Int = -1
-
+    private var homeArtists: List<ArtistProfile> = emptyList()
     private var searchJob: Job? = null
-    private var streamResolveJob: Job? = null
-    private var progressUpdateJob: Job? = null
-    private var isUserSeeking: Boolean = false
-
-    companion object {
-        private val FALLBACK_CLIENTS = listOf(
-            YouTubeClient.WEB,
-            YouTubeClient(
-                clientName = "ANDROID_VR",
-                clientVersion = "1.43.32",
-                userAgent = "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
-                useSignatureTimestamp = false,
-            ),
-            YouTubeClient(
-                clientName = "IOS",
-                clientVersion = "19.29.1",
-                userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
-                useSignatureTimestamp = false,
-            ),
-        )
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        bindViews()
-        setupRecyclerView()
-        setupExoPlayer()
-        setupSearchBar()
-        setupPlayerControls()
-        startProgressTicker()
+        MusicPlayerController.initialize(this)
 
-        checkForAppUpdateOnStart()
-        loadInitialHomeTracks()
+        bindViews()
+        setupAdapters()
+        setupHomeInteractions()
+        setupLibraryInteractions()
+        setupSearchInteractions()
+        setupBottomNavigation()
+        MiniPlayerBinder(findViewById(android.R.id.content), this)
+        setupBackNavigation()
+
+        observeSharedState()
+        checkForAppUpdateOnStart(showUpToDateToast = false)
+        loadHomeContent()
     }
 
     private fun bindViews() {
-        tvSectionLabel = findViewById(R.id.tvSectionLabel)
+        viewHome = findViewById(R.id.viewHome)
+        viewLibrary = findViewById(R.id.viewLibrary)
+        viewSearch = findViewById(R.id.viewSearch)
+
+        btnProfile = findViewById(R.id.btnProfile)
+        layoutHomeLoading = findViewById(R.id.layoutHomeLoading)
+        cardFeatured = findViewById(R.id.cardFeatured)
+        ivFeaturedBanner = findViewById(R.id.ivFeaturedBanner)
+        layoutFeaturedArtistBadge = findViewById(R.id.layoutFeaturedArtistBadge)
+        ivFeaturedArtistLogo = findViewById(R.id.ivFeaturedArtistLogo)
+        tvFeaturedArtistName = findViewById(R.id.tvFeaturedArtistName)
+        tvFeaturedTitle = findViewById(R.id.tvFeaturedTitle)
+        btnFeaturedPlay = findViewById(R.id.btnFeaturedPlay)
+        rvPickedForYou = findViewById(R.id.rvPickedForYou)
+        rvHomeArtists = findViewById(R.id.rvHomeArtists)
+
+        btnLibraryMenu = findViewById(R.id.btnLibraryMenu)
+        rowLibPlaylists = findViewById(R.id.rowLibPlaylists)
+        rowLibAlbums = findViewById(R.id.rowLibAlbums)
+        rowLibArtists = findViewById(R.id.rowLibArtists)
+        rowLibAllTracks = findViewById(R.id.rowLibAllTracks)
+        cardStarredContainer = findViewById(R.id.cardStarredContainer)
+        ivStarredCardBg = findViewById(R.id.ivStarredCardBg)
+        tvStarredCount = findViewById(R.id.tvStarredCount)
+        viewLibraryDetail = findViewById(R.id.viewLibraryDetail)
+        btnLibraryDetailBack = findViewById(R.id.btnLibraryDetailBack)
+        tvLibraryDetailTitle = findViewById(R.id.tvLibraryDetailTitle)
+        rvLibraryDetail = findViewById(R.id.rvLibraryDetail)
+        tvLibraryDetailEmpty = findViewById(R.id.tvLibraryDetailEmpty)
+
         etSearch = findViewById(R.id.etSearch)
         btnClearSearch = findViewById(R.id.btnClearSearch)
-        rvSongs = findViewById(R.id.rvSongs)
-        layoutLoading = findViewById(R.id.layoutLoading)
-        tvLoadingStatus = findViewById(R.id.tvLoadingStatus)
-        tvEmptyState = findViewById(R.id.tvEmptyState)
+        rvSearchResults = findViewById(R.id.rvSearchResults)
+        pbSearchLoading = findViewById(R.id.pbSearchLoading)
+        tvSearchEmpty = findViewById(R.id.tvSearchEmpty)
 
-        cardPlayerBar = findViewById(R.id.cardPlayerBar)
-        ivPlayerThumb = findViewById(R.id.ivPlayerThumb)
-        tvPlayerTitle = findViewById(R.id.tvPlayerTitle)
-        tvPlayerArtist = findViewById(R.id.tvPlayerArtist)
-        btnPrev = findViewById(R.id.btnPrev)
-        btnPlayPause = findViewById(R.id.btnPlayPause)
-        pbPlayerBuffering = findViewById(R.id.pbPlayerBuffering)
-        btnNext = findViewById(R.id.btnNext)
-        tvCurrentTime = findViewById(R.id.tvCurrentTime)
-        seekBar = findViewById(R.id.seekBar)
-        tvTotalTime = findViewById(R.id.tvTotalTime)
+        navTabHome = findViewById(R.id.navTabHome)
+        navTabLibrary = findViewById(R.id.navTabLibrary)
+        navTabSearch = findViewById(R.id.navTabSearch)
+        ivNavHome = findViewById(R.id.ivNavHome)
+        ivNavLibrary = findViewById(R.id.ivNavLibrary)
+        ivNavSearch = findViewById(R.id.ivNavSearch)
+        tvNavHome = findViewById(R.id.tvNavHome)
+        tvNavLibrary = findViewById(R.id.tvNavLibrary)
+        tvNavSearch = findViewById(R.id.tvNavSearch)
     }
 
-    private fun setupRecyclerView() {
-        songAdapter = SongAdapter { position, _ ->
-            val displayedTracks = songAdapter.getItems()
-            if (displayedTracks.isNotEmpty() && position in displayedTracks.indices) {
-                playbackQueue.clear()
-                playbackQueue.addAll(displayedTracks)
-                playTrackAtQueueIndex(position)
+
+    private fun setupAdapters() {
+        pickedAdapter = SongAdapter(
+            onSongClick = { position, _ ->
+                val list = pickedAdapter.getItems()
+                if (list.isNotEmpty()) MusicPlayerController.playQueue(list, position)
+            },
+            onPlayNextClick = { track ->
+                MusicPlayerController.enqueuePlayNext(track)
+                Toast.makeText(this, "Playing next: ${track.title}", Toast.LENGTH_SHORT).show()
+            },
+            onToggleStarClick = { track ->
+                val starred = MusicPlayerController.toggleStarTrack(track)
+                Toast.makeText(
+                    this,
+                    if (starred) "Added to Starred" else "Removed from Starred",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onOpenArtistClick = { artistName, thumb, anchor ->
+                ArtistDetailActivity.launch(this, artistName, thumb, anchor)
+            },
+        )
+        rvPickedForYou.layoutManager = LinearLayoutManager(this)
+        rvPickedForYou.adapter = pickedAdapter
+
+        homeArtistsAdapter = ArtistAvatarAdapter(forceCircular = false) { artist, avatarView ->
+            ArtistDetailActivity.launch(this, artist.name, artist.avatarUrl, avatarView)
+        }
+        rvHomeArtists.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        rvHomeArtists.adapter = homeArtistsAdapter
+
+        searchAdapter = SongAdapter(
+            onSongClick = { position, _ ->
+                val list = searchAdapter.getItems()
+                if (list.isNotEmpty()) MusicPlayerController.playQueue(list, position)
+            },
+            onPlayNextClick = { track ->
+                MusicPlayerController.enqueuePlayNext(track)
+                Toast.makeText(this, "Playing next: ${track.title}", Toast.LENGTH_SHORT).show()
+            },
+            onToggleStarClick = { track ->
+                val starred = MusicPlayerController.toggleStarTrack(track)
+                Toast.makeText(
+                    this,
+                    if (starred) "Added to Starred" else "Removed from Starred",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onOpenArtistClick = { artistName, thumb, anchor ->
+                ArtistDetailActivity.launch(this, artistName, thumb, anchor)
+            },
+        )
+        rvSearchResults.layoutManager = LinearLayoutManager(this)
+        rvSearchResults.adapter = searchAdapter
+
+        libraryTrackAdapter = SongAdapter(
+            onSongClick = { position, _ ->
+                val list = libraryTrackAdapter.getItems()
+                if (list.isNotEmpty()) MusicPlayerController.playQueue(list, position)
+            },
+            onPlayNextClick = { track ->
+                MusicPlayerController.enqueuePlayNext(track)
+                Toast.makeText(this, "Playing next: ${track.title}", Toast.LENGTH_SHORT).show()
+            },
+            onToggleStarClick = { track ->
+                val starred = MusicPlayerController.toggleStarTrack(track)
+                Toast.makeText(
+                    this,
+                    if (starred) "Added to Starred" else "Removed from Starred",
+                    Toast.LENGTH_SHORT
+                ).show()
+                if (tvLibraryDetailTitle.text == getString(R.string.lib_starred)) {
+                    openLibraryTracks(getString(R.string.lib_starred), MusicPlayerController.starredTracks.value)
+                }
+            },
+            onOpenArtistClick = { artistName, thumb, anchor ->
+                ArtistDetailActivity.launch(this, artistName, thumb, anchor)
+            },
+        )
+
+        libraryArtistsAdapter = ArtistAvatarAdapter(forceCircular = false) { artist, avatarView ->
+            ArtistDetailActivity.launch(this, artist.name, artist.avatarUrl, avatarView)
+        }
+    }
+
+    private fun setupHomeInteractions() {
+        btnProfile.setOnClickListener {
+            val version = getInstalledVersionName()
+            val starredTracksCount = MusicPlayerController.starredTracks.value.size
+            val starredArtistsCount = MusicPlayerController.starredArtists.value.size
+            AlertDialog.Builder(this)
+                .setTitle("InnerTube Music")
+                .setMessage(
+                    "Version: v$version\nStarred tracks: $starredTracksCount\nStarred artists: $starredArtistsCount"
+                )
+                .setPositiveButton("Check Update") { _, _ ->
+                    checkForAppUpdateOnStart(showUpToDateToast = true)
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+
+        val playFeatured = {
+            val track = featuredTrack
+            if (track != null) {
+                val queue = buildList {
+                    add(track)
+                    addAll(homeTracks.filterNot { it.videoId == track.videoId })
+                }
+                MusicPlayerController.playQueue(queue, 0)
             }
         }
-        rvSongs.layoutManager = LinearLayoutManager(this)
-        rvSongs.adapter = songAdapter
+        cardFeatured.setOnClickListener { playFeatured() }
+        btnFeaturedPlay.setOnClickListener { playFeatured() }
+
+        layoutFeaturedArtistBadge.setOnClickListener {
+            val track = featuredTrack ?: return@setOnClickListener
+            val artistName = extractPrimaryArtistName(track.artist)
+            ArtistDetailActivity.launch(this, artistName, track.thumbnail, ivFeaturedArtistLogo)
+        }
     }
 
-    @OptIn(UnstableApi::class)
-    private fun setupExoPlayer() {
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(YouTubeClient.WEB.userAgent)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
-            .setDefaultRequestProperties(
-                mapOf(
-                    "Referer" to "https://music.youtube.com/",
-                    "Origin" to "https://music.youtube.com",
-                )
-            )
-
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-
-        exoPlayer = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFactory))
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-            .apply {
-                addListener(object : Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        updatePlayPauseIcon(isPlaying)
+    private fun setupLibraryInteractions() {
+        btnLibraryMenu.setOnClickListener { anchor ->
+            val popup = PopupMenu(this, anchor)
+            popup.menu.add(0, 1, 0, "Refresh library")
+            popup.menu.add(0, 2, 1, "Check for updates")
+            popup.setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> {
+                        loadHomeContent()
+                        Toast.makeText(this, "Refreshing library…", Toast.LENGTH_SHORT).show()
+                        true
                     }
-
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        when (playbackState) {
-                            Player.STATE_BUFFERING -> setPlayerBuffering(true)
-                            Player.STATE_READY -> {
-                                setPlayerBuffering(false)
-                                val dur = duration
-                                if (dur > 0L && dur != C.TIME_UNSET) {
-                                    val formatted = formatDurationMs(dur)
-                                    tvTotalTime.text = formatted
-                                    playbackQueue.getOrNull(currentQueueIndex)?.let { activeTrack ->
-                                        songAdapter.updateTrackDuration(activeTrack.videoId, formatted)
-                                    }
-                                }
-                            }
-                            Player.STATE_ENDED -> {
-                                setPlayerBuffering(false)
-                                playNextInQueue(autoAdvance = true)
-                            }
-                            Player.STATE_IDLE -> {
-                                setPlayerBuffering(false)
-                            }
-                        }
+                    2 -> {
+                        checkForAppUpdateOnStart(showUpToDateToast = true)
+                        true
                     }
-
-                    override fun onPlayerError(error: PlaybackException) {
-                        setPlayerBuffering(false)
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Stream playback error, skipping to next track…",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        playNextInQueue(autoAdvance = true)
-                    }
-                })
+                    else -> false
+                }
             }
+            popup.show()
+        }
+
+        rowLibPlaylists.setOnClickListener {
+            val combined = (MusicPlayerController.starredTracks.value + homeTracks)
+                .distinctBy { it.videoId }
+            openLibraryTracks(getString(R.string.lib_playlists), combined)
+        }
+
+        rowLibAlbums.setOnClickListener {
+            val distinctAlbums = homeTracks.distinctBy { extractPrimaryArtistName(it.artist) }
+            openLibraryTracks(getString(R.string.lib_albums), distinctAlbums)
+        }
+
+        rowLibArtists.setOnClickListener {
+            openLibraryArtists()
+        }
+
+        rowLibAllTracks.setOnClickListener {
+            val allTracks = (homeTracks + MusicPlayerController.starredTracks.value)
+                .distinctBy { it.videoId }
+            openLibraryTracks(getString(R.string.lib_all_tracks), allTracks)
+        }
+
+        cardStarredContainer.setOnClickListener {
+            openLibraryTracks(getString(R.string.lib_starred), MusicPlayerController.starredTracks.value)
+        }
+
+        btnLibraryDetailBack.setOnClickListener {
+            viewLibraryDetail.visibility = View.GONE
+        }
     }
 
-    private fun setupSearchBar() {
+    private fun openLibraryTracks(title: String, tracks: List<TrackItem>) {
+        tvLibraryDetailTitle.text = title
+        rvLibraryDetail.layoutManager = LinearLayoutManager(this)
+        rvLibraryDetail.adapter = libraryTrackAdapter
+        libraryTrackAdapter.submitList(tracks)
+        tvLibraryDetailEmpty.visibility = if (tracks.isEmpty()) View.VISIBLE else View.GONE
+        viewLibraryDetail.visibility = View.VISIBLE
+    }
+
+    private fun openLibraryArtists() {
+        tvLibraryDetailTitle.text = getString(R.string.lib_artists)
+        val starredArtistProfiles = MusicPlayerController.starredArtists.value.mapIndexed { idx, name ->
+            val match = homeArtists.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            match ?: ArtistProfile(name = name, avatarUrl = null, shapeType = idx % 3)
+        }
+        val combined = (starredArtistProfiles + homeArtists)
+            .distinctBy { it.name.lowercase() }
+        rvLibraryDetail.layoutManager =
+            androidx.recyclerview.widget.GridLayoutManager(this, 3)
+        rvLibraryDetail.adapter = libraryArtistsAdapter
+        libraryArtistsAdapter.submitList(combined)
+        tvLibraryDetailEmpty.visibility = if (combined.isEmpty()) View.VISIBLE else View.GONE
+        viewLibraryDetail.visibility = View.VISIBLE
+    }
+
+    private fun setupSearchInteractions() {
         btnClearSearch.setOnClickListener {
             etSearch.setText("")
             hideKeyboard()
@@ -258,15 +397,12 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {
                 val query = s?.toString()?.trim().orEmpty()
                 btnClearSearch.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
-
                 if (query.isEmpty()) {
                     searchJob?.cancel()
-                    tvSectionLabel.text = getString(R.string.home_header)
-                    if (homeTracks.isNotEmpty()) {
-                        showTracks(homeTracks)
-                    } else {
-                        loadInitialHomeTracks()
-                    }
+                    pbSearchLoading.visibility = View.GONE
+                    searchAdapter.submitList(emptyList())
+                    tvSearchEmpty.visibility = View.VISIBLE
+                    tvSearchEmpty.text = "Search any song, artist or album on YouTube Music"
                 } else {
                     triggerSearch(query, immediate = false)
                 }
@@ -274,122 +410,104 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun setupPlayerControls() {
-        btnPlayPause.setOnClickListener {
-            val player = exoPlayer ?: return@setOnClickListener
-            if (player.isPlaying) {
-                player.pause()
-            } else {
-                if (player.playbackState == Player.STATE_ENDED) {
-                    player.seekTo(0L)
-                }
-                player.play()
-            }
+    private fun setupBottomNavigation() {
+        navTabHome.setOnClickListener { selectTab(MainTab.HOME) }
+        navTabLibrary.setOnClickListener { selectTab(MainTab.LIBRARY) }
+        navTabSearch.setOnClickListener { selectTab(MainTab.SEARCH) }
+        selectTab(MainTab.HOME)
+    }
+
+    private fun selectTab(tab: MainTab) {
+        activeTab = tab
+        if (tab != MainTab.SEARCH) {
+            hideKeyboard()
+        }
+        if (tab != MainTab.LIBRARY) {
+            viewLibraryDetail.visibility = View.GONE
         }
 
-        btnNext.setOnClickListener {
-            playNextInQueue(autoAdvance = false)
+        viewHome.visibility = if (tab == MainTab.HOME) View.VISIBLE else View.GONE
+        viewLibrary.visibility = if (tab == MainTab.LIBRARY) View.VISIBLE else View.GONE
+        viewSearch.visibility = if (tab == MainTab.SEARCH) View.VISIBLE else View.GONE
+
+        styleNavTab(navTabHome, ivNavHome, tvNavHome, tab == MainTab.HOME)
+        styleNavTab(navTabLibrary, ivNavLibrary, tvNavLibrary, tab == MainTab.LIBRARY)
+        styleNavTab(navTabSearch, ivNavSearch, tvNavSearch, tab == MainTab.SEARCH)
+    }
+
+    private fun styleNavTab(
+        container: LinearLayout,
+        icon: ImageView,
+        label: TextView,
+        isActive: Boolean,
+    ) {
+        val activeColor = ContextCompat.getColor(this, R.color.gold_primary)
+        val whiteColor = ContextCompat.getColor(this, R.color.text_primary)
+        val inactiveColor = ContextCompat.getColor(this, R.color.text_secondary)
+
+        if (isActive) {
+            container.setBackgroundResource(R.drawable.bg_nav_pill_active)
+            ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(activeColor))
+            label.setTextColor(whiteColor)
+            label.setTypeface(null, Typeface.BOLD)
+        } else {
+            container.background = null
+            ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(inactiveColor))
+            label.setTextColor(inactiveColor)
+            label.setTypeface(null, Typeface.NORMAL)
         }
+    }
 
-        btnPrev.setOnClickListener {
-            playPreviousInQueue()
-        }
-
-        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    val dur = exoPlayer?.duration ?: 0L
-                    if (dur > 0L && dur != C.TIME_UNSET) {
-                        val targetMs = (progress / 1000.0 * dur).toLong()
-                        tvCurrentTime.text = formatDurationMs(targetMs)
-                    }
-                }
-            }
-
-            override fun onStartTrackingTouch(bar: SeekBar?) {
-                isUserSeeking = true
-            }
-
-            override fun onStopTrackingTouch(bar: SeekBar?) {
-                isUserSeeking = false
-                val player = exoPlayer ?: return
-                val dur = player.duration
-                if (dur > 0L && dur != C.TIME_UNSET) {
-                    val targetMs = ((bar?.progress ?: 0) / 1000.0 * dur).toLong()
-                    player.seekTo(targetMs)
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (activeTab == MainTab.LIBRARY && viewLibraryDetail.visibility == View.VISIBLE) {
+                    viewLibraryDetail.visibility = View.GONE
+                } else if (activeTab != MainTab.HOME) {
+                    selectTab(MainTab.HOME)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
                 }
             }
         })
     }
 
-    private fun startProgressTicker() {
-        progressUpdateJob?.cancel()
-        progressUpdateJob = lifecycleScope.launch {
-            while (isActive) {
-                val player = exoPlayer
-                if (player != null && !isUserSeeking) {
-                    val pos = player.currentPosition.coerceAtLeast(0L)
-                    val dur = player.duration
-                    tvCurrentTime.text = formatDurationMs(pos)
-                    if (dur > 0L && dur != C.TIME_UNSET) {
-                        tvTotalTime.text = formatDurationMs(dur)
-                        val progress = ((pos.toDouble() / dur.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
-                        seekBar.progress = progress
-                    } else {
-                        seekBar.progress = 0
+    private fun observeSharedState() {
+        lifecycleScope.launch {
+            MusicPlayerController.playerState.collect { state ->
+                val activeId = state.currentTrack?.videoId
+                pickedAdapter.setPlayingVideoId(activeId)
+                searchAdapter.setPlayingVideoId(activeId)
+                libraryTrackAdapter.setPlayingVideoId(activeId)
+            }
+        }
+
+        lifecycleScope.launch {
+            MusicPlayerController.starredTracks.collect { starredList ->
+                val count = starredList.size
+                tvStarredCount.text = if (count == 1) "1 track" else "$count tracks"
+                val latestThumb = starredList.firstOrNull()?.thumbnail
+                if (!latestThumb.isNullOrBlank()) {
+                    ivStarredCardBg.load(latestThumb) {
+                        crossfade(true)
+                        transformations(BlurTransformation(radius = 16, downscale = 6))
                     }
+                } else {
+                    ivStarredCardBg.setImageDrawable(null)
                 }
-                delay(500L)
             }
         }
     }
 
-    private fun checkForAppUpdateOnStart() {
+    private fun loadHomeContent() {
         lifecycleScope.launch {
-            val currentVersion = runCatching {
-                @Suppress("DEPRECATION")
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
-            }.getOrDefault("1.0.0")
-
-            val updateInfo = runCatching {
-                UpdateChecker.checkForUpdate(
-                    owner = "santoshkumarvvv",
-                    repo = "music-engine",
-                    currentSavedVersion = currentVersion,
-                )
-            }.getOrNull()
-
-            if (updateInfo != null && !isFinishing && !isDestroyed) {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(getString(R.string.update_title))
-                    .setMessage("A newer version (v${updateInfo.latestVersion}) is available. Download and install now?")
-                    .setPositiveButton(getString(R.string.update_install)) { _, _ ->
-                        runCatching {
-                            UpdateChecker.downloadAndInstallApk(
-                                context = this@MainActivity,
-                                downloadUrl = updateInfo.downloadUrl,
-                            )
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Downloading v${updateInfo.latestVersion}…",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    .setNegativeButton(getString(R.string.update_later), null)
-                    .show()
-            }
-        }
-    }
-
-    private fun loadInitialHomeTracks() {
-        lifecycleScope.launch {
-            setLoadingState(true)
+            layoutHomeLoading.visibility = View.VISIBLE
             val loadedTracks = withContext(Dispatchers.IO) {
                 val combined = linkedMapOf<String, TrackItem>()
 
                 runCatching {
-                    val browsePage = innerTube.browse(
+                    val browsePage = MusicPlayerController.innerTube.browse(
                         client = YouTubeClient.WEB,
                         browseId = "FEmusic_home",
                     )
@@ -409,10 +527,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                if (combined.size < 12) {
+                if (combined.size < 14) {
                     runCatching {
-                        val searchResult = innerTube.search(
-                            query = "Bollywood Trending Songs",
+                        val searchResult = MusicPlayerController.innerTube.search(
+                            query = "Arijit Singh The Weeknd Atif Aslam trending songs",
                             client = YouTubeClient.WEB,
                         )
                         searchResult.items.forEach { item ->
@@ -426,27 +544,77 @@ class MainActivity : AppCompatActivity() {
                 combined.values.toList()
             }
 
-            homeTracks = loadedTracks
-            setLoadingState(false)
-            if (etSearch.text.isNullOrBlank()) {
-                tvSectionLabel.text = getString(R.string.home_header)
-                showTracks(loadedTracks)
+            layoutHomeLoading.visibility = View.GONE
+            if (loadedTracks.isNotEmpty()) {
+                homeTracks = loadedTracks
+                bindFeaturedTrack(loadedTracks.first())
+                val pickedList = loadedTracks.drop(1).take(10).ifEmpty { loadedTracks.take(10) }
+                pickedAdapter.submitList(pickedList)
+
+                homeArtists = deriveArtistsFromTracks(loadedTracks)
+                homeArtistsAdapter.submitList(homeArtists)
+                MusicPlayerController.updateHomeCache(homeTracks, homeArtists)
             }
         }
+    }
+
+    private fun bindFeaturedTrack(track: TrackItem) {
+        featuredTrack = track
+        val artistName = extractPrimaryArtistName(track.artist)
+        tvFeaturedTitle.text = track.title
+        tvFeaturedArtistName.text = artistName
+
+        ivFeaturedBanner.load(track.thumbnail) {
+            crossfade(true)
+            placeholder(R.drawable.ic_music_note_gold)
+            error(R.drawable.ic_music_note_gold)
+        }
+        ivFeaturedArtistLogo.load(track.thumbnail) {
+            crossfade(true)
+            placeholder(R.drawable.ic_music_note_gold)
+            error(R.drawable.ic_music_note_gold)
+        }
+    }
+
+    private fun deriveArtistsFromTracks(tracks: List<TrackItem>): List<ArtistProfile> {
+        val map = linkedMapOf<String, ArtistProfile>()
+        var shapeIdx = 0
+        tracks.forEach { track ->
+            val name = extractPrimaryArtistName(track.artist)
+            if (name != "YouTube Music" && !map.containsKey(name.lowercase())) {
+                map[name.lowercase()] = ArtistProfile(
+                    name = name,
+                    avatarUrl = track.thumbnail,
+                    shapeType = shapeIdx % 3,
+                )
+                shapeIdx++
+            }
+        }
+        if (map.isEmpty()) {
+            listOf("Arijit Singh", "The Weeknd", "Pritam", "Shreya Ghoshal", "A.R. Rahman")
+                .forEachIndexed { idx, name ->
+                    map[name.lowercase()] = ArtistProfile(
+                        name = name,
+                        avatarUrl = tracks.getOrNull(idx)?.thumbnail,
+                        shapeType = idx % 3,
+                    )
+                }
+        }
+        return map.values.take(12)
     }
 
     private fun triggerSearch(query: String, immediate: Boolean) {
         searchJob?.cancel()
         searchJob = lifecycleScope.launch {
             if (!immediate) {
-                delay(420L)
+                delay(400L)
             }
-            tvSectionLabel.text = getString(R.string.search_results_header)
-            setLoadingState(true)
+            pbSearchLoading.visibility = View.VISIBLE
+            tvSearchEmpty.visibility = View.GONE
 
             val results = withContext(Dispatchers.IO) {
                 runCatching {
-                    val response = innerTube.search(
+                    val response = MusicPlayerController.innerTube.search(
                         query = query,
                         client = YouTubeClient.WEB,
                     )
@@ -460,132 +628,56 @@ class MainActivity : AppCompatActivity() {
                 }.getOrDefault(emptyList())
             }
 
-            setLoadingState(false)
-            showTracks(results)
-        }
-    }
-
-    private fun showTracks(tracks: List<TrackItem>) {
-        songAdapter.submitList(tracks)
-        tvEmptyState.visibility = if (tracks.isEmpty()) View.VISIBLE else View.GONE
-        rvSongs.visibility = if (tracks.isEmpty()) View.INVISIBLE else View.VISIBLE
-    }
-
-    private fun setLoadingState(isLoading: Boolean) {
-        if (isLoading) {
-            layoutLoading.visibility = View.VISIBLE
-            tvEmptyState.visibility = View.GONE
-        } else {
-            layoutLoading.visibility = View.GONE
-        }
-    }
-
-    private fun playTrackAtQueueIndex(index: Int) {
-        if (index !in playbackQueue.indices) return
-        currentQueueIndex = index
-        val track = playbackQueue[index]
-
-        cardPlayerBar.visibility = View.VISIBLE
-        tvPlayerTitle.text = track.title
-        tvPlayerArtist.text = track.artist
-        tvCurrentTime.text = "0:00"
-        tvTotalTime.text = if (track.duration != "--:--") track.duration else "0:00"
-        seekBar.progress = 0
-
-        ivPlayerThumb.load(track.thumbnail) {
-            crossfade(true)
-            placeholder(R.drawable.ic_music_note_gold)
-            error(R.drawable.ic_music_note_gold)
-        }
-
-        songAdapter.setPlayingVideoId(track.videoId)
-        exoPlayer?.stop()
-        setPlayerBuffering(true)
-
-        streamResolveJob?.cancel()
-        streamResolveJob = lifecycleScope.launch {
-            val streamUrl = withContext(Dispatchers.IO) {
-                resolveStreamUrlWithFallback(track.videoId)
+            pbSearchLoading.visibility = View.GONE
+            searchAdapter.submitList(results)
+            if (results.isEmpty()) {
+                tvSearchEmpty.text = getString(R.string.no_tracks_found)
+                tvSearchEmpty.visibility = View.VISIBLE
+            } else {
+                tvSearchEmpty.visibility = View.GONE
             }
-
-            if (streamUrl.isNullOrBlank()) {
-                setPlayerBuffering(false)
-                Toast.makeText(
-                    this@MainActivity,
-                    "Unable to load stream for ${track.title}",
-                    Toast.LENGTH_SHORT
-                ).show()
-                if (playbackQueue.size > 1 && index + 1 < playbackQueue.size) {
-                    playTrackAtQueueIndex(index + 1)
-                }
-                return@launch
-            }
-
-            val player = exoPlayer ?: return@launch
-            val mediaItem = MediaItem.Builder()
-                .setMediaId(track.videoId)
-                .setUri(streamUrl)
-                .build()
-            player.setMediaItem(mediaItem)
-            player.prepare()
-            player.play()
         }
     }
 
-    private suspend fun resolveStreamUrlWithFallback(videoId: String): String? {
-        for (client in FALLBACK_CLIENTS) {
-            val url = runCatching {
-                resolvePlayableAudioStreamUrl(
-                    innerTube = innerTube,
-                    videoId = videoId,
-                    client = client,
+    private fun getInstalledVersionName(): String = runCatching {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+    }.getOrDefault("1.0.0")
+
+    private fun checkForAppUpdateOnStart(showUpToDateToast: Boolean) {
+        lifecycleScope.launch {
+            val currentVersion = getInstalledVersionName()
+            val updateInfo = runCatching {
+                UpdateChecker.checkForUpdate(
+                    owner = "santoshkumarvvv",
+                    repo = "music-engine",
+                    currentSavedVersion = currentVersion,
                 )
             }.getOrNull()
-            if (!url.isNullOrBlank()) {
-                return url
+
+            if (updateInfo != null && !isFinishing && !isDestroyed) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(getString(R.string.update_title))
+                    .setMessage("Version v${updateInfo.latestVersion} is available. Download and install now?")
+                    .setPositiveButton(getString(R.string.update_install)) { _, _ ->
+                        runCatching {
+                            UpdateChecker.downloadAndInstallApk(
+                                context = this@MainActivity,
+                                downloadUrl = updateInfo.downloadUrl,
+                            )
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Downloading v${updateInfo.latestVersion}…",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    .setNegativeButton(getString(R.string.update_later), null)
+                    .show()
+            } else if (showUpToDateToast) {
+                Toast.makeText(this@MainActivity, "You are on the latest version (v$currentVersion)", Toast.LENGTH_SHORT).show()
             }
         }
-        return null
-    }
-
-    private fun playNextInQueue(autoAdvance: Boolean) {
-        if (playbackQueue.isEmpty()) return
-        val nextIndex = currentQueueIndex + 1
-        if (nextIndex in playbackQueue.indices) {
-            playTrackAtQueueIndex(nextIndex)
-        } else if (!autoAdvance && playbackQueue.isNotEmpty()) {
-            playTrackAtQueueIndex(0)
-        } else if (autoAdvance && playbackQueue.isNotEmpty()) {
-            playTrackAtQueueIndex(0)
-        }
-    }
-
-    private fun playPreviousInQueue() {
-        if (playbackQueue.isEmpty()) return
-        val player = exoPlayer
-        if (player != null && player.currentPosition > 4_000L) {
-            player.seekTo(0L)
-            return
-        }
-        val prevIndex = if (currentQueueIndex > 0) currentQueueIndex - 1 else playbackQueue.lastIndex
-        playTrackAtQueueIndex(prevIndex)
-    }
-
-    private fun setPlayerBuffering(buffering: Boolean) {
-        if (buffering) {
-            pbPlayerBuffering.visibility = View.VISIBLE
-            btnPlayPause.visibility = View.INVISIBLE
-        } else {
-            pbPlayerBuffering.visibility = View.GONE
-            btnPlayPause.visibility = View.VISIBLE
-            updatePlayPauseIcon(exoPlayer?.isPlaying == true)
-        }
-    }
-
-    private fun updatePlayPauseIcon(isPlaying: Boolean) {
-        btnPlayPause.setImageResource(
-            if (isPlaying) R.drawable.ic_pause_black else R.drawable.ic_play_black
-        )
     }
 
     private fun hideKeyboard() {
@@ -593,15 +685,5 @@ class MainActivity : AppCompatActivity() {
         currentFocus?.let { view ->
             imm?.hideSoftInputFromWindow(view.windowToken, 0)
         }
-    }
-
-    override fun onDestroy() {
-        searchJob?.cancel()
-        streamResolveJob?.cancel()
-        progressUpdateJob?.cancel()
-        exoPlayer?.release()
-        exoPlayer = null
-        runCatching { httpClient.close() }
-        super.onDestroy()
     }
 }
