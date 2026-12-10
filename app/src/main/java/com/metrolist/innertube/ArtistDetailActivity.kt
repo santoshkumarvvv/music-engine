@@ -246,7 +246,7 @@ class ArtistDetailActivity : AppCompatActivity() {
                 runCatching {
                     val result = MusicPlayerController.innerTube.search(
                         query = "$artistName songs",
-                        client = YouTubeClient.WEB,
+                        client = YouTubeClient.WEB_REMIX,
                     )
                     val unique = linkedMapOf<String, TrackItem>()
                     result.items.forEach { item ->

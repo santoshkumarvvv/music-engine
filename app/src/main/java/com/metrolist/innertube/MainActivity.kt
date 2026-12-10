@@ -505,12 +505,14 @@ class MainActivity : AppCompatActivity() {
     private fun loadHomeContent() {
         lifecycleScope.launch {
             layoutHomeLoading.visibility = View.VISIBLE
+            var activeEndpoint = "browse(FEmusic_home)"
             try {
                 val loadedTracks = withContext(Dispatchers.IO) {
                     val combined = linkedMapOf<String, TrackItem>()
 
+                    activeEndpoint = "browse(FEmusic_home)"
                     val browsePage = InnerTube.instance.browse(
-                        client = YouTubeClient.WEB,
+                        client = YouTubeClient.WEB_REMIX,
                         browseId = "FEmusic_home",
                     )
                     browsePage.sections.forEach { section ->
@@ -529,9 +531,10 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     if (combined.size < 14) {
+                        activeEndpoint = "search(home_fallback)"
                         val searchResult = InnerTube.instance.search(
                             query = "Arijit Singh The Weeknd Atif Aslam trending songs",
-                            client = YouTubeClient.WEB,
+                            client = YouTubeClient.WEB_REMIX,
                         )
                         searchResult.items.forEach { item ->
                             item.toTrackItemOrNull()?.let { track ->
@@ -555,10 +558,10 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                Log.e("MainActivity", "loadHomeContent failed", e)
+                Log.e("MainActivity", "loadHomeContent failed at $activeEndpoint", e)
                 Toast.makeText(
                     this@MainActivity,
-                    "Load failed: ${e.message}",
+                    "Load failed [$activeEndpoint]: ${e.message}",
                     Toast.LENGTH_LONG,
                 ).show()
             } finally {
@@ -625,7 +628,7 @@ class MainActivity : AppCompatActivity() {
                 val results = withContext(Dispatchers.IO) {
                     val response = InnerTube.instance.search(
                         query = query,
-                        client = YouTubeClient.WEB,
+                        client = YouTubeClient.WEB_REMIX,
                     )
                     val unique = linkedMapOf<String, TrackItem>()
                     response.items.forEach { item ->
@@ -648,7 +651,7 @@ class MainActivity : AppCompatActivity() {
                 Log.e("MainActivity", "triggerSearch failed for query=$query", e)
                 Toast.makeText(
                     this@MainActivity,
-                    "Load failed: ${e.message}",
+                    "Load failed [search]: ${e.message}",
                     Toast.LENGTH_LONG,
                 ).show()
                 searchAdapter.submitList(emptyList())

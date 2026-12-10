@@ -62,27 +62,12 @@ object MusicPlayerController {
         }
     }
 
-    val innerTube: InnerTube by lazy {
-        InnerTube(
-            httpClient = httpClient,
-            locale = YouTubeLocale(hl = "en", gl = "IN"),
-        )
-    }
+    val innerTube: InnerTube
+        get() = InnerTube.instance
 
     private val fallbackClients = listOf(
-        YouTubeClient.WEB,
-        YouTubeClient(
-            clientName = "ANDROID_VR",
-            clientVersion = "1.43.32",
-            userAgent = "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
-            useSignatureTimestamp = false,
-        ),
-        YouTubeClient(
-            clientName = "IOS",
-            clientVersion = "19.29.1",
-            userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
-            useSignatureTimestamp = false,
-        ),
+        YouTubeClient.ANDROID_VR,
+        YouTubeClient.ANDROID_VR_STREAM,
     )
 
     private var appContext: Context? = null
@@ -118,7 +103,7 @@ object MusicPlayerController {
         loadPersistedFavorites()
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(YouTubeClient.WEB.userAgent)
+            .setUserAgent(YouTubeClient.ANDROID_VR.userAgent)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(15_000)
