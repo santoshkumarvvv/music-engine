@@ -68,7 +68,8 @@ class ArtistAvatarAdapter(
                 }
                 ArtistProfile.SHAPE_BORDERED_CIRCLE -> {
                     ivArtistAvatar.shapeAppearanceModel = ShapeAppearanceModel.builder()
-                        .setAllCorners(CornerFamily.ROUNDED, RelativeCornerSize(0.5f))
+                        .setAllCorners(CornerFamily.ROUNDED, 0f)
+                        .setAllCornerSizes(RelativeCornerSize(0.5f))
                         .build()
                     ivArtistAvatar.strokeWidth = 2.5f * density
                     ivArtistAvatar.strokeColor = ColorStateList.valueOf(Color.WHITE)
@@ -77,7 +78,8 @@ class ArtistAvatarAdapter(
                 }
                 else -> {
                     ivArtistAvatar.shapeAppearanceModel = ShapeAppearanceModel.builder()
-                        .setAllCorners(CornerFamily.ROUNDED, RelativeCornerSize(0.5f))
+                        .setAllCorners(CornerFamily.ROUNDED, 0f)
+                        .setAllCornerSizes(RelativeCornerSize(0.5f))
                         .build()
                     ivArtistAvatar.strokeWidth = 0f
                     ivArtistAvatar.strokeColor = null
