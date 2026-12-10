@@ -1414,14 +1414,8 @@ suspend fun resolvePlayableAudioStreamUrl(
     trackTitle: String = videoId,
 ): String {
     val endpointName = "player/resolvePlayableAudioStreamUrl"
-    val fallbackChain = buildList {
-        add(client)
-        STREAM_CLIENT_FALLBACK_CHAIN.forEach { candidate ->
-            if (none { it.clientName == candidate.clientName && it.clientVersion == candidate.clientVersion }) {
-                add(candidate)
-            }
-        }
-    }
+    val fallbackChain = (listOf(client) + STREAM_CLIENT_FALLBACK_CHAIN)
+        .distinctBy { "${it.clientName}:${it.clientVersion}" }
 
     var lastError: Exception? = null
     for ((clientIdx, candidateClient) in fallbackChain.withIndex()) {
