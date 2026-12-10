@@ -247,14 +247,51 @@ object MusicPlayerController {
 
         streamResolveJob?.cancel()
         streamResolveJob = scope.launch {
+            val clientChain = STREAM_CLIENT_FALLBACK_CHAIN
+            var resolvedUrl: String? = null
+            var lastError: Exception? = null
             try {
-                val streamUrl = withContext(Dispatchers.IO) {
-                    resolvePlayableAudioStreamUrl(
-                        innerTube = innerTube,
-                        videoId = track.videoId,
-                        client = YouTubeClient.ANDROID_VR,
-                        trackTitle = track.title,
+                for ((attemptIdx, candidateClient) in clientChain.withIndex()) {
+                    try {
+                        val url = withContext(Dispatchers.IO) {
+                            resolvePlayableAudioStreamUrlForClient(
+                                innerTube = innerTube,
+                                videoId = track.videoId,
+                                client = candidateClient,
+                                trackTitle = track.title,
+                            )
+                        }
+                        if (url.isNotBlank()) {
+                            resolvedUrl = url
+                            break
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        lastError = e
+                        Log.e(
+                            TAG,
+                            "Stream client #${attemptIdx + 1}/${clientChain.size} (${candidateClient.clientName}/${candidateClient.clientVersion}) failed for '${track.title}': ${e.message}",
+                            e,
+                        )
+                        // Do not jump to next track yet; give the remaining clients a chance
+                    }
+                }
+
+                val streamUrl = resolvedUrl
+                if (streamUrl.isNullOrBlank()) {
+                    val failure = IllegalStateException(
+                        "Failed to stream '${track.title}' after ${clientChain.size} clients: ${lastError?.message ?: "No playable audio"}",
+                        lastError,
                     )
+                    Log.e(TAG, failure.message, failure)
+                    _playerState.value = _playerState.value.copy(isBuffering = false)
+                    appContext?.let { ctx ->
+                        Toast.makeText(ctx, failure.message, Toast.LENGTH_LONG).show()
+                    }
+                    if (index + 1 < playbackQueue.size) {
+                        playTrackAtIndex(index + 1)
+                    }
+                    return@launch
                 }
 
                 val player = exoPlayer ?: return@launch
@@ -265,16 +302,6 @@ object MusicPlayerController {
                 player.setMediaItem(mediaItem)
                 player.prepare()
                 player.play()
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.e(TAG, "Failed to resolve/play '${track.title}'", e)
-                _playerState.value = _playerState.value.copy(isBuffering = false)
-                appContext?.let { ctx ->
-                    Toast.makeText(ctx, e.message ?: "Unable to stream ${track.title}", Toast.LENGTH_LONG).show()
-                }
-                if (index + 1 < playbackQueue.size) {
-                    playTrackAtIndex(index + 1)
-                }
             } finally {
                 isResolvingTransition = false
             }

@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
 
     // Adapters
     private lateinit var homeFeedAdapter: HomeFeedAdapter
+    private lateinit var homeArtistsAdapter: ArtistAvatarAdapter
     private lateinit var searchAdapter: SongAdapter
     private lateinit var libraryTrackAdapter: SongAdapter
     private lateinit var libraryArtistsAdapter: ArtistAvatarAdapter
@@ -112,6 +113,7 @@ class MainActivity : AppCompatActivity() {
     private var featuredTrack: TrackItem? = null
     private var homeTracks: List<TrackItem> = emptyList()
     private var homeArtists: List<ArtistProfile> = emptyList()
+    private val artistBrowseIds = mutableMapOf<String, String>()
     private var searchJob: Job? = null
     private val groupTracksCache = mutableMapOf<String, List<TrackItem>>()
 
@@ -185,21 +187,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Reuses rvPickedForYou as the unified multi-ViewHolder Home feed RecyclerView
-     * (FEATURED, SONG_ROW, ARTIST_CAROUSEL, ALBUM_GRID) without modifying XML layouts.
+     * Keeps cardFeatured and rvHomeArtists VISIBLE; rvPickedForYou hosts Picked for you and group sections.
      */
     private fun configureUnifiedHomeFeedContainer() {
-        val parentLayout = rvPickedForYou.parent as? LinearLayout ?: return
-        val staticViewsToHide = setOf(cardFeatured, rvHomeArtists)
-        for (i in 0 until parentLayout.childCount) {
-            val child = parentLayout.getChildAt(i)
-            if (child in staticViewsToHide) {
-                child.visibility = View.GONE
-            } else if (child is TextView && child.id == View.NO_ID) {
-                // Static section headings ("Featured", "Picked for you", "Inspired by your favorite artists")
-                child.visibility = View.GONE
-            }
-        }
+        cardFeatured.visibility = View.VISIBLE
+        rvHomeArtists.visibility = View.VISIBLE
     }
 
     private fun setupAdapters() {
@@ -237,6 +229,13 @@ class MainActivity : AppCompatActivity() {
         )
         rvPickedForYou.layoutManager = LinearLayoutManager(this)
         rvPickedForYou.adapter = homeFeedAdapter
+
+        homeArtistsAdapter = ArtistAvatarAdapter(forceCircular = false) { artist, avatarView ->
+            ArtistDetailActivity.launch(this, artist.name, artist.avatarUrl, avatarView)
+        }
+        rvHomeArtists.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        rvHomeArtists.adapter = homeArtistsAdapter
 
         searchAdapter = SongAdapter(
             onSongClick = { position, _ ->
@@ -312,14 +311,39 @@ class MainActivity : AppCompatActivity() {
                     group.subtitle?.takeIf { it.isNotBlank() && !it.equals(group.title, ignoreCase = true) },
                 ).joinToString(" ")
                 val fetched = withContext(Dispatchers.IO) {
-                    val searchResp = InnerTube.instance.search(
-                        query = query.ifBlank { group.title },
-                        client = YouTubeClient.WEB_REMIX,
-                    )
                     val unique = linkedMapOf<String, TrackItem>()
-                    searchResp.items.forEach { item ->
-                        item.toTrackItemOrNull()?.let { track ->
-                            unique.putIfAbsent(track.videoId, track)
+                    val targetBrowseId = group.browseId?.takeIf { it.isNotBlank() }
+                    if (targetBrowseId != null) {
+                        runCatching {
+                            val browseResp = InnerTube.instance.browse(
+                                client = YouTubeClient.WEB_REMIX,
+                                browseId = targetBrowseId,
+                            )
+                            browseResp.sections.forEach { sec ->
+                                sec.items.forEach { item ->
+                                    item.toTrackItemOrNull()?.let { track ->
+                                        unique.putIfAbsent(track.videoId, track)
+                                    }
+                                }
+                                sec.carousels.forEach { carousel ->
+                                    carousel.items.forEach { item ->
+                                        item.toTrackItemOrNull()?.let { track ->
+                                            unique.putIfAbsent(track.videoId, track)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (unique.isEmpty()) {
+                        val searchResp = InnerTube.instance.search(
+                            query = query.ifBlank { group.title },
+                            client = YouTubeClient.WEB_REMIX,
+                        )
+                        searchResp.items.forEach { item ->
+                            item.toTrackItemOrNull()?.let { track ->
+                                unique.putIfAbsent(track.videoId, track)
+                            }
                         }
                     }
                     unique.values.take(10)
@@ -583,6 +607,8 @@ class MainActivity : AppCompatActivity() {
         val allTracks: List<TrackItem>,
         val feedItems: List<HomeFeedItem>,
         val trackSections: List<List<TrackItem>>,
+        val carouselArtists: List<ArtistProfile>,
+        val extractedArtistBrowseIds: Map<String, String>,
     )
 
     private fun loadHomeContent() {
@@ -599,15 +625,44 @@ class MainActivity : AppCompatActivity() {
 
                     val allTracksMap = linkedMapOf<String, TrackItem>()
                     val rawSectionEntries = mutableListOf<Triple<String, List<Item>, List<TrackItem>>>()
+                    val carouselArtistProfilesMap = linkedMapOf<String, ArtistProfile>()
+                    val extractedBrowseIds = linkedMapOf<String, String>()
+                    var artistShapeIndex = 0
 
                     browsePage.sections.forEachIndexed { idx, section ->
                         val sectionHeader = section.title?.trim()?.takeIf { it.isNotEmpty() }
                             ?: section.carousels.firstOrNull()?.title?.trim()?.takeIf { it.isNotEmpty() }
                             ?: if (idx == 0) "Picked for you" else "Recommended #${idx + 1}"
 
+                        val carouselItems = section.carousels.flatMap { it.items }
                         val rawItems = buildList {
                             addAll(section.items)
-                            section.carousels.forEach { carousel -> addAll(carousel.items) }
+                            addAll(carouselItems)
+                        }
+
+                        // Fix 1 & Fix 5: Extract artist avatar, name, and browseId from musicCarouselShelfRenderer -> musicTwoRowItemRenderer
+                        // Strictly take UC ID from browseEndpoint.browseId (never watchEndpoint)
+                        carouselItems.filter { it.isTwoRowItem }.forEach { twoRowItem ->
+                            val cleanName = twoRowItem.title.trim()
+                            val browseId = twoRowItem.browseId?.trim()?.takeIf { it.isNotEmpty() }
+                            val avatarUrl = upgradeThumbnailUrl(twoRowItem.thumbnail)
+                            if (cleanName.isNotEmpty() && browseId != null) {
+                                val isUcArtist = browseId.startsWith("UC")
+                                val key = cleanName.lowercase()
+                                if (isUcArtist) {
+                                    extractedBrowseIds[key] = browseId
+                                    if (!carouselArtistProfilesMap.containsKey(key)) {
+                                        carouselArtistProfilesMap[key] = ArtistProfile(
+                                            name = cleanName,
+                                            avatarUrl = avatarUrl,
+                                            shapeType = artistShapeIndex % 3,
+                                        )
+                                        artistShapeIndex++
+                                    }
+                                } else {
+                                    extractedBrowseIds.putIfAbsent(key, browseId)
+                                }
+                            }
                         }
 
                         val sectionTracks = linkedMapOf<String, TrackItem>()
@@ -645,23 +700,16 @@ class MainActivity : AppCompatActivity() {
                     val allTracks = allTracksMap.values.toList()
                     val feedItems = mutableListOf<HomeFeedItem>()
                     val trackSections = mutableListOf<List<TrackItem>>()
-                    var hasArtistCarousel = false
-                    var hasAlbumGrid = false
+                    val twoRowArtistProfilesList = carouselArtistProfilesMap.values.toList()
 
-                    val spotlight = allTracks.firstOrNull()
-                    if (spotlight != null) {
-                        feedItems.add(
-                            HomeFeedItem.Featured(
-                                sectionTitle = getString(R.string.section_featured),
-                                track = spotlight,
-                                sectionTracks = allTracks.take(12),
-                            )
-                        )
-                    }
-
+                    // Fix 2: Do NOT duplicate Featured card inside HomeFeedAdapter — cardFeatured in XML stays VISIBLE.
+                    // HomeFeedAdapter renders Picked for you and browse group sections.
                     rawSectionEntries.forEachIndexed { idx, (headerTitle, rawItems, sectionTracks) ->
                         val lowerTitle = headerTitle.lowercase()
-                        val isArtistHeader = lowerTitle.contains("artist") ||
+                        val twoRowItems = rawItems.filter { it.isTwoRowItem }
+                        val ucTwoRowItems = twoRowItems.filter { it.browseId?.startsWith("UC") == true }
+                        val isArtistHeader = ucTwoRowItems.isNotEmpty() ||
+                            lowerTitle.contains("artist") ||
                             lowerTitle.contains("singer") ||
                             lowerTitle.contains("inspired by") ||
                             lowerTitle.contains("similar to")
@@ -674,14 +722,19 @@ class MainActivity : AppCompatActivity() {
                             lowerTitle.contains("mood") ||
                             lowerTitle.contains("discover") ||
                             lowerTitle.contains("community") ||
-                            lowerTitle.contains("quick picks") && idx > 0
+                            lowerTitle.contains("take it easy") ||
+                            (lowerTitle.contains("quick picks") && idx > 0)
 
                         val nonVideoGroupItems = rawItems.filter { it.videoId.isNullOrBlank() && it.title.isNotBlank() }
 
                         if (isArtistHeader) {
-                            val groups = buildArtistGroups(rawItems, sectionTracks, allTracks)
+                            val groups = buildArtistGroups(
+                                rawItems = rawItems,
+                                sectionTracks = sectionTracks,
+                                allTracks = allTracks,
+                                extractedArtistProfiles = twoRowArtistProfilesList,
+                            )
                             if (groups.isNotEmpty()) {
-                                hasArtistCarousel = true
                                 feedItems.add(
                                     HomeFeedItem.ArtistCarousel(
                                         sectionTitle = headerTitle,
@@ -690,9 +743,13 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                         } else if (isAlbumHeader || (nonVideoGroupItems.size >= 2 && sectionTracks.size < nonVideoGroupItems.size)) {
-                            val groups = buildAlbumGroups(rawItems, sectionTracks, headerTitle)
+                            val groups = buildAlbumGroups(
+                                rawItems = rawItems,
+                                sectionTracks = sectionTracks,
+                                sectionHeader = headerTitle,
+                                extractedArtistProfiles = twoRowArtistProfilesList,
+                            )
                             if (groups.isNotEmpty()) {
-                                hasAlbumGrid = true
                                 feedItems.add(
                                     HomeFeedItem.AlbumGrid(
                                         sectionTitle = headerTitle,
@@ -714,9 +771,13 @@ class MainActivity : AppCompatActivity() {
                                 )
                             )
                         } else if (nonVideoGroupItems.isNotEmpty()) {
-                            val groups = buildAlbumGroups(nonVideoGroupItems, emptyList(), headerTitle)
+                            val groups = buildAlbumGroups(
+                                rawItems = nonVideoGroupItems,
+                                sectionTracks = emptyList(),
+                                sectionHeader = headerTitle,
+                                extractedArtistProfiles = twoRowArtistProfilesList,
+                            )
                             if (groups.isNotEmpty()) {
-                                hasAlbumGrid = true
                                 feedItems.add(
                                     HomeFeedItem.AlbumGrid(
                                         sectionTitle = headerTitle,
@@ -727,44 +788,35 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    // Ensure an expandable ARTIST_CAROUSEL section is always present on Home
-                    if (!hasArtistCarousel && allTracks.isNotEmpty()) {
-                        val derivedArtists = buildArtistGroups(emptyList(), allTracks, allTracks)
-                        if (derivedArtists.isNotEmpty()) {
-                            feedItems.add(
-                                HomeFeedItem.ArtistCarousel(
-                                    sectionTitle = getString(R.string.section_inspired_artists),
-                                    artists = derivedArtists,
-                                )
-                            )
-                        }
-                    }
-
-                    // Ensure an expandable ALBUM_GRID section is always present on Home
-                    if (!hasAlbumGrid && allTracks.size >= 4) {
-                        val derivedAlbums = buildDerivedAlbumGroups(allTracks)
-                        if (derivedAlbums.isNotEmpty()) {
-                            feedItems.add(
-                                HomeFeedItem.AlbumGrid(
-                                    sectionTitle = "Albums & Collections",
-                                    albums = derivedAlbums,
-                                )
-                            )
-                        }
-                    }
-
                     ParsedHomeData(
                         allTracks = allTracks,
                         feedItems = feedItems,
                         trackSections = trackSections.ifEmpty { if (allTracks.isNotEmpty()) listOf(allTracks) else emptyList() },
+                        carouselArtists = twoRowArtistProfilesList,
+                        extractedArtistBrowseIds = extractedBrowseIds,
                     )
+                }
+
+                if (parsed.extractedArtistBrowseIds.isNotEmpty()) {
+                    artistBrowseIds.putAll(parsed.extractedArtistBrowseIds)
                 }
 
                 if (parsed.allTracks.isNotEmpty()) {
                     homeTracks = parsed.allTracks
                     bindFeaturedTrack(parsed.allTracks.first())
-                    homeArtists = deriveArtistsFromTracks(parsed.allTracks)
                     homeFeedAdapter.submitFeed(parsed.feedItems)
+
+                    // Populate visible rvHomeArtists carousel: prefer UC browseEndpoint musicTwoRowItemRenderer artists, else derived artists
+                    val resolvedArtists = if (parsed.carouselArtists.isNotEmpty()) {
+                        parsed.carouselArtists
+                    } else {
+                        deriveArtistsFromTracks(parsed.allTracks)
+                    }
+                    if (resolvedArtists.isNotEmpty()) {
+                        homeArtists = resolvedArtists
+                        homeArtistsAdapter.submitList(homeArtists)
+                    }
+
                     MusicPlayerController.updateHomeCache(
                         tracks = homeTracks,
                         artists = homeArtists,
@@ -789,31 +841,54 @@ class MainActivity : AppCompatActivity() {
         rawItems: List<Item>,
         sectionTracks: List<TrackItem>,
         allTracks: List<TrackItem>,
+        extractedArtistProfiles: List<ArtistProfile>,
     ): List<HomeGroupItem> {
         val map = linkedMapOf<String, HomeGroupItem>()
-        rawItems.forEach { item ->
-            val rawName = if (item.videoId.isNullOrBlank()) {
-                item.title.trim()
-            } else {
-                extractPrimaryArtistName(item.artist.orEmpty())
-            }
-            if (rawName.isNotBlank() && !rawName.equals("YouTube Music", ignoreCase = true)) {
-                val key = rawName.lowercase()
+        val sectionTwoRowArtists = mutableListOf<ArtistProfile>()
+        var shapeIdx = 0
+
+        rawItems.filter { it.isTwoRowItem }.forEach { item ->
+            val cleanName = item.title.trim()
+            val ucBrowseId = item.browseId?.trim()?.takeIf { it.startsWith("UC") }
+            val anyBrowseId = item.browseId?.trim()?.takeIf { it.isNotEmpty() }
+            val avatar = upgradeThumbnailUrl(item.thumbnail)
+            if (cleanName.isNotEmpty() && !cleanName.equals("YouTube Music", ignoreCase = true)) {
+                val profile = ArtistProfile(
+                    name = cleanName,
+                    avatarUrl = avatar,
+                    shapeType = shapeIdx % 3,
+                )
+                shapeIdx++
+                sectionTwoRowArtists.add(profile)
+
+                val key = cleanName.lowercase()
                 if (!map.containsKey(key)) {
                     val matchingTracks = (sectionTracks + allTracks)
                         .distinctBy { it.videoId }
-                        .filter { it.artist.contains(rawName, ignoreCase = true) }
+                        .filter { it.artist.contains(cleanName, ignoreCase = true) }
                     map[key] = HomeGroupItem(
-                        id = "artist_$key",
-                        title = rawName,
+                        id = "artist_${ucBrowseId ?: key}",
+                        title = cleanName,
                         subtitle = item.artist?.takeIf { it.isNotBlank() } ?: "Artist",
-                        artworkUrl = upgradeThumbnailUrl(item.thumbnail) ?: matchingTracks.firstOrNull()?.thumbnail,
+                        artworkUrl = avatar ?: matchingTracks.firstOrNull()?.thumbnail,
                         tracks = matchingTracks,
                         isArtist = true,
+                        browseId = ucBrowseId ?: anyBrowseId,
+                        artistProfiles = listOf(profile),
                     )
                 }
             }
         }
+
+        // Fix 5: Attach extracted artistProfiles list to HomeGroupItem only if non-empty
+        val profilesToAttach = sectionTwoRowArtists.ifEmpty { extractedArtistProfiles }
+        if (profilesToAttach.isNotEmpty() && map.isNotEmpty()) {
+            map.keys.toList().forEach { key ->
+                val existing = map[key] ?: return@forEach
+                map[key] = existing.copy(artistProfiles = profilesToAttach)
+            }
+        }
+
         if (map.isEmpty()) {
             sectionTracks.forEach { track ->
                 val name = extractPrimaryArtistName(track.artist)
@@ -827,6 +902,8 @@ class MainActivity : AppCompatActivity() {
                         artworkUrl = track.thumbnail,
                         tracks = matching,
                         isArtist = true,
+                        browseId = artistBrowseIds[key],
+                        artistProfiles = if (profilesToAttach.isNotEmpty()) profilesToAttach else emptyList(),
                     )
                 }
             }
@@ -838,9 +915,29 @@ class MainActivity : AppCompatActivity() {
         rawItems: List<Item>,
         sectionTracks: List<TrackItem>,
         sectionHeader: String,
+        extractedArtistProfiles: List<ArtistProfile>,
     ): List<HomeGroupItem> {
         val groups = mutableListOf<HomeGroupItem>()
         val seen = mutableSetOf<String>()
+
+        // Extract any musicTwoRowItemRenderer profiles in this carousel shelf
+        val twoRowProfiles = mutableListOf<ArtistProfile>()
+        rawItems.filter { it.isTwoRowItem }.forEachIndexed { idx, item ->
+            val cleanTitle = item.title.trim()
+            val avatar = upgradeThumbnailUrl(item.thumbnail)
+            val browseId = item.browseId?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanTitle.isNotEmpty() && browseId != null) {
+                twoRowProfiles.add(
+                    ArtistProfile(
+                        name = cleanTitle,
+                        avatarUrl = avatar,
+                        shapeType = idx % 3,
+                    )
+                )
+            }
+        }
+        val profilesToFill = twoRowProfiles.ifEmpty { extractedArtistProfiles }
+
         rawItems.forEachIndexed { idx, item ->
             val cleanTitle = item.title.trim()
             if (cleanTitle.isNotEmpty() && seen.add(cleanTitle.lowercase())) {
@@ -865,26 +962,13 @@ class MainActivity : AppCompatActivity() {
                         artworkUrl = upgradeThumbnailUrl(item.thumbnail),
                         tracks = related,
                         isArtist = false,
+                        browseId = item.browseId?.trim()?.takeIf { it.isNotEmpty() },
+                        artistProfiles = if (profilesToFill.isNotEmpty()) profilesToFill else emptyList(),
                     )
                 )
             }
         }
         return groups.take(8)
-    }
-
-    private fun buildDerivedAlbumGroups(allTracks: List<TrackItem>): List<HomeGroupItem> {
-        val byArtist = allTracks.groupBy { extractPrimaryArtistName(it.artist) }
-        return byArtist.entries.take(6).mapIndexed { idx, (artistName, tracks) ->
-            val lead = tracks.first()
-            HomeGroupItem(
-                id = "derived_album_${idx}_${artistName.lowercase()}",
-                title = if (tracks.size > 1) "$artistName Mix" else lead.title,
-                subtitle = "$artistName • ${tracks.size} ${if (tracks.size == 1) "song" else "songs"}",
-                artworkUrl = lead.thumbnail,
-                tracks = tracks,
-                isArtist = false,
-            )
-        }
     }
 
     private fun bindFeaturedTrack(track: TrackItem) {
@@ -1052,6 +1136,8 @@ private data class HomeGroupItem(
     val artworkUrl: String?,
     val tracks: List<TrackItem>,
     val isArtist: Boolean,
+    val browseId: String? = null,
+    val artistProfiles: List<ArtistProfile> = emptyList(),
 )
 
 private sealed class HomeFeedItem {

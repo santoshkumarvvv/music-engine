@@ -373,6 +373,7 @@ data class ThumbnailContainer(
 @Serializable
 data class ThumbnailRenderer(
     val thumbnail: ThumbnailImageList? = null,
+    val musicThumbnailRenderer: ThumbnailRenderer? = null,
 )
 
 @Serializable
@@ -393,11 +394,18 @@ data class PlaylistItemData(
 @Serializable
 data class NavigationEndpoint(
     val watchEndpoint: WatchEndpoint? = null,
+    val browseEndpoint: BrowseEndpoint? = null,
 )
 
 @Serializable
 data class WatchEndpoint(
     val videoId: String? = null,
+)
+
+@Serializable
+data class BrowseEndpoint(
+    val browseId: String? = null,
+    val canonicalBaseUrl: String? = null,
 )
 
 @Serializable
@@ -408,6 +416,7 @@ data class RunsText(
 @Serializable
 data class TextRun(
     val text: String? = null,
+    val navigationEndpoint: NavigationEndpoint? = null,
 )
 
 @Serializable
@@ -465,6 +474,9 @@ data class Item(
     val artist: String?,
     val duration: String?,
     val videoId: String?,
+    val browseId: String? = null,
+    val canonicalBaseUrl: String? = null,
+    val isTwoRowItem: Boolean = false,
 )
 
 data class Carousel(
@@ -890,19 +902,34 @@ private fun ShelfItemWrapper.toItem(): Item? {
             ?: texts.drop(2).firstOrNull { it.matches(Regex("""\d+:\d{2}(?::\d{2})?""")) }
         val thumbnail = item.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
         val videoId = item.playlistItemData?.videoId
+        val artistBrowseEndpoint = item.flexColumns
+            .getOrNull(1)
+            ?.musicResponsiveListItemFlexColumnRenderer
+            ?.text
+            ?.runs
+            ?.firstNotNullOfOrNull { run ->
+                run.navigationEndpoint?.browseEndpoint?.takeIf { !it.browseId.isNullOrBlank() }
+            }
         return Item(
             title = title,
             thumbnail = thumbnail,
             artist = artist,
             duration = duration,
             videoId = videoId,
+            browseId = artistBrowseEndpoint?.browseId,
+            canonicalBaseUrl = artistBrowseEndpoint?.canonicalBaseUrl,
+            isTwoRowItem = false,
         )
     }
 
     musicTwoRowItemRenderer?.let { item ->
         val title = item.title?.joinedText()?.takeIf { it.isNotBlank() } ?: return null
         val subtitle = item.subtitle?.joinedText()
-        val thumbnail = item.thumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+        val thumbnail = item.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+            ?: item.thumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+        val browseEndpoint = item.navigationEndpoint?.browseEndpoint
+        val browseId = browseEndpoint?.browseId?.takeIf { it.isNotBlank() }
+        val canonicalBaseUrl = browseEndpoint?.canonicalBaseUrl?.takeIf { it.isNotBlank() }
         val videoId = item.navigationEndpoint?.watchEndpoint?.videoId
         return Item(
             title = title,
@@ -910,6 +937,9 @@ private fun ShelfItemWrapper.toItem(): Item? {
             artist = subtitle,
             duration = null,
             videoId = videoId,
+            browseId = browseId,
+            canonicalBaseUrl = canonicalBaseUrl,
+            isTwoRowItem = true,
         )
     }
 
@@ -1237,6 +1267,144 @@ object StandaloneSignatureCipher {
     }
 }
 
+val STREAM_CLIENT_FALLBACK_CHAIN: List<YouTubeClient> = listOf(
+    YouTubeClient.ANDROID_VR,
+    YouTubeClient.ANDROID_VR_STREAM,
+    YouTubeClient.TVHTML5_EMBEDDED,
+)
+
+suspend fun resolvePlayableAudioStreamUrlForClient(
+    innerTube: InnerTube,
+    videoId: String,
+    client: YouTubeClient,
+    playlistId: String? = null,
+    poToken: String? = null,
+    trackTitle: String = videoId,
+): String {
+    val endpointName = "player/resolvePlayableAudioStreamUrl[${client.clientName}/${client.clientVersion}]"
+    var lastError: Exception? = null
+
+    val signatureTimestamp: Int? = if (client.useSignatureTimestamp) {
+        try {
+            StandaloneYouTubeJsPlayerManager.configureWithRhino()
+            StandaloneSignatureCipher.init()
+            StandaloneYouTubeJsPlayerManager.getSignatureTimestamp(videoId)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            lastError = e
+            Log.e("InnerTubeEngine", "[$endpointName] getSignatureTimestamp failed for '$trackTitle'", e)
+            null
+        }
+    } else {
+        null
+    }
+
+    val response = try {
+        innerTube.player(
+            client = client,
+            videoId = videoId,
+            playlistId = playlistId,
+            signatureTimestamp = signatureTimestamp,
+            poToken = poToken,
+        )
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        throw IllegalStateException(
+            "Player request failed for '$trackTitle' at [$endpointName]: ${e.message}",
+            e,
+        )
+    }
+
+    val adaptiveAudio = response.streamingData?.adaptiveFormats.orEmpty()
+        .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
+        .sortedByDescending { it.bitrate }
+
+    // 1. Direct url first (adaptiveFormats audio/* highest bitrate)
+    val bestDirectAdaptive = adaptiveAudio
+        .firstOrNull { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
+
+    if (!bestDirectAdaptive?.url.isNullOrBlank()) {
+        Log.d(
+            "InnerTubeEngine",
+            "[$endpointName] resolved '$trackTitle' via DIRECT adaptiveFormat url (bitrate=${bestDirectAdaptive!!.bitrate}, mime=${bestDirectAdaptive.mimeType})",
+        )
+        return bestDirectAdaptive.url!!
+    }
+
+    val allAudio = (
+        adaptiveAudio +
+            response.streamingData?.formats.orEmpty()
+                .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
+        ).sortedByDescending { it.bitrate }
+
+    val bestDirectAny = allAudio
+        .firstOrNull { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
+
+    if (!bestDirectAny?.url.isNullOrBlank()) {
+        Log.d(
+            "InnerTubeEngine",
+            "[$endpointName] resolved '$trackTitle' via DIRECT format url (bitrate=${bestDirectAny!!.bitrate})",
+        )
+        return bestDirectAny.url!!
+    }
+
+    // 2. Fallback on same client: signatureCipher + Rhino s-param & n-param decipher
+    val cipherFormats = allAudio
+        .filter { !it.signatureCipher.isNullOrBlank() }
+        .take(3)
+
+    if (cipherFormats.isNotEmpty()) {
+        StandaloneYouTubeJsPlayerManager.configureWithRhino()
+        StandaloneSignatureCipher.init()
+
+        for ((attemptIdx, format) in cipherFormats.withIndex()) {
+            try {
+                val cipher = format.signatureCipher
+                    ?: throw IllegalStateException("Missing signatureCipher on itag=${format.itag}")
+                val params: Parameters = parseQueryString(cipher)
+                val rawUrl = params["url"]
+                    ?: throw IllegalStateException("Missing url parameter in signatureCipher")
+                val encryptedSignature = params["s"]
+                    ?: throw IllegalStateException("Missing s parameter in signatureCipher")
+                val signatureParam = params["sp"] ?: "sig"
+
+                val decipheredSignature =
+                    StandaloneYouTubeJsPlayerManager.deobfuscateSignature(videoId, encryptedSignature)
+                        ?: throw IllegalStateException("Rhino failed to decipher signature s")
+
+                val signedUrl = URLBuilder(rawUrl).apply {
+                    parameters[signatureParam] = decipheredSignature
+                }.buildString()
+
+                val finalUrl =
+                    StandaloneYouTubeJsPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, signedUrl)
+                        ?: signedUrl
+
+                if (finalUrl.isNotBlank()) {
+                    Log.d(
+                        "InnerTubeEngine",
+                        "[$endpointName] resolved '$trackTitle' via Rhino signatureCipher on format #${attemptIdx + 1}",
+                    )
+                    return finalUrl
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                lastError = e
+                Log.e(
+                    "InnerTubeEngine",
+                    "[$endpointName] Rhino decipher failed on format #${attemptIdx + 1} (itag=${format.itag}) for '$trackTitle'",
+                    e,
+                )
+            }
+        }
+    }
+
+    throw IllegalStateException(
+        "No playable audio stream for '$trackTitle' via [$endpointName]",
+        lastError,
+    )
+}
+
 suspend fun resolvePlayableAudioStreamUrl(
     innerTube: InnerTube,
     videoId: String,
@@ -1246,166 +1414,39 @@ suspend fun resolvePlayableAudioStreamUrl(
     trackTitle: String = videoId,
 ): String {
     val endpointName = "player/resolvePlayableAudioStreamUrl"
-    val primaryClient = if (client.clientName == "WEB_REMIX" || client.clientName == "WEB") {
-        YouTubeClient.ANDROID_VR
-    } else {
-        client
+    val fallbackChain = buildList {
+        add(client)
+        STREAM_CLIENT_FALLBACK_CHAIN.forEach { candidate ->
+            if (none { it.clientName == candidate.clientName && it.clientVersion == candidate.clientVersion }) {
+                add(candidate)
+            }
+        }
     }
 
-    val directClients = listOf(primaryClient, YouTubeClient.ANDROID_VR_STREAM)
-        .distinctBy { "${it.clientName}:${it.clientVersion}" }
-
-    val cipherCandidates = mutableListOf<Format>()
     var lastError: Exception? = null
-
-    // Step 1: Search adaptiveFormats first for direct url (audio/*, highest bitrate)
-    for (candidateClient in directClients) {
-        val response = try {
-            innerTube.player(
-                client = candidateClient,
+    for ((clientIdx, candidateClient) in fallbackChain.withIndex()) {
+        try {
+            return resolvePlayableAudioStreamUrlForClient(
+                innerTube = innerTube,
                 videoId = videoId,
+                client = candidateClient,
                 playlistId = playlistId,
                 poToken = poToken,
+                trackTitle = trackTitle,
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             lastError = e
             Log.e(
                 "InnerTubeEngine",
-                "[$endpointName] direct player failed for '$trackTitle' (${candidateClient.clientName}/${candidateClient.clientVersion})",
-                e,
-            )
-            null
-        } ?: continue
-
-        val adaptiveAudio = response.streamingData?.adaptiveFormats.orEmpty()
-            .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
-            .sortedByDescending { it.bitrate }
-
-        val bestDirectAdaptive = adaptiveAudio
-            .firstOrNull { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
-
-        if (!bestDirectAdaptive?.url.isNullOrBlank()) {
-            Log.d(
-                "InnerTubeEngine",
-                "[$endpointName] resolved '$trackTitle' via DIRECT adaptiveFormat url (bitrate=${bestDirectAdaptive!!.bitrate}, mime=${bestDirectAdaptive.mimeType})",
-            )
-            return bestDirectAdaptive.url!!
-        }
-
-        val allAudio = (
-            adaptiveAudio +
-                response.streamingData?.formats.orEmpty()
-                    .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
-            ).sortedByDescending { it.bitrate }
-
-        val bestDirectAny = allAudio
-            .firstOrNull { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
-
-        if (!bestDirectAny?.url.isNullOrBlank()) {
-            return bestDirectAny!!.url!!
-        }
-
-        cipherCandidates += allAudio.filter { !it.signatureCipher.isNullOrBlank() }
-    }
-
-    // Step 2: SignatureCipher + Rhino decipher path (s-param + n-param) with signatureTimestamp, up to 3 formats
-    StandaloneYouTubeJsPlayerManager.configureWithRhino()
-    StandaloneSignatureCipher.init()
-
-    val signatureTimestamp: Int? = try {
-        StandaloneYouTubeJsPlayerManager.getSignatureTimestamp(videoId)
-    } catch (e: Exception) {
-        if (e is CancellationException) throw e
-        lastError = e
-        Log.e("InnerTubeEngine", "[$endpointName] getSignatureTimestamp failed for '$trackTitle'", e)
-        null
-    }
-
-    if (cipherCandidates.isEmpty()) {
-        val fallbackResp = try {
-            withRetry(times = 2, delayMillis = 500L) {
-                innerTube.player(
-                    client = YouTubeClient.TVHTML5_EMBEDDED,
-                    videoId = videoId,
-                    playlistId = playlistId,
-                    signatureTimestamp = signatureTimestamp,
-                    poToken = poToken,
-                )
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            lastError = e
-            Log.e("InnerTubeEngine", "[$endpointName] fallback player failed for '$trackTitle'", e)
-            null
-        }
-
-        if (fallbackResp != null) {
-            val fallbackAdaptiveAudio = fallbackResp.streamingData?.adaptiveFormats.orEmpty()
-                .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
-                .sortedByDescending { it.bitrate }
-
-            val directFromFallback = fallbackAdaptiveAudio
-                .firstOrNull { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
-            if (!directFromFallback?.url.isNullOrBlank()) {
-                return directFromFallback!!.url!!
-            }
-
-            cipherCandidates += (
-                fallbackAdaptiveAudio +
-                    fallbackResp.streamingData?.formats.orEmpty()
-                        .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
-                ).filter { !it.signatureCipher.isNullOrBlank() }
-        }
-    }
-
-    val topThreeCipherFormats = cipherCandidates
-        .sortedByDescending { it.bitrate }
-        .take(3)
-
-    for ((attemptIdx, format) in topThreeCipherFormats.withIndex()) {
-        try {
-            val cipher = format.signatureCipher
-                ?: throw IllegalStateException("Missing signatureCipher on format itag=${format.itag}")
-            val params: Parameters = parseQueryString(cipher)
-            val rawUrl = params["url"]
-                ?: throw IllegalStateException("Missing url parameter in signatureCipher")
-            val encryptedSignature = params["s"]
-                ?: throw IllegalStateException("Missing s parameter in signatureCipher")
-            val signatureParam = params["sp"] ?: "sig"
-
-            val decipheredSignature =
-                StandaloneYouTubeJsPlayerManager.deobfuscateSignature(videoId, encryptedSignature)
-                    ?: throw IllegalStateException("Rhino failed to decipher signature s")
-
-            val signedUrl = URLBuilder(rawUrl).apply {
-                parameters[signatureParam] = decipheredSignature
-            }.buildString()
-
-            val finalUrl =
-                StandaloneYouTubeJsPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, signedUrl)
-                    ?: signedUrl
-
-            if (finalUrl.isNotBlank()) {
-                Log.d(
-                    "InnerTubeEngine",
-                    "[$endpointName] resolved '$trackTitle' via Rhino signatureCipher on format #${attemptIdx + 1}",
-                )
-                return finalUrl
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            lastError = e
-            Log.e(
-                "InnerTubeEngine",
-                "[$endpointName] Rhino decipher failed on format #${attemptIdx + 1} (itag=${format.itag}) for '$trackTitle'",
+                "[$endpointName] client #${clientIdx + 1} (${candidateClient.clientName}/${candidateClient.clientVersion}) failed for '$trackTitle'",
                 e,
             )
         }
     }
 
     throw IllegalStateException(
-        "Stream resolution failed for '$trackTitle' at endpoint [$endpointName] after 3 formats",
+        "Stream resolution failed for '$trackTitle' at endpoint [$endpointName] after ${fallbackChain.size} clients",
         lastError,
     )
 }
