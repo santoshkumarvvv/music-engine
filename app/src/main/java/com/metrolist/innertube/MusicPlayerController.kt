@@ -247,7 +247,11 @@ object MusicPlayerController {
 
         streamResolveJob?.cancel()
         streamResolveJob = scope.launch {
-            val clientChain = STREAM_CLIENT_FALLBACK_CHAIN
+            val clientChain = listOf(
+                YouTubeClient.ANDROID_VR,
+                YouTubeClient.ANDROID_VR_STREAM,
+                YouTubeClient.TVHTML5_SIMPLY_EMBEDDED,
+            )
             var resolvedUrl: String? = null
             var lastError: Exception? = null
             try {

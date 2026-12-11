@@ -17,6 +17,7 @@ import io.ktor.http.contentType
 import io.ktor.http.Parameters
 import io.ktor.http.URLBuilder
 import io.ktor.http.parseQueryString
+import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
 import java.util.regex.Pattern
@@ -172,7 +173,7 @@ data class YouTubeClient(
 
         val ANDROID_VR = YouTubeClient(
             clientName = "ANDROID_VR",
-            clientVersion = WEB_REMIX_VERSION,
+            clientVersion = "1.61.48",
             userAgent = ANDROID_VR_USER_AGENT,
             platform = null,
             androidSdkVersion = 30,
@@ -192,7 +193,7 @@ data class YouTubeClient(
 
         val TVHTML5_EMBEDDED = YouTubeClient(
             clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-            clientVersion = "2.0",
+            clientVersion = "2.20240101.00",
             userAgent = DESKTOP_USER_AGENT,
             platform = null,
             androidSdkVersion = null,
@@ -200,6 +201,8 @@ data class YouTubeClient(
             isEmbedded = true,
             useSignatureTimestamp = true,
         )
+
+        val TVHTML5_SIMPLY_EMBEDDED = TVHTML5_EMBEDDED
     }
 }
 
@@ -1003,7 +1006,29 @@ object StandaloneYouTubeJsPlayerManager {
     private var sigTimestampExtractionEx: Exception? = null
     private var throttlingDeobfFuncExtractionEx: Exception? = null
 
-    private var jsFetcher: JsCodeFetcher = JsCodeFetcher { url -> URL(url).readText() }
+    private var jsFetcher: JsCodeFetcher = JsCodeFetcher { url ->
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", YouTubeClient.DESKTOP_USER_AGENT)
+            setRequestProperty("Referer", "https://music.youtube.com")
+            setRequestProperty("Origin", "https://music.youtube.com")
+            setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+        }
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("Player JS HTTP $code for $url")
+            }
+            body
+        } finally {
+            conn.disconnect()
+        }
+    }
     private var jsRunner: JsFunctionRunner? = null
 
     fun configure(
@@ -1035,27 +1060,55 @@ object StandaloneYouTubeJsPlayerManager {
         cachedThrottlingParameters.clear()
     }
 
+    private val musicPlayerPathPattern =
+        Regex("""(/s/player/[A-Za-z0-9_-]+/[^"'\\s]*base\.js)""")
+
+    private fun findBaseJsInHtml(html: String): String? {
+        val jsUrlMatcher = embeddedBaseJsUrlPattern.matcher(html)
+        if (jsUrlMatcher.find()) {
+            val found = (jsUrlMatcher.group(1) ?: "").replace("\\/", "/")
+            if (found.isNotBlank()) return found
+        }
+        val scriptSrcMatch = Regex("""<script[^>]+src=["']([^"']*base\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+            .find(html)
+            ?.groupValues
+            ?.getOrNull(1)
+        if (!scriptSrcMatch.isNullOrBlank()) return scriptSrcMatch
+
+        return musicPlayerPathPattern.find(html)?.groupValues?.getOrNull(1)
+    }
+
     fun extractBaseJsUrl(videoId: String, iframeResourceUrl: String? = null): String {
         val rawUrl = iframeResourceUrl?.takeIf { it.isNotBlank() } ?: run {
-            val embedHtml = jsFetcher.fetchText("https://www.youtube.com/embed/$videoId")
-            val scriptSrcMatch = Regex("""<script[^>]+src=["']([^"']*base\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
-                .find(embedHtml)
-                ?.groupValues
-                ?.getOrNull(1)
-            if (!scriptSrcMatch.isNullOrBlank()) {
-                scriptSrcMatch
-            } else {
-                val matcher = embeddedBaseJsUrlPattern.matcher(embedHtml)
-                if (!matcher.find()) {
-                    throw IllegalStateException("Embedded watch page didn't provide JavaScript base player's URL")
+            val candidatePages = listOf(
+                "https://music.youtube.com/watch?v=$videoId",
+                "https://music.youtube.com/",
+                "https://www.youtube.com/embed/$videoId",
+            )
+            var matched: String? = null
+            var lastErr: Exception? = null
+            for (pageUrl in candidatePages) {
+                try {
+                    val html = jsFetcher.fetchText(pageUrl)
+                    val found = findBaseJsInHtml(html)
+                    if (!found.isNullOrBlank()) {
+                        matched = found
+                        break
+                    }
+                } catch (e: Exception) {
+                    lastErr = e
+                    Log.w("InnerTubeEngine", "Failed to extract base.js from $pageUrl: ${e.message}")
                 }
-                (matcher.group(1) ?: "").replace("\\/", "/")
             }
+            matched ?: throw IllegalStateException(
+                "music.youtube.com watch page did not provide JavaScript base player URL",
+                lastErr,
+            )
         }
 
         val normalizedUrl = when {
             rawUrl.startsWith("//") -> "https:$rawUrl"
-            rawUrl.startsWith("/") -> "https://www.youtube.com$rawUrl"
+            rawUrl.startsWith("/") -> "https://music.youtube.com$rawUrl"
             else -> rawUrl
         }
         URL(normalizedUrl)
@@ -1270,7 +1323,7 @@ object StandaloneSignatureCipher {
 val STREAM_CLIENT_FALLBACK_CHAIN: List<YouTubeClient> = listOf(
     YouTubeClient.ANDROID_VR,
     YouTubeClient.ANDROID_VR_STREAM,
-    YouTubeClient.TVHTML5_EMBEDDED,
+    YouTubeClient.TVHTML5_SIMPLY_EMBEDDED,
 )
 
 suspend fun resolvePlayableAudioStreamUrlForClient(
@@ -1400,7 +1453,7 @@ suspend fun resolvePlayableAudioStreamUrlForClient(
     }
 
     throw IllegalStateException(
-        "No playable audio stream for '$trackTitle' via [$endpointName]",
+        "No playable audio stream for '$trackTitle' at endpoint [$endpointName] after trying up to 3 formats",
         lastError,
     )
 }
@@ -1415,7 +1468,7 @@ suspend fun resolvePlayableAudioStreamUrl(
 ): String {
     val endpointName = "player/resolvePlayableAudioStreamUrl"
     val fallbackChain = (listOf(client) + STREAM_CLIENT_FALLBACK_CHAIN)
-        .distinctBy { "${it.clientName}:${it.clientVersion}" }
+        .distinctBy { System.identityHashCode(it) }
 
     var lastError: Exception? = null
     for ((clientIdx, candidateClient) in fallbackChain.withIndex()) {
