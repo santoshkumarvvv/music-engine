@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GRADLE_VER="8.14.3"
+GRADLE_VER="9.9.3"
 GRADLE_DIR="$DIR/.gradle-dist/gradle-$GRADLE_VER"
 
 if [ ! -x "$GRADLE_DIR/bin/gradle" ]; then
