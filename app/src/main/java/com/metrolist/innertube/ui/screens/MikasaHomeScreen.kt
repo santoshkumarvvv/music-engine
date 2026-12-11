@@ -77,7 +77,8 @@ import com.metrolist.innertube.ui.components.MikasaAlbumCard
 import com.metrolist.innertube.ui.components.MikasaArtistCard
 import com.metrolist.innertube.ui.components.ChipShelf
 import com.metrolist.innertube.ui.components.MikasaFeaturedCard
-import com.metrolist.innertube.ui.components.MikasaSectionHeader
+import com.metrolist.innertube.ui.components.GenreCard
+import com.metrolist.innertube.ui.components.SectionTitle
 import com.metrolist.innertube.ui.components.MikasaSongRow
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertubex.pages.BrowseLink
@@ -316,10 +317,14 @@ fun MikasaHomeScreen(
                     if (homeState.allArtists.isNotEmpty()) {
                         item(key = "home_artist_carousel") {
                             Column {
-                                MikasaSectionHeader(
+                                SectionTitle(
                                     title = "Inspired by your favorite artists",
                                     label = "Artists",
+                                    thumbnailUrl = homeState.allArtists.firstOrNull()?.avatarUrl,
+                                    isArtistEndpoint = true,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
                                 )
+                                Spacer(modifier = Modifier.height(8.dp))
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -347,10 +352,12 @@ fun MikasaHomeScreen(
                             section.albums.isNotEmpty() && section.albums.size >= section.tracks.size -> {
                                 item(key = "section_albums_${idx}_${section.header}") {
                                     Column {
-                                        MikasaSectionHeader(
+                                        SectionTitle(
                                             title = section.header,
                                             label = "Collections",
+                                            modifier = Modifier.padding(horizontal = 16.dp),
                                         )
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         LazyRow(
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -373,12 +380,14 @@ fun MikasaHomeScreen(
                                 val secIndex = trackSectionIdx++
                                 item(key = "section_songs_${idx}_${section.header}") {
                                     Column {
-                                        MikasaSectionHeader(
+                                        SectionTitle(
                                             title = section.header,
                                             label = if (secIndex == 0) "Quick Picks" else "Listen Again",
-                                            actionLabel = "Shuffle",
-                                            onActionClick = { onShuffleTracks(section.tracks) },
+                                            shuffleLabel = "Shuffle",
+                                            onShuffleClick = { onShuffleTracks(section.tracks) },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
                                         )
+                                        Spacer(modifier = Modifier.height(6.dp))
                                         Surface(
                                             shape = RoundedCornerShape(20.dp),
                                             color = MikasaColors.SurfaceCard,
@@ -414,7 +423,12 @@ fun MikasaHomeScreen(
                             section.artists.isNotEmpty() -> {
                                 item(key = "section_artists_${idx}_${section.header}") {
                                     Column {
-                                        MikasaSectionHeader(title = section.header, label = "Artists")
+                                        SectionTitle(
+                                            title = section.header,
+                                            label = "Artists",
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         LazyRow(
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -435,16 +449,60 @@ fun MikasaHomeScreen(
                         }
                     }
 
+                    // Moods & Genres GenreCard shelf (Metrolist HomeComponents.GenreCard pattern)
+                    item(key = "home_moods_genre_cards") {
+                        val moodChips = homeState.chips.ifEmpty { DEFAULT_MIKASA_MOOD_CHIPS }
+                        val columns = moodChips.chunked(2)
+                        Column {
+                            SectionTitle(
+                                title = "Moods & Genres",
+                                label = "Explore",
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(columns, key = { col -> col.joinToString("_") { it.id } }) { pair ->
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.width(152.dp),
+                                    ) {
+                                        pair.forEachIndexed { idx, chip ->
+                                            val shape = if (idx == 0) {
+                                                RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+                                            } else {
+                                                RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+                                            }
+                                            GenreCard(
+                                                title = chip.title,
+                                                selected = homeState.selectedChip == chip,
+                                                shape = shape,
+                                                onClick = {
+                                                    onSelectChip(if (homeState.selectedChip == chip) null else chip)
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Fallback Picked For You song shelf if home sections had only albums/playlists
                     if (trackSectionIdx == 0 && homeState.allTracks.isNotEmpty()) {
                         item(key = "home_fallback_picked") {
                             Column {
-                                MikasaSectionHeader(
+                                SectionTitle(
                                     title = "Picked for you",
                                     label = "Quick Picks",
-                                    actionLabel = "Shuffle",
-                                    onActionClick = { onShuffleTracks(homeState.allTracks) },
+                                    shuffleLabel = "Shuffle",
+                                    onShuffleClick = { onShuffleTracks(homeState.allTracks) },
+                                    modifier = Modifier.padding(horizontal = 16.dp),
                                 )
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MikasaColors.SurfaceCard,

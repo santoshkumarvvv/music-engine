@@ -4,7 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -52,32 +54,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.metrolist.innertube.BlurTransformation
 import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.formatDurationMs
 import com.metrolist.innertube.ui.theme.MikasaColors
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private val ModernMiniPlayerHeight = 64.dp
+private val ModernMiniPlayerHorizontalPadding = 12.dp
+
 /**
- * Floating rounded MiniPlayer inspired by Metrolist's MiniPlayer:
- * - Circular artwork wrapped with a live golden progress arc
- * - Horizontal swipe left/right to skip next/previous with spring snap-back
- * - Floating obsidian glass pill above the bottom navigation bar
- * - Tap to expand into the full Now Playing modal sheet
+ * Floating pill MiniPlayer modeled on Metrolist's MiniPlayer.kt:
+ * - Full-pill floating surface (height / 2 corner radius) with blurred artwork backdrop & dark scrim
+ * - 48dp circular artwork wrapped by a live 3dp metallic gold progress arc via drawWithCache
+ * - RTL-aware horizontal swipe-to-skip with bouncy spring snap-back
+ * - Smooth marquee title & artist metadata, haptic toggle feedback, Star / Play / Next actions
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MikasaMiniPlayer(
     state: PlayerUiState,
@@ -90,122 +109,204 @@ fun MikasaMiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val track = state.currentTrack ?: return
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val layoutDirection = LocalLayoutDirection.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val swipeThresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var returnAnimation by remember { mutableStateOf<Job?>(null) }
+
     val progress = if (state.durationMs > 0L) {
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
 
-    val scope = rememberCoroutineScope()
-    val dragOffsetX = remember { Animatable(0f) }
+    val blurredRequest = remember(track.thumbnail) {
+        track.thumbnail?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .crossfade(true)
+                .transformations(BlurTransformation(radius = 20, downscale = 4))
+                .build()
+        }
+    }
+
+    val pillShape = RoundedCornerShape(ModernMiniPlayerHeight / 2)
+    val contentColor = Color.White
+    val secondaryContentColor = Color.White.copy(alpha = 0.78f)
+    val trackRingColor = Color.White.copy(alpha = 0.22f)
+    val primaryGold = MikasaColors.GoldPrimary
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MikasaColors.SurfaceGlass,
+        onClick = onExpand,
+        shape = pillShape,
+        color = MikasaColors.SurfaceCard,
+        shadowElevation = 8.dp,
         border = BorderStroke(1.dp, MikasaColors.GoldSubtleBorder),
-        shadowElevation = 10.dp,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .height(68.dp)
+            .height(ModernMiniPlayerHeight)
+            .padding(horizontal = ModernMiniPlayerHorizontalPadding)
             .graphicsLayer {
-                translationX = dragOffsetX.value
+                translationX = dragOffsetX
             }
-            .pointerInput(track.videoId) {
+            .pointerInput(track.videoId, layoutDirection, swipeThresholdPx) {
                 detectHorizontalDragGestures(
-                    onHorizontalDrag = { _, dragAmount ->
-                        scope.launch {
-                            val clamped = (dragOffsetX.value + dragAmount).coerceIn(-140f, 140f)
-                            dragOffsetX.snapTo(clamped)
-                        }
+                    onDragStart = {
+                        returnAnimation?.cancel()
+                        dragOffsetX = 0f
                     },
                     onDragEnd = {
-                        val current = dragOffsetX.value
-                        when {
-                            current <= -75f -> onSkipNext()
-                            current >= 75f -> onSkipPrevious()
+                        val logicalOffset = if (layoutDirection == LayoutDirection.Rtl) -dragOffsetX else dragOffsetX
+                        if (logicalOffset < -swipeThresholdPx) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSkipNext()
+                        } else if (logicalOffset > swipeThresholdPx) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSkipPrevious()
                         }
-                        scope.launch {
-                            dragOffsetX.animateTo(
+                        returnAnimation?.cancel()
+                        returnAnimation = coroutineScope.launch {
+                            Animatable(dragOffsetX).animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            )
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessLow,
+                                ),
+                            ) {
+                                dragOffsetX = value
+                            }
                         }
                     },
                     onDragCancel = {
-                        scope.launch {
-                            dragOffsetX.animateTo(0f)
+                        returnAnimation?.cancel()
+                        returnAnimation = coroutineScope.launch {
+                            Animatable(dragOffsetX).animateTo(0f) { dragOffsetX = value }
                         }
                     },
+                    onHorizontalDrag = { change, dragAmount ->
+                        dragOffsetX = (dragOffsetX + dragAmount).coerceIn(-220f, 220f)
+                        change.consume()
+                    },
+                )
+            },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Blurred artwork backdrop (Metrolist BLURRED_ARTWORK style across all API levels)
+            if (blurredRequest != null) {
+                AsyncImage(
+                    model = blurredRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xB809090B),
+                                    Color(0x940D0B07),
+                                    Color(0xBA09090B),
+                                )
+                            )
+                        ),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color(0xFF1A160C), MikasaColors.SurfaceCard)
+                            )
+                        ),
                 )
             }
-            .clickable(onClick = onExpand),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Artwork with circular gold progress arc (inspired by Metrolist PlayButtonWithProgress)
-            Box(
-                contentAlignment = Alignment.Center,
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .size(48.dp)
-                    .drawWithContent {
-                        drawContent()
-                        val strokePx = 2.8.dp.toPx()
-                        val diameter = size.minDimension - strokePx
-                        val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
-                        val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
-                        drawArc(
-                            color = Color(0x33FFFFFF),
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = Size(diameter, diameter),
-                            style = stroke,
-                        )
-                        drawArc(
-                            color = MikasaColors.GoldPrimary,
-                            startAngle = -90f,
-                            sweepAngle = 360f * progress,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = Size(diameter, diameter),
-                            style = stroke,
-                        )
-                    },
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
+                // 48dp circular artwork with 3dp radial gold progress arc (Metrolist drawWithCache pattern)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
+                        .drawWithCache {
+                            val strokeWidthPx = 3.dp.toPx()
+                            val diameter = size.minDimension - strokeWidthPx
+                            val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+                            val arcSize = Size(diameter, diameter)
+                            val bgStroke = Stroke(width = strokeWidthPx)
+                            val fgStroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                            onDrawWithContent {
+                                drawContent()
+                                drawArc(
+                                    color = trackRingColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = bgStroke,
+                                )
+                                drawArc(
+                                    color = primaryGold,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * progress,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = fgStroke,
+                                )
+                            }
+                        }
                         .clip(CircleShape)
-                        .background(MikasaColors.SurfaceElevated)
-                        .clickable(onClick = onTogglePlayPause),
+                        .semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" }
+                        .clickable(role = Role.Button) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlayPause()
+                        },
                 ) {
                     if (!track.thumbnail.isNullOrBlank()) {
                         AsyncImage(
                             model = track.thumbnail,
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape),
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = MikasaColors.GoldPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MikasaColors.SurfaceElevated),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = MikasaColors.GoldPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
+
                     if (state.isBuffering) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color(0x88000000)),
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.48f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(
@@ -217,91 +318,114 @@ fun MikasaMiniPlayer(
                     } else if (!state.isPlaying) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color(0x66000000)),
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.40f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play",
+                                contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MikasaColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = track.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MikasaColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            IconButton(
-                onClick = onToggleStar,
-                modifier = Modifier.size(38.dp),
-            ) {
-                Icon(
-                    imageVector = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = "Star",
-                    tint = if (isStarred) MikasaColors.GoldBright else MikasaColors.TextSecondary,
-                    modifier = Modifier.size(21.dp),
-                )
-            }
-
-            IconButton(
-                onClick = onTogglePlayPause,
-                modifier = Modifier.size(40.dp),
-            ) {
-                if (state.isBuffering) {
-                    CircularProgressIndicator(
-                        color = MikasaColors.GoldPrimary,
-                        strokeWidth = 2.2.dp,
-                        modifier = Modifier.size(22.dp),
+                // Marquee track title & artist (Metrolist compact typography)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = track.title,
+                        color = contentColor,
+                        fontSize = 13.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.basicMarquee(initialDelayMillis = 2_500),
                     )
-                } else {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = MikasaColors.TextPrimary,
-                        modifier = Modifier.size(26.dp),
+                    Text(
+                        text = track.artist,
+                        color = secondaryContentColor,
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.basicMarquee(initialDelayMillis = 2_500),
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.width(2.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-            IconButton(
-                onClick = onSkipNext,
-                colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = MikasaColors.SurfaceActiveGold,
-                    contentColor = MikasaColors.GoldChampagne,
-                ),
-                modifier = Modifier.size(38.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "Next",
-                    modifier = Modifier.size(22.dp),
-                )
+                // Compact circular action controls
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleStar()
+                        },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = "Star",
+                            tint = if (isStarred) MikasaColors.GoldBright else secondaryContentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlayPause()
+                        },
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        if (state.isBuffering) {
+                            CircularProgressIndicator(
+                                color = MikasaColors.GoldBright,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                tint = contentColor,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSkipNext()
+                        },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = MikasaColors.GoldPrimary.copy(alpha = 0.22f),
+                            contentColor = MikasaColors.GoldChampagne,
+                        ),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .border(0.8.dp, MikasaColors.GoldSubtleBorder, CircleShape),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Next",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -359,7 +483,6 @@ fun MikasaNowPlayingSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Large rounded artwork card
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.82f)
@@ -388,7 +511,6 @@ fun MikasaNowPlayingSheet(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Track title & artist + star action
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -427,7 +549,6 @@ fun MikasaNowPlayingSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Seek slider
             Slider(
                 value = displayFraction,
                 onValueChange = { frac ->
@@ -471,7 +592,6 @@ fun MikasaNowPlayingSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Transport controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
