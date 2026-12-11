@@ -75,7 +75,7 @@ import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.ui.components.MikasaAlbumCard
 import com.metrolist.innertube.ui.components.MikasaArtistCard
-import com.metrolist.innertube.ui.components.MikasaChipShelf
+import com.metrolist.innertube.ui.components.ChipShelf
 import com.metrolist.innertube.ui.components.MikasaFeaturedCard
 import com.metrolist.innertube.ui.components.MikasaSectionHeader
 import com.metrolist.innertube.ui.components.MikasaSongRow
@@ -85,11 +85,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+val DEFAULT_MIKASA_MOOD_CHIPS: List<BrowseLink> = listOf(
+    BrowseLink(id = "mood_pop", title = "Pop"),
+    BrowseLink(id = "mood_house", title = "House"),
+    BrowseLink(id = "mood_deep_house", title = "Deep House"),
+    BrowseLink(id = "mood_bollywood", title = "Bollywood"),
+    BrowseLink(id = "mood_chill", title = "Chill"),
+    BrowseLink(id = "mood_lofi", title = "Lo-Fi"),
+    BrowseLink(id = "mood_workout", title = "Workout"),
+    BrowseLink(id = "mood_party", title = "Party"),
+    BrowseLink(id = "mood_romantic", title = "Romantic"),
+    BrowseLink(id = "mood_focus", title = "Focus"),
+    BrowseLink(id = "mood_hiphop", title = "Hip-Hop"),
+    BrowseLink(id = "mood_indie", title = "Indie"),
+)
+
 data class MikasaHomeState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
-    val chips: List<BrowseLink> = emptyList(),
+    val chips: List<BrowseLink> = DEFAULT_MIKASA_MOOD_CHIPS,
     val selectedChip: BrowseLink? = null,
     val homePage: HomePage? = null,
     val allTracks: List<TrackItem> = emptyList(),
@@ -209,17 +224,17 @@ fun MikasaHomeScreen(
                     }
                 }
 
-                // Mood / Genre Filter Chips (like Metrolist ChipShelf)
-                if (homeState.chips.isNotEmpty()) {
-                    item(key = "home_chips") {
-                        MikasaChipShelf(
-                            options = homeState.chips,
-                            selectedOption = homeState.selectedChip,
-                            onSelectionChange = onSelectChip,
-                            label = { it.title },
-                            allLabel = "For you",
-                        )
-                    }
+                // Mood / Genre Horizontal ChipShelf (always visible — Pop, House, Deep House + live YouTube Music moods)
+                item(key = "home_chips") {
+                    val moodChips = homeState.chips.ifEmpty { DEFAULT_MIKASA_MOOD_CHIPS }
+                    ChipShelf(
+                        options = moodChips,
+                        selectedOption = homeState.selectedChip,
+                        onSelectionChange = onSelectChip,
+                        label = { it.title },
+                        allLabel = "For you",
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                    )
                 }
 
                 // Loading state

@@ -70,6 +70,7 @@ import com.metrolist.innertube.ui.components.MikasaMiniPlayer
 import com.metrolist.innertube.ui.components.MikasaNowPlayingSheet
 import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.screens.MikasaHomeScreen
+import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
 import com.metrolist.innertube.ui.screens.MikasaHomeState
 import com.metrolist.innertube.ui.screens.MikasaLibraryScreen
 import com.metrolist.innertube.ui.screens.MikasaSearchScreen
@@ -252,26 +253,67 @@ private fun MikasaAppRoot(
         )
         try {
             val loaded = withContext(Dispatchers.IO) {
-                val homePage = InnerTubeEngine.home(params = chip?.params)
                 val tracksMap = linkedMapOf<String, TrackItem>()
                 val artistsMap = linkedMapOf<String, ArtistProfile>()
                 val albumsMap = linkedMapOf<String, AlbumCardData>()
                 val trackSections = mutableListOf<List<TrackItem>>()
 
-                homePage.sections.forEach { section ->
-                    if (section.tracks.isNotEmpty()) trackSections.add(section.tracks)
-                    section.tracks.forEach { tracksMap.putIfAbsent(it.videoId, it) }
-                    section.artists.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
-                    section.albums.forEach { albumsMap.putIfAbsent(it.id, it) }
-                }
+                val homePage = if (chip != null && chip.params.isNullOrBlank()) {
+                    // Mood chip selected (e.g. Pop, House, Deep House): fetch live songs, artists & playlists for this mood
+                    val moodRes = InnerTubeEngine.search("${chip.title} hits music")
+                    moodRes.tracks.forEach { tracksMap.putIfAbsent(it.videoId, it) }
+                    moodRes.artists.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
+                    moodRes.albums.forEach { albumsMap.putIfAbsent(it.id, it) }
+                    if (moodRes.tracks.isNotEmpty()) trackSections.add(moodRes.tracks)
 
-                if (tracksMap.size < 10) {
-                    val trending = runCatching {
-                        InnerTubeEngine.search("Arijit Singh The Weeknd trending songs")
-                    }.getOrNull()
-                    trending?.tracks?.forEach { tracksMap.putIfAbsent(it.videoId, it) }
-                    trending?.artists?.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
-                    trending?.albums?.forEach { albumsMap.putIfAbsent(it.id, it) }
+                    val moodSections = buildList {
+                        if (moodRes.tracks.isNotEmpty()) {
+                            add(
+                                HomeSectionData(
+                                    header = "${chip.title} Picks",
+                                    items = moodRes.items,
+                                    tracks = moodRes.tracks,
+                                    artists = emptyList(),
+                                    albums = emptyList(),
+                                )
+                            )
+                        }
+                        if (moodRes.albums.isNotEmpty()) {
+                            add(
+                                HomeSectionData(
+                                    header = "${chip.title} Albums & Mixes",
+                                    items = moodRes.items,
+                                    tracks = emptyList(),
+                                    artists = emptyList(),
+                                    albums = moodRes.albums,
+                                )
+                            )
+                        }
+                    }
+                    HomePage(
+                        title = chip.title,
+                        chips = emptyList(),
+                        sections = moodSections,
+                        continuation = null,
+                    )
+                } else {
+                    val page = InnerTubeEngine.home(params = chip?.params)
+                    page.sections.forEach { section ->
+                        if (section.tracks.isNotEmpty()) trackSections.add(section.tracks)
+                        section.tracks.forEach { tracksMap.putIfAbsent(it.videoId, it) }
+                        section.artists.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
+                        section.albums.forEach { albumsMap.putIfAbsent(it.id, it) }
+                    }
+
+                    if (tracksMap.size < 10) {
+                        val trending = runCatching {
+                            InnerTubeEngine.search("Arijit Singh The Weeknd trending songs")
+                        }.getOrNull()
+                        trending?.tracks?.forEach { tracksMap.putIfAbsent(it.videoId, it) }
+                        trending?.artists?.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
+                        trending?.albums?.forEach { albumsMap.putIfAbsent(it.id, it) }
+                    }
+                    page
                 }
 
                 val allTracks = tracksMap.values.toList()
@@ -287,7 +329,15 @@ private fun MikasaAppRoot(
 
             val (page, collections, trackSections) = loaded
             val (allTracks, allArtists, allAlbums) = collections
-            val mergedChips = if (page.chips.isNotEmpty()) page.chips else homeState.chips
+            val mergedChips = buildList {
+                val seen = mutableSetOf<String>()
+                page.chips.forEach { c ->
+                    if (seen.add(c.title.lowercase())) add(c)
+                }
+                DEFAULT_MIKASA_MOOD_CHIPS.forEach { c ->
+                    if (seen.add(c.title.lowercase())) add(c)
+                }
+            }
 
             homeState = homeState.copy(
                 isLoading = false,
