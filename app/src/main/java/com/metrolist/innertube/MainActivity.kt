@@ -1,7 +1,10 @@
 package com.metrolist.innertube
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.os.Build
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -10,6 +13,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +31,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
@@ -122,8 +127,25 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
 
         observeSharedState()
+        requestNotificationPermissionIfNeeded()
         checkForAppUpdateOnStart(showUpToDateToast = false)
         loadHomeContent()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    1001,
+                )
+            }
+        }
     }
 
     private fun bindViews() {
@@ -323,9 +345,9 @@ class MainActivity : AppCompatActivity() {
             val starredTracksCount = MusicPlayerController.starredTracks.value.size
             val starredArtistsCount = MusicPlayerController.starredArtists.value.size
             AlertDialog.Builder(this)
-                .setTitle("InnerTube Music")
+                .setTitle(getString(R.string.app_name))
                 .setMessage(
-                    "Version: v$version\nEngine: InnerTubeX v0.14.0\nStarred tracks: $starredTracksCount\nStarred artists: $starredArtistsCount"
+                    "Mikasa v$version\nEngine: InnerTubeX v0.14.0 (SABR + QuackJS)\nCrossfade: 3s Dual-Player\nStarred tracks: $starredTracksCount\nStarred artists: $starredArtistsCount"
                 )
                 .setPositiveButton("Check Update") { _, _ ->
                     checkForAppUpdateOnStart(showUpToDateToast = true)
@@ -412,8 +434,11 @@ class MainActivity : AppCompatActivity() {
             hideKeyboard()
         }
 
-        etSearch.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+        etSearch.setOnEditorActionListener { _, actionId, event ->
+            val isEnter = event != null &&
+                event.action == KeyEvent.ACTION_DOWN &&
+                event.keyCode == KeyEvent.KEYCODE_ENTER
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || isEnter) {
                 val query = etSearch.text?.toString()?.trim().orEmpty()
                 hideKeyboard()
                 if (query.isNotEmpty()) {
@@ -463,6 +488,13 @@ class MainActivity : AppCompatActivity() {
         viewHome.visibility = if (tab == MainTab.HOME) View.VISIBLE else View.GONE
         viewLibrary.visibility = if (tab == MainTab.LIBRARY) View.VISIBLE else View.GONE
         viewSearch.visibility = if (tab == MainTab.SEARCH) View.VISIBLE else View.GONE
+        if (tab == MainTab.SEARCH && etSearch.text.isNullOrBlank()) {
+            etSearch.post {
+                etSearch.requestFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
 
         styleNavTab(navTabHome, ivNavHome, tvNavHome, tab == MainTab.HOME)
         styleNavTab(navTabLibrary, ivNavLibrary, tvNavLibrary, tab == MainTab.LIBRARY)
@@ -588,7 +620,7 @@ class MainActivity : AppCompatActivity() {
 
                     // 2) Map every HomePage section to SONG_ROW, ARTIST_CAROUSEL, or ALBUM_GRID ViewHolder
                     homePage.sections.forEach { section ->
-                        if (section.artists.isNotEmpty() && section.artists.size >= section.tracks.size) {
+                        if (section.artists.isNotEmpty() && section.artists.size >= section.tracks.size && section.artists.size >= section.albums.size) {
                             hasArtistCarousel = true
                             val artistGroups = section.artists.map { profile ->
                                 val matching = allTracks.filter { it.artist.contains(profile.name, ignoreCase = true) }
@@ -607,6 +639,25 @@ class MainActivity : AppCompatActivity() {
                                 HomeFeedItem.ArtistCarousel(
                                     sectionTitle = section.header,
                                     artists = artistGroups,
+                                )
+                            )
+                        } else if (section.albums.isNotEmpty() && section.albums.size > section.tracks.size) {
+                            hasAlbumGrid = true
+                            val albumGroups = section.albums.take(8).map { album ->
+                                HomeGroupItem(
+                                    id = "album_${album.id}",
+                                    title = album.title,
+                                    subtitle = album.subtitle,
+                                    artworkUrl = album.artworkUrl,
+                                    tracks = emptyList(),
+                                    isArtist = false,
+                                    browseId = album.id,
+                                )
+                            }
+                            feedItems.add(
+                                HomeFeedItem.AlbumGrid(
+                                    sectionTitle = section.header,
+                                    albums = albumGroups,
                                 )
                             )
                         } else if (section.tracks.isNotEmpty()) {

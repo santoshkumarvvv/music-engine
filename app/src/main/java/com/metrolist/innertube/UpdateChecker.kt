@@ -43,7 +43,6 @@ data class UpdateInfo(
 )
 
 object UpdateChecker {
-
     private val jsonClient = HttpClient(OkHttp) {
         install(ContentNegotiation) {
             json(
@@ -64,12 +63,11 @@ object UpdateChecker {
             "https://api.github.com/repos/$owner/$repo/releases/latest"
         ) {
             header(HttpHeaders.Accept, "application/vnd.github+json")
-            header(HttpHeaders.UserAgent, "Metrolist-InnerTube-Updater")
+            header(HttpHeaders.UserAgent, "Mikasa-Music-Updater")
         }.body()
 
         val normalizedLatest = release.tagName.removePrefix("v").trim()
         val normalizedCurrent = currentSavedVersion.removePrefix("v").trim()
-
         if (!isNewerVersion(normalizedLatest, normalizedCurrent)) {
             return@withContext null
         }
@@ -96,7 +94,7 @@ object UpdateChecker {
         }
 
         val request = DownloadManager.Request(Uri.parse(downloadUrl))
-            .setTitle("Downloading Update")
+            .setTitle("Downloading Mikasa Update")
             .setDescription(fileName)
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)

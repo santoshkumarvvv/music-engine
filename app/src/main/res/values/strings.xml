@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">InnerTube Music</string>
+    <string name="app_name">Mikasa</string>
+
     <string name="tab_home">Home</string>
     <string name="tab_library">Library</string>
     <string name="tab_search">Search</string>
@@ -23,6 +24,7 @@
     <string name="search_hint">Search songs, artists, albums…</string>
     <string name="loading_tracks">Loading music…</string>
     <string name="no_tracks_found">No songs found. Try another search.</string>
+
     <string name="update_title">New Update Available</string>
     <string name="update_install">Download &amp; Install</string>
     <string name="update_later">Later</string>

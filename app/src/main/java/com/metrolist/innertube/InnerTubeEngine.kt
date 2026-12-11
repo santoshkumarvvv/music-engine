@@ -1,5 +1,7 @@
 package com.metrolist.innertube
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.cipher.PlayerConfigRepository
@@ -29,6 +31,9 @@ import com.metrolist.innertubex.pages.browsePage
 import com.metrolist.innertubex.pages.home
 import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
+import com.metrolist.innertubex.sabr.ExperimentalSabrApi
+import com.metrolist.innertubex.sabr.SabrBootstrap
+import com.metrolist.innertubex.sabr.toSabrBootstrap
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -77,6 +82,8 @@ data class ResolvedStream(
     val itag: Int,
     val mimeType: String?,
     val bitrate: Int?,
+    val sabrBootstrap: SabrBootstrap? = null,
+    val contentLengthBytes: Long? = null,
 )
 
 data class ArtistPageData(
@@ -91,7 +98,80 @@ data class ArtistPageData(
 )
 
 /**
- * Wrapper around MetrolistGroup's InnerTubeX v0.14.0 library (with built-in QuackJS cipher solver).
+ * Default enabled PlayerConfigRepository backed by Faraday's remote player_configs.json
+ * with optional SharedPreferences persistence so QuackJS cipher solving stays fast and current.
+ */
+private class DefaultPlayerConfigRepository : PlayerConfigRepository {
+    companion object {
+        private const val PREFS_NAME = "mikasa_faraday_config"
+        private const val KEY_JSON = "cached_json"
+        private const val KEY_AT_MS = "cached_at_ms"
+        private const val KEY_SOURCE_URL = "cached_source_url"
+        private const val KEY_ETAG = "cached_etag"
+        const val DEFAULT_FARADAY_URL =
+            "https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json"
+    }
+
+    @Volatile
+    private var prefs: SharedPreferences? = null
+
+    @Volatile
+    private var memJson: String = ""
+
+    @Volatile
+    private var memAtMs: Long = 0L
+
+    @Volatile
+    private var memSourceUrl: String = ""
+
+    @Volatile
+    private var memEtag: String = ""
+
+    fun attachContext(context: Context) {
+        if (prefs != null) return
+        val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = sp
+        if (memJson.isEmpty()) memJson = sp.getString(KEY_JSON, "").orEmpty()
+        if (memAtMs == 0L) memAtMs = sp.getLong(KEY_AT_MS, 0L)
+        if (memSourceUrl.isEmpty()) memSourceUrl = sp.getString(KEY_SOURCE_URL, "").orEmpty()
+        if (memEtag.isEmpty()) memEtag = sp.getString(KEY_ETAG, "").orEmpty()
+    }
+
+    override val enabled: Boolean = true
+    override val sourceUrl: String = DEFAULT_FARADAY_URL
+    override val defaultSourceUrl: String = DEFAULT_FARADAY_URL
+
+    override var cachedJson: String
+        get() = memJson
+        set(value) {
+            memJson = value
+            prefs?.edit()?.putString(KEY_JSON, value)?.apply()
+        }
+
+    override var cachedAtMs: Long
+        get() = memAtMs
+        set(value) {
+            memAtMs = value
+            prefs?.edit()?.putLong(KEY_AT_MS, value)?.apply()
+        }
+
+    override var cachedSourceUrl: String
+        get() = memSourceUrl
+        set(value) {
+            memSourceUrl = value
+            prefs?.edit()?.putString(KEY_SOURCE_URL, value)?.apply()
+        }
+
+    override var cachedEtag: String
+        get() = memEtag
+        set(value) {
+            memEtag = value
+            prefs?.edit()?.putString(KEY_ETAG, value)?.apply()
+        }
+}
+
+/**
+ * Wrapper around MetrolistGroup's InnerTubeX v0.14.0 library (with built-in QuackJS cipher solver & SABR).
  */
 object InnerTubeEngine {
     private const val TAG = "InnerTubeEngine"
@@ -99,9 +179,21 @@ object InnerTubeEngine {
     const val CHROME_131_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+    private val defaultPlaybackHeaders = mapOf(
+        "Referer" to "https://music.youtube.com",
+        "Origin" to "https://music.youtube.com",
+        "User-Agent" to CHROME_131_USER_AGENT,
+    )
+
     private val sharedJson = Json {
         ignoreUnknownKeys = true
         isLenient = true
+    }
+
+    private val playerConfigRepository = DefaultPlayerConfigRepository()
+
+    fun attachContext(context: Context) {
+        playerConfigRepository.attachContext(context)
     }
 
     private val httpClient: HttpClient by lazy {
@@ -124,7 +216,7 @@ object InnerTubeEngine {
     private val configStore: RemotePlayerConfigStore by lazy {
         RemotePlayerConfigStore(
             httpClient = client.httpClient,
-            repository = PlayerConfigRepository.disabled(),
+            repository = playerConfigRepository,
         )
     }
 
@@ -163,23 +255,38 @@ object InnerTubeEngine {
 
     suspend fun search(query: String, filter: SearchFilter? = null): SearchResult {
         val page: SearchPage = client.searchPage(query = query, filter = filter)
-        val allItems = page.items
+        val allItems = page.items.toMutableList()
         val tracks = mutableListOf<TrackItem>()
         val artists = mutableListOf<ArtistProfile>()
         val albums = mutableListOf<AlbumCardData>()
         var artistIdx = 0
 
-        allItems.forEach { item ->
-            when (item) {
-                is SongItem -> tracks.add(item.toTrackItem())
-                is EpisodeItem -> tracks.add(item.toTrackItem())
-                is ArtistItem -> {
-                    artists.add(item.toArtistProfile(shapeType = artistIdx % 3))
-                    artistIdx++
+        fun collectItems(items: List<YTItem>) {
+            items.forEach { item ->
+                when (item) {
+                    is SongItem -> tracks.add(item.toTrackItem())
+                    is EpisodeItem -> tracks.add(item.toTrackItem())
+                    is ArtistItem -> {
+                        artists.add(item.toArtistProfile(shapeType = artistIdx % 3))
+                        artistIdx++
+                    }
+                    is AlbumItem -> albums.add(item.toAlbumCard())
+                    is PlaylistItem -> albums.add(item.toAlbumCard())
+                    else -> Unit
                 }
-                is AlbumItem -> albums.add(item.toAlbumCard())
-                is PlaylistItem -> albums.add(item.toAlbumCard())
-                else -> Unit
+            }
+        }
+
+        collectItems(allItems)
+
+        // If unfiltered search returned only top artists/albums (0 songs), automatically query SONGS filter too
+        if (filter == null && tracks.isEmpty()) {
+            val songsPage = runCatching {
+                client.searchPage(query = query, filter = SearchFilter.SONGS)
+            }.getOrNull()
+            if (songsPage != null && songsPage.items.isNotEmpty()) {
+                allItems.addAll(songsPage.items)
+                collectItems(songsPage.items)
             }
         }
 
@@ -192,48 +299,74 @@ object InnerTubeEngine {
         )
     }
 
+    @OptIn(ExperimentalSabrApi::class)
     suspend fun player(videoId: String, trackTitle: String = videoId): ResolvedStream {
         val hints = ContentHints(wantVideo = false).withStreamCapabilities(
             allowHls = true,
-            allowSabr = false,
+            allowSabr = true,
             allowBoundedRange = true,
             allowProgressive = true,
         )
 
-        // Primary path: InnerTubeExtractor (auto client selection + QuackJS signature/n-param decipher)
+        var primaryError: Exception? = null
+
+        // Primary path: InnerTubeExtractor (auto client selection + QuackJS cipher solver + SABR support)
         try {
             val extracted = extractor.extract(
                 videoId = videoId,
                 hints = hints,
                 audioQuality = AudioQuality.HIGH,
             )
-            if (extracted != null && extracted.audioUrl.startsWith("http", ignoreCase = true)) {
-                Log.d(
-                    TAG,
-                    "player('$trackTitle'): resolved via InnerTubeExtractor (${extracted.clientName}, itag=${extracted.itag}, bitrate=${extracted.bitrate})",
-                )
-                return ResolvedStream(
-                    url = extracted.audioUrl,
-                    headers = extracted.headers,
-                    clientName = extracted.clientName,
-                    itag = extracted.itag,
-                    mimeType = extracted.mimeType,
-                    bitrate = extracted.bitrate,
-                )
+            if (extracted != null) {
+                val sabr = extracted.sabrBootstrap
+                if (sabr != null) {
+                    Log.d(
+                        TAG,
+                        "player('$trackTitle'): resolved SABR via InnerTubeExtractor (${extracted.clientName}, itag=${extracted.itag}, bitrate=${extracted.bitrate})",
+                    )
+                    return ResolvedStream(
+                        url = "sabr://$videoId",
+                        headers = extracted.headers,
+                        clientName = extracted.clientName,
+                        itag = extracted.itag,
+                        mimeType = extracted.mimeType,
+                        bitrate = extracted.bitrate,
+                        sabrBootstrap = sabr,
+                        contentLengthBytes = extracted.contentLengthBytes ?: sabr.contentLengthBytes,
+                    )
+                }
+                if (extracted.audioUrl.startsWith("http", ignoreCase = true)) {
+                    Log.d(
+                        TAG,
+                        "player('$trackTitle'): resolved HTTP via InnerTubeExtractor (${extracted.clientName}, itag=${extracted.itag}, bitrate=${extracted.bitrate})",
+                    )
+                    return ResolvedStream(
+                        url = extracted.audioUrl,
+                        headers = extracted.headers.ifEmpty { defaultPlaybackHeaders },
+                        clientName = extracted.clientName,
+                        itag = extracted.itag,
+                        mimeType = extracted.mimeType,
+                        bitrate = extracted.bitrate,
+                        sabrBootstrap = null,
+                        contentLengthBytes = extracted.contentLengthBytes,
+                    )
+                }
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.w(TAG, "InnerTubeExtractor primary path failed for '$trackTitle': ${e.message}", e)
+            primaryError = e
+            Log.e("ERROR", "InnerTubeExtractor primary path failed for '$trackTitle' ($videoId): ${e.message}", e)
         }
 
-        // Secondary direct PlayerResponse fallback across InnerTubeX clients
+        // Secondary fallback chain (TVHTML5_SIMPLY_EMBEDDED_PLAYER last; HLS kept as final fallback)
         val fallbackClients = listOf(
             YouTubeClient.ANDROID_VR_1_61_48,
             YouTubeClient.ANDROID_VR_NO_AUTH,
             YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         )
+        var lastError: Exception? = primaryError
+        var hlsFallback: ResolvedStream? = null
 
-        var lastError: Exception? = null
         for (ytClient in fallbackClients) {
             try {
                 val response = client.player(client = ytClient, videoId = videoId)
@@ -242,6 +375,7 @@ object InnerTubeEngine {
                     .filter { it.mimeType.startsWith("audio/", ignoreCase = true) || it.isAudio }
                     .sortedByDescending { it.bitrate }
 
+                // 1) Direct audio URL without signatureCipher
                 val direct = adaptiveAudio.firstOrNull {
                     !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() && it.cipher.isNullOrBlank()
                 } ?: playerResp.streamingData?.formats.orEmpty()
@@ -251,46 +385,81 @@ object InnerTubeEngine {
                 if (!direct?.url.isNullOrBlank()) {
                     Log.d(
                         TAG,
-                        "player('$trackTitle'): resolved via direct PlayerResponse (${ytClient.clientName}/${ytClient.clientVersion}, itag=${direct!!.itag})",
+                        "player('$trackTitle'): resolved direct fallback (${ytClient.clientName}/${ytClient.clientVersion}, itag=${direct!!.itag})",
                     )
                     return ResolvedStream(
                         url = direct.url!!,
-                        headers = mapOf(
-                            "Referer" to "https://music.youtube.com",
-                            "Origin" to "https://music.youtube.com",
-                            "User-Agent" to CHROME_131_USER_AGENT,
-                        ),
+                        headers = defaultPlaybackHeaders,
                         clientName = ytClient.clientName,
                         itag = direct.itag,
                         mimeType = direct.mimeType,
                         bitrate = direct.bitrate,
+                        contentLengthBytes = direct.contentLength,
                     )
                 }
 
-                val hls = playerResp.streamingData?.hlsManifestUrl?.takeIf { it.startsWith("http") }
-                if (hls != null) {
-                    return ResolvedStream(
-                        url = hls,
-                        headers = mapOf(
-                            "Referer" to "https://music.youtube.com",
-                            "Origin" to "https://music.youtube.com",
-                            "User-Agent" to CHROME_131_USER_AGENT,
-                        ),
-                        clientName = ytClient.clientName,
-                        itag = 0,
-                        mimeType = "application/x-mpegURL",
-                        bitrate = null,
-                    )
+                // 2) SABR bootstrap fallback if serverAbrStreamingUrl is available
+                val bestAudioFormat = adaptiveAudio.firstOrNull()
+                if (bestAudioFormat != null && !playerResp.streamingData?.serverAbrStreamingUrl.isNullOrBlank()) {
+                    val sabr = runCatching {
+                        if (ytClient.useSabr) {
+                            playerResp.toSabrBootstrap(client = ytClient, audioFormat = bestAudioFormat)
+                        } else {
+                            playerResp.toSabrBootstrap(
+                                clientId = ytClient.clientId.toInt(),
+                                clientVersion = ytClient.clientVersion,
+                                audioFormat = bestAudioFormat,
+                                requestUserAgent = ytClient.userAgent,
+                            )
+                        }
+                    }.getOrNull()
+                    if (sabr != null) {
+                        Log.d(
+                            TAG,
+                            "player('$trackTitle'): resolved SABR fallback (${ytClient.clientName}, itag=${bestAudioFormat.itag})",
+                        )
+                        return ResolvedStream(
+                            url = "sabr://$videoId",
+                            headers = emptyMap(),
+                            clientName = ytClient.clientName,
+                            itag = bestAudioFormat.itag,
+                            mimeType = bestAudioFormat.mimeType,
+                            bitrate = bestAudioFormat.bitrate,
+                            sabrBootstrap = sabr,
+                            contentLengthBytes = sabr.contentLengthBytes,
+                        )
+                    }
+                }
+
+                // 3) Save HLS manifest only as final fallback after all clients are checked
+                if (hlsFallback == null) {
+                    val hls = playerResp.streamingData?.hlsManifestUrl?.takeIf { it.startsWith("http") }
+                    if (hls != null) {
+                        hlsFallback = ResolvedStream(
+                            url = hls,
+                            headers = defaultPlaybackHeaders,
+                            clientName = ytClient.clientName,
+                            itag = 0,
+                            mimeType = "application/x-mpegURL",
+                            bitrate = null,
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 lastError = e
-                Log.w(TAG, "Direct PlayerResponse fallback failed (${ytClient.clientName}) for '$trackTitle': ${e.message}")
+                Log.w(TAG, "Fallback client (${ytClient.clientName}) failed for '$trackTitle': ${e.message}")
             }
         }
 
+        // Final fallback: HLS manifest if any client returned one
+        if (hlsFallback != null) {
+            Log.d(TAG, "player('$trackTitle'): resolved via final HLS fallback (${hlsFallback.clientName})")
+            return hlsFallback
+        }
+
         throw IllegalStateException(
-            "Unable to resolve playable audio stream for '$trackTitle' via InnerTubeX player",
+            "Unable to resolve playable audio stream for '$trackTitle' ($videoId): ${lastError?.message ?: "no playable formats"}",
             lastError,
         )
     }

@@ -41,13 +41,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          NOTES="Automated release ${TAG}\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
+          NOTES="Mikasa Release ${TAG}\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
           for attempt in 1 2 3 4 5; do
             if gh release view "$TAG" >/dev/null 2>&1; then
               gh release upload "$TAG" app-release.apk --clobber && exit 0
             else
               gh release create "$TAG" app-release.apk \
-                --title "Release $TAG" \
+                --title "Mikasa $TAG" \
                 --notes "$(printf "$NOTES")" && exit 0
             fi
             echo "Release upload attempt $attempt failed, retrying in 10s..."
