@@ -1,8 +1,6 @@
 package com.metrolist.innertube
 
 import android.util.Log
-import kotlinx.coroutines.CancellationException
-
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -15,22 +13,24 @@ import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.Parameters
 import io.ktor.http.URLBuilder
-import io.ktor.http.contentType
 import io.ktor.http.parseQueryString
-import io.ktor.serialization.kotlinx.json.json
-import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
 import java.util.regex.Pattern
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import org.mozilla.javascript.Context as RhinoContext
 import org.mozilla.javascript.Function as RhinoFunction
 import org.mozilla.javascript.Scriptable
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 @Serializable
 data class PlayerResponse(
@@ -88,7 +88,8 @@ data class Context(
     data class Client(
         val clientName: String? = null,
         val clientVersion: String? = null,
-        val userAgent: String? = null,
+        val platform: String? = null,
+        val androidSdkVersion: Int? = null,
         val hl: String? = null,
         val gl: String? = null,
         val visitorData: String? = null,
@@ -101,6 +102,7 @@ data class Context(
 
     @Serializable
     data class Request(
+        val useSsl: Boolean,
         val internalExperimentFlags: List<String> = emptyList(),
     )
 
@@ -116,9 +118,12 @@ data class YouTubeLocale(
 )
 
 data class YouTubeClient(
-    val clientName: String = "WEB",
-    val clientVersion: String = "2.20241127.01.00",
+    val clientName: String = "WEB_REMIX",
+    val clientVersion: String = "1.20260121.03.00",
     val userAgent: String = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    val platform: String? = "DESKTOP",
+    val androidSdkVersion: Int? = null,
+    val clientNameHeaderId: String = "67",
     val isEmbedded: Boolean = false,
     val useSignatureTimestamp: Boolean = false,
     val useWebPoTokens: Boolean = false,
@@ -127,24 +132,77 @@ data class YouTubeClient(
         locale: YouTubeLocale,
         visitorData: String?,
         dataSyncId: String?,
-    ): Context = Context(
-        client = Context.Client(
-            clientName = clientName,
-            clientVersion = clientVersion,
-            userAgent = userAgent,
-            hl = locale.hl,
-            gl = locale.gl,
-            visitorData = visitorData,
-        ),
-    )
+    ): Context {
+        val cleanHl = locale.hl.trim().takeIf { it.isNotEmpty() }
+        val cleanGl = locale.gl.trim().takeIf { it.isNotEmpty() }
+        val cleanPlatform = platform?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanVisitor = visitorData?.trim()?.takeIf { it.isNotEmpty() }
+
+        return Context(
+            client = Context.Client(
+                clientName = clientName,
+                clientVersion = clientVersion,
+                platform = cleanPlatform,
+                androidSdkVersion = androidSdkVersion,
+                hl = cleanHl,
+                gl = cleanGl,
+                visitorData = cleanVisitor,
+            ),
+            request = Context.Request(useSsl = true),
+        )
+    }
 
     companion object {
-        val WEB = YouTubeClient(
-            clientName = "WEB",
-            clientVersion = "2.20241127.01.00",
-            userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        const val WEB_REMIX_VERSION = "1.20260121.03.00"
+        const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        const val ANDROID_VR_USER_AGENT =
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 11; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/113.0.5672.24)"
+
+        val WEB_REMIX = YouTubeClient(
+            clientName = "WEB_REMIX",
+            clientVersion = WEB_REMIX_VERSION,
+            userAgent = DESKTOP_USER_AGENT,
+            platform = "DESKTOP",
+            androidSdkVersion = null,
+            clientNameHeaderId = "67",
+            useSignatureTimestamp = false,
+        )
+
+        val WEB = WEB_REMIX
+
+        val ANDROID_VR = YouTubeClient(
+            clientName = "ANDROID_VR",
+            clientVersion = "1.61.48",
+            userAgent = ANDROID_VR_USER_AGENT,
+            platform = null,
+            androidSdkVersion = 30,
+            clientNameHeaderId = "28",
+            useSignatureTimestamp = false,
+        )
+
+        val ANDROID_VR_STREAM = YouTubeClient(
+            clientName = "ANDROID_VR",
+            clientVersion = "1.61.48",
+            userAgent = ANDROID_VR_USER_AGENT,
+            platform = null,
+            androidSdkVersion = 30,
+            clientNameHeaderId = "28",
+            useSignatureTimestamp = false,
+        )
+
+        val TVHTML5_EMBEDDED = YouTubeClient(
+            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            clientVersion = "2.20240101.00",
+            userAgent = DESKTOP_USER_AGENT,
+            platform = null,
+            androidSdkVersion = null,
+            clientNameHeaderId = "85",
+            isEmbedded = true,
             useSignatureTimestamp = true,
         )
+
+        val TVHTML5_SIMPLY_EMBEDDED = TVHTML5_EMBEDDED
     }
 }
 
@@ -318,6 +376,7 @@ data class ThumbnailContainer(
 @Serializable
 data class ThumbnailRenderer(
     val thumbnail: ThumbnailImageList? = null,
+    val musicThumbnailRenderer: ThumbnailRenderer? = null,
 )
 
 @Serializable
@@ -338,11 +397,18 @@ data class PlaylistItemData(
 @Serializable
 data class NavigationEndpoint(
     val watchEndpoint: WatchEndpoint? = null,
+    val browseEndpoint: BrowseEndpoint? = null,
 )
 
 @Serializable
 data class WatchEndpoint(
     val videoId: String? = null,
+)
+
+@Serializable
+data class BrowseEndpoint(
+    val browseId: String? = null,
+    val canonicalBaseUrl: String? = null,
 )
 
 @Serializable
@@ -353,6 +419,7 @@ data class RunsText(
 @Serializable
 data class TextRun(
     val text: String? = null,
+    val navigationEndpoint: NavigationEndpoint? = null,
 )
 
 @Serializable
@@ -410,6 +477,9 @@ data class Item(
     val artist: String?,
     val duration: String?,
     val videoId: String?,
+    val browseId: String? = null,
+    val canonicalBaseUrl: String? = null,
+    val isTwoRowItem: Boolean = false,
 )
 
 data class Carousel(
@@ -475,9 +545,12 @@ class InnerTube(
     companion object {
         private const val TAG = "InnerTubeEngine"
 
+        @OptIn(ExperimentalSerializationApi::class)
         private val jsonParser = Json {
             ignoreUnknownKeys = true
             isLenient = true
+            explicitNulls = false
+            encodeDefaults = false
         }
 
         private val sharedHttpClient: HttpClient by lazy {
@@ -496,44 +569,14 @@ class InnerTube(
         }
     }
 
-    suspend fun generateVisitorData(client: YouTubeClient = YouTubeClient.WEB): String {
+    suspend fun generateVisitorData(client: YouTubeClient = YouTubeClient.WEB_REMIX): String {
         visitorData?.takeIf { it.isNotBlank() }?.let { return it }
 
-        var lastError: Exception? = null
-
-        val fromBrowse: String? = try {
-            val probeBody = BrowseBody(
-                context = client.toContext(
-                    locale = locale,
-                    visitorData = null,
-                    dataSyncId = dataSyncId,
-                ),
-                browseId = "FEmusic_home",
-            )
-            val probeResponse: BrowseResponse = withRetry(times = 2, delayMillis = 500L) {
-                httpClient.post {
-                    url("${baseUrl.trimEnd('/')}/browse")
-                    applyYouTubeClient(client = client, includeAuth = false)
-                    setBody(probeBody)
-                }.body()
-            }
-            probeResponse.responseContext?.visitorData?.takeIf { it.isNotBlank() }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            lastError = e
-            Log.e(TAG, "generateVisitorData: browse probe failed", e)
-            null
-        }
-
-        if (fromBrowse != null) {
-            visitorData = fromBrowse
-            return fromBrowse
-        }
-
-        val fromPage: String? = try {
+        val extracted: String? = try {
             val html = withRetry(times = 2, delayMillis = 500L) {
                 httpClient.get("https://music.youtube.com/") {
                     header("User-Agent", client.userAgent)
+                    header("Accept-Language", "en-US,en;q=0.9")
                 }.bodyAsText()
             }
             Regex(""""VISITOR_DATA"\s*:\s*"([^"]+)"""").find(html)?.groupValues?.getOrNull(1)
@@ -541,32 +584,35 @@ class InnerTube(
                     ?.groupValues?.getOrNull(1)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            lastError = e
-            Log.e(TAG, "generateVisitorData: HTML page fetch failed", e)
-            null
+            Log.e(TAG, "generateVisitorData: failed fetching music.youtube.com homepage", e)
+            throw IllegalStateException("Failed to fetch VISITOR_DATA from music.youtube.com homepage: ${e.message}", e)
         }?.takeIf { it.isNotBlank() }
 
-        if (fromPage != null) {
-            visitorData = fromPage
-            return fromPage
+        if (extracted != null) {
+            visitorData = extracted
+            return extracted
         }
 
-        throw IllegalStateException(
-            "Failed to generate visitorData from both browse probe and HTML page",
-            lastError,
-        )
+        val missingError = IllegalStateException("VISITOR_DATA not found in music.youtube.com homepage HTML")
+        Log.e(TAG, "generateVisitorData: VISITOR_DATA missing in homepage HTML", missingError)
+        throw missingError
     }
 
     suspend fun player(
-        client: YouTubeClient,
+        client: YouTubeClient = YouTubeClient.ANDROID_VR,
         videoId: String,
         playlistId: String? = null,
         signatureTimestamp: Int? = null,
         poToken: String? = null,
     ): PlayerResponse {
-        val activeVisitorData = visitorData ?: generateVisitorData(client)
-        val baseContext = client.toContext(locale, activeVisitorData, dataSyncId)
-        val context = if (client.isEmbedded) {
+        val effectiveClient = if (client.clientName == "WEB_REMIX" || client.clientName == "WEB") {
+            YouTubeClient.ANDROID_VR
+        } else {
+            client
+        }
+        val activeVisitorData = visitorData ?: generateVisitorData(YouTubeClient.WEB_REMIX)
+        val baseContext = effectiveClient.toContext(locale, activeVisitorData, dataSyncId)
+        val context = if (effectiveClient.isEmbedded) {
             baseContext.copy(
                 thirdParty = Context.ThirdParty(
                     embedUrl = "https://www.youtube.com/watch?v=$videoId",
@@ -575,8 +621,7 @@ class InnerTube(
         } else {
             baseContext
         }
-
-        val playbackContext = if (client.useSignatureTimestamp && signatureTimestamp != null) {
+        val playbackContext = if (effectiveClient.useSignatureTimestamp && signatureTimestamp != null) {
             PlayerBody.PlaybackContext(
                 contentPlaybackContext = PlayerBody.PlaybackContext.ContentPlaybackContext(
                     signatureTimestamp = signatureTimestamp,
@@ -585,13 +630,11 @@ class InnerTube(
         } else {
             null
         }
-
-        val serviceIntegrityDimensions = if (client.useWebPoTokens && poToken != null) {
+        val serviceIntegrityDimensions = if (effectiveClient.useWebPoTokens && poToken != null) {
             PlayerBody.ServiceIntegrityDimensions(poToken = poToken)
         } else {
             null
         }
-
         val requestBody = PlayerBody(
             context = context,
             videoId = videoId,
@@ -600,15 +643,23 @@ class InnerTube(
             serviceIntegrityDimensions = serviceIntegrityDimensions,
         )
 
-        return httpClient.post {
-            url("${baseUrl.trimEnd('/')}/player")
-            applyYouTubeClient(client = client, includeAuth = true)
-            setBody(requestBody)
-        }.body()
+        return withRetry(times = 1, delayMillis = 400L) {
+            val httpResponse = httpClient.post {
+                url("${baseUrl.trimEnd('/')}/player")
+                applyYouTubeClient(client = effectiveClient, includeAuth = true)
+                setBody(requestBody)
+            }
+            val raw = httpResponse.bodyAsText()
+            if (httpResponse.status.value !in 200..299) {
+                Log.e(TAG, "player($videoId) HTTP ${httpResponse.status.value} with ${effectiveClient.clientName}/${effectiveClient.clientVersion}: ${raw.take(500)}")
+                throw IllegalStateException("player HTTP ${httpResponse.status.value}: ${raw.take(200)}")
+            }
+            jsonParser.decodeFromString(PlayerResponse.serializer(), raw)
+        }
     }
 
     suspend fun browse(
-        client: YouTubeClient = YouTubeClient.WEB,
+        client: YouTubeClient = YouTubeClient.WEB_REMIX,
         browseId: String?,
         continuationToken: String? = null,
     ): YouTubeDataPage {
@@ -626,11 +677,16 @@ class InnerTube(
         )
 
         val (rawBody, response) = withRetry(times = 2, delayMillis = 500L) {
-            val raw = httpClient.post {
+            val httpResponse = httpClient.post {
                 url("${baseUrl.trimEnd('/')}/browse")
                 applyYouTubeClient(client = client, includeAuth = true)
                 setBody(body)
-            }.bodyAsText()
+            }
+            val raw = httpResponse.bodyAsText()
+            if (httpResponse.status.value !in 200..299) {
+                Log.e(TAG, "browse($browseId) HTTP ${httpResponse.status.value}: ${raw.take(500)}")
+                throw IllegalStateException("browse HTTP ${httpResponse.status.value}: ${raw.take(200)}")
+            }
             val decoded = jsonParser.decodeFromString(BrowseResponse.serializer(), raw)
             raw to decoded
         }
@@ -653,7 +709,7 @@ class InnerTube(
         query: String,
         params: String? = null,
         continuationToken: String? = null,
-        client: YouTubeClient = YouTubeClient.WEB,
+        client: YouTubeClient = YouTubeClient.WEB_REMIX,
     ): SearchResult {
         val activeVisitorData = visitorData ?: generateVisitorData(client)
         val body = SearchBody(
@@ -668,11 +724,17 @@ class InnerTube(
         )
 
         val response: SearchResponse = withRetry(times = 2, delayMillis = 500L) {
-            httpClient.post {
+            val httpResponse = httpClient.post {
                 url("${baseUrl.trimEnd('/')}/search")
                 applyYouTubeClient(client = client, includeAuth = true)
                 setBody(body)
-            }.body()
+            }
+            val raw = httpResponse.bodyAsText()
+            if (httpResponse.status.value !in 200..299) {
+                Log.e(TAG, "search($query) HTTP ${httpResponse.status.value}: ${raw.take(500)}")
+                throw IllegalStateException("search HTTP ${httpResponse.status.value}: ${raw.take(200)}")
+            }
+            jsonParser.decodeFromString(SearchResponse.serializer(), raw)
         }
 
         response.responseContext?.visitorData?.takeIf { it.isNotBlank() }?.let {
@@ -688,6 +750,11 @@ class InnerTube(
     ) {
         contentType(ContentType.Application.Json)
         header("User-Agent", client.userAgent)
+        header("X-Youtube-Client-Name", client.clientNameHeaderId)
+        header("X-Youtube-Client-Version", client.clientVersion)
+        header("Origin", "https://music.youtube.com")
+        header("X-Origin", "https://music.youtube.com")
+        header("Referer", "https://music.youtube.com/")
         if (!visitorData.isNullOrBlank()) {
             header("X-Goog-Visitor-Id", visitorData)
         }
@@ -743,6 +810,7 @@ private fun parseBrowseResponse(
     strategy: BrowseStrategy,
 ): YouTubeDataPage {
     val sections = mutableListOf<Section>()
+
     val rootSectionList = response.contents?.singleColumnBrowseResultsRenderer?.tabs
         ?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer
         ?: response.contents?.sectionListRenderer
@@ -837,19 +905,34 @@ private fun ShelfItemWrapper.toItem(): Item? {
             ?: texts.drop(2).firstOrNull { it.matches(Regex("""\d+:\d{2}(?::\d{2})?""")) }
         val thumbnail = item.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
         val videoId = item.playlistItemData?.videoId
+        val artistBrowseEndpoint = item.flexColumns
+            .getOrNull(1)
+            ?.musicResponsiveListItemFlexColumnRenderer
+            ?.text
+            ?.runs
+            ?.firstNotNullOfOrNull { run ->
+                run.navigationEndpoint?.browseEndpoint?.takeIf { !it.browseId.isNullOrBlank() }
+            }
         return Item(
             title = title,
             thumbnail = thumbnail,
             artist = artist,
             duration = duration,
             videoId = videoId,
+            browseId = artistBrowseEndpoint?.browseId,
+            canonicalBaseUrl = artistBrowseEndpoint?.canonicalBaseUrl,
+            isTwoRowItem = false,
         )
     }
 
     musicTwoRowItemRenderer?.let { item ->
         val title = item.title?.joinedText()?.takeIf { it.isNotBlank() } ?: return null
         val subtitle = item.subtitle?.joinedText()
-        val thumbnail = item.thumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+        val thumbnail = item.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+            ?: item.thumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+        val browseEndpoint = item.navigationEndpoint?.browseEndpoint
+        val browseId = browseEndpoint?.browseId?.takeIf { it.isNotBlank() }
+        val canonicalBaseUrl = browseEndpoint?.canonicalBaseUrl?.takeIf { it.isNotBlank() }
         val videoId = item.navigationEndpoint?.watchEndpoint?.videoId
         return Item(
             title = title,
@@ -857,6 +940,9 @@ private fun ShelfItemWrapper.toItem(): Item? {
             artist = subtitle,
             duration = null,
             videoId = videoId,
+            browseId = browseId,
+            canonicalBaseUrl = canonicalBaseUrl,
+            isTwoRowItem = true,
         )
     }
 
@@ -920,7 +1006,29 @@ object StandaloneYouTubeJsPlayerManager {
     private var sigTimestampExtractionEx: Exception? = null
     private var throttlingDeobfFuncExtractionEx: Exception? = null
 
-    private var jsFetcher: JsCodeFetcher = JsCodeFetcher { url -> URL(url).readText() }
+    private var jsFetcher: JsCodeFetcher = JsCodeFetcher { url ->
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", YouTubeClient.DESKTOP_USER_AGENT)
+            setRequestProperty("Referer", "https://music.youtube.com")
+            setRequestProperty("Origin", "https://music.youtube.com")
+            setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+        }
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                throw IllegalStateException("Player JS HTTP $code for $url")
+            }
+            body
+        } finally {
+            conn.disconnect()
+        }
+    }
     private var jsRunner: JsFunctionRunner? = null
 
     fun configure(
@@ -952,27 +1060,55 @@ object StandaloneYouTubeJsPlayerManager {
         cachedThrottlingParameters.clear()
     }
 
+    private val musicPlayerPathPattern =
+        Regex("""(/s/player/[A-Za-z0-9_-]+/[^"'\\s]*base\.js)""")
+
+    private fun findBaseJsInHtml(html: String): String? {
+        val jsUrlMatcher = embeddedBaseJsUrlPattern.matcher(html)
+        if (jsUrlMatcher.find()) {
+            val found = (jsUrlMatcher.group(1) ?: "").replace("\\/", "/")
+            if (found.isNotBlank()) return found
+        }
+        val scriptSrcMatch = Regex("""<script[^>]+src=["']([^"']*base\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
+            .find(html)
+            ?.groupValues
+            ?.getOrNull(1)
+        if (!scriptSrcMatch.isNullOrBlank()) return scriptSrcMatch
+
+        return musicPlayerPathPattern.find(html)?.groupValues?.getOrNull(1)
+    }
+
     fun extractBaseJsUrl(videoId: String, iframeResourceUrl: String? = null): String {
         val rawUrl = iframeResourceUrl?.takeIf { it.isNotBlank() } ?: run {
-            val embedHtml = jsFetcher.fetchText("https://www.youtube.com/embed/$videoId")
-            val scriptSrcMatch = Regex("""<script[^>]+src=["']([^"']*base\.js[^"']*)["']""", RegexOption.IGNORE_CASE)
-                .find(embedHtml)
-                ?.groupValues
-                ?.getOrNull(1)
-            if (!scriptSrcMatch.isNullOrBlank()) {
-                scriptSrcMatch
-            } else {
-                val matcher = embeddedBaseJsUrlPattern.matcher(embedHtml)
-                if (!matcher.find()) {
-                    throw IllegalStateException("Embedded watch page didn't provide JavaScript base player's URL")
+            val candidatePages = listOf(
+                "https://music.youtube.com/watch?v=$videoId",
+                "https://music.youtube.com/",
+                "https://www.youtube.com/embed/$videoId",
+            )
+            var matched: String? = null
+            var lastErr: Exception? = null
+            for (pageUrl in candidatePages) {
+                try {
+                    val html = jsFetcher.fetchText(pageUrl)
+                    val found = findBaseJsInHtml(html)
+                    if (!found.isNullOrBlank()) {
+                        matched = found
+                        break
+                    }
+                } catch (e: Exception) {
+                    lastErr = e
+                    Log.w("InnerTubeEngine", "Failed to extract base.js from $pageUrl: ${e.message}")
                 }
-                (matcher.group(1) ?: "").replace("\\/", "/")
             }
+            matched ?: throw IllegalStateException(
+                "music.youtube.com watch page did not provide JavaScript base player URL",
+                lastErr,
+            )
         }
 
         val normalizedUrl = when {
             rawUrl.startsWith("//") -> "https:$rawUrl"
-            rawUrl.startsWith("/") -> "https://www.youtube.com$rawUrl"
+            rawUrl.startsWith("/") -> "https://music.youtube.com$rawUrl"
             else -> rawUrl
         }
         URL(normalizedUrl)
@@ -1184,88 +1320,205 @@ object StandaloneSignatureCipher {
     }
 }
 
-suspend fun resolvePlayableAudioStreamUrl(
+val STREAM_CLIENT_FALLBACK_CHAIN: List<YouTubeClient> = listOf(
+    YouTubeClient.ANDROID_VR,
+    YouTubeClient.ANDROID_VR_STREAM,
+    YouTubeClient.TVHTML5_SIMPLY_EMBEDDED,
+)
+
+suspend fun resolvePlayableAudioStreamUrlForClient(
     innerTube: InnerTube,
     videoId: String,
-    client: YouTubeClient = YouTubeClient.WEB,
+    client: YouTubeClient,
     playlistId: String? = null,
     poToken: String? = null,
-): String? {
-    StandaloneYouTubeJsPlayerManager.configureWithRhino()
-    StandaloneSignatureCipher.init()
+    trackTitle: String = videoId,
+): String {
+    val endpointName = "player/resolvePlayableAudioStreamUrl[${client.clientName}/${client.clientVersion}]"
+    var lastError: Exception? = null
 
-    val signatureTimestamp = if (client.useSignatureTimestamp) {
-        runCatching { StandaloneYouTubeJsPlayerManager.getSignatureTimestamp(videoId) }.getOrNull()
+    val signatureTimestamp: Int? = if (client.useSignatureTimestamp) {
+        try {
+            StandaloneYouTubeJsPlayerManager.configureWithRhino()
+            StandaloneSignatureCipher.init()
+            StandaloneYouTubeJsPlayerManager.getSignatureTimestamp(videoId)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            lastError = e
+            Log.e("InnerTubeEngine", "[$endpointName] getSignatureTimestamp failed for '$trackTitle'", e)
+            null
+        }
     } else {
         null
     }
 
-    val response = innerTube.player(
-        client = client,
-        videoId = videoId,
-        playlistId = playlistId,
-        signatureTimestamp = signatureTimestamp,
-        poToken = poToken,
-    )
-
-    val candidates = (
-        response.streamingData?.adaptiveFormats.orEmpty() +
-            response.streamingData?.formats.orEmpty()
+    val response = try {
+        innerTube.player(
+            client = client,
+            videoId = videoId,
+            playlistId = playlistId,
+            signatureTimestamp = signatureTimestamp,
+            poToken = poToken,
         )
-        .filter { it.mimeType?.startsWith("audio/") == true }
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        throw IllegalStateException(
+            "Player request failed for '$trackTitle' at [$endpointName]: ${e.message}",
+            e,
+        )
+    }
+
+    val adaptiveAudio = response.streamingData?.adaptiveFormats.orEmpty()
+        .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
         .sortedByDescending { it.bitrate }
 
-    for (format in candidates) {
-        val resolved = StandaloneSignatureCipher.resolveFormatUrl(format, videoId)
-        if (!resolved.isNullOrBlank()) {
-            return resolved
+    // 1. Direct url first (adaptiveFormats audio/* highest bitrate)
+    val bestDirectAdaptive = adaptiveAudio
+        .firstOrNull { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
+
+    if (!bestDirectAdaptive?.url.isNullOrBlank()) {
+        Log.d(
+            "InnerTubeEngine",
+            "[$endpointName] resolved '$trackTitle' via DIRECT adaptiveFormat url (bitrate=${bestDirectAdaptive!!.bitrate}, mime=${bestDirectAdaptive.mimeType})",
+        )
+        return bestDirectAdaptive.url!!
+    }
+
+    val allAudio = (
+        adaptiveAudio +
+            response.streamingData?.formats.orEmpty()
+                .filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
+        ).sortedByDescending { it.bitrate }
+
+    val bestDirectAny = allAudio
+        .firstOrNull { !it.url.isNullOrBlank() && it.signatureCipher.isNullOrBlank() }
+
+    if (!bestDirectAny?.url.isNullOrBlank()) {
+        Log.d(
+            "InnerTubeEngine",
+            "[$endpointName] resolved '$trackTitle' via DIRECT format url (bitrate=${bestDirectAny!!.bitrate})",
+        )
+        return bestDirectAny.url!!
+    }
+
+    // 2. Fallback on same client: signatureCipher + Rhino s-param & n-param decipher
+    val cipherFormats = allAudio
+        .filter { !it.signatureCipher.isNullOrBlank() }
+        .take(3)
+
+    if (cipherFormats.isNotEmpty()) {
+        StandaloneYouTubeJsPlayerManager.configureWithRhino()
+        StandaloneSignatureCipher.init()
+
+        for ((attemptIdx, format) in cipherFormats.withIndex()) {
+            try {
+                val cipher = format.signatureCipher
+                    ?: throw IllegalStateException("Missing signatureCipher on itag=${format.itag}")
+                val params: Parameters = parseQueryString(cipher)
+                val rawUrl = params["url"]
+                    ?: throw IllegalStateException("Missing url parameter in signatureCipher")
+                val encryptedSignature = params["s"]
+                    ?: throw IllegalStateException("Missing s parameter in signatureCipher")
+                val signatureParam = params["sp"] ?: "sig"
+
+                val decipheredSignature =
+                    StandaloneYouTubeJsPlayerManager.deobfuscateSignature(videoId, encryptedSignature)
+                        ?: throw IllegalStateException("Rhino failed to decipher signature s")
+
+                val signedUrl = URLBuilder(rawUrl).apply {
+                    parameters[signatureParam] = decipheredSignature
+                }.buildString()
+
+                val finalUrl =
+                    StandaloneYouTubeJsPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, signedUrl)
+                        ?: signedUrl
+
+                if (finalUrl.isNotBlank()) {
+                    Log.d(
+                        "InnerTubeEngine",
+                        "[$endpointName] resolved '$trackTitle' via Rhino signatureCipher on format #${attemptIdx + 1}",
+                    )
+                    return finalUrl
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                lastError = e
+                Log.e(
+                    "InnerTubeEngine",
+                    "[$endpointName] Rhino decipher failed on format #${attemptIdx + 1} (itag=${format.itag}) for '$trackTitle'",
+                    e,
+                )
+            }
         }
     }
-    return null
+
+    throw IllegalStateException(
+        "No playable audio stream for '$trackTitle' at endpoint [$endpointName] after trying up to 3 formats",
+        lastError,
+    )
+}
+
+suspend fun resolvePlayableAudioStreamUrl(
+    innerTube: InnerTube,
+    videoId: String,
+    client: YouTubeClient = YouTubeClient.ANDROID_VR,
+    playlistId: String? = null,
+    poToken: String? = null,
+    trackTitle: String = videoId,
+): String {
+    val endpointName = "player/resolvePlayableAudioStreamUrl"
+    val fallbackChain = (listOf(client) + STREAM_CLIENT_FALLBACK_CHAIN)
+        .distinctBy { System.identityHashCode(it) }
+
+    var lastError: Exception? = null
+    for ((clientIdx, candidateClient) in fallbackChain.withIndex()) {
+        try {
+            return resolvePlayableAudioStreamUrlForClient(
+                innerTube = innerTube,
+                videoId = videoId,
+                client = candidateClient,
+                playlistId = playlistId,
+                poToken = poToken,
+                trackTitle = trackTitle,
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            lastError = e
+            Log.e(
+                "InnerTubeEngine",
+                "[$endpointName] client #${clientIdx + 1} (${candidateClient.clientName}/${candidateClient.clientVersion}) failed for '$trackTitle'",
+                e,
+            )
+        }
+    }
+
+    throw IllegalStateException(
+        "Stream resolution failed for '$trackTitle' at endpoint [$endpointName] after ${fallbackChain.size} clients",
+        lastError,
+    )
 }
 
 fun main() = runBlocking {
-    val httpClient = HttpClient(OkHttp) {
-        install(ContentNegotiation) {
-            json(Json {
-                ignoreUnknownKeys = true
-                isLenient = true
-            })
-        }
-    }
-    try {
-        val testVideoId = "dQw4w9WgXcQ"
-        val testQuery = "Arijit Singh"
-        val innerTube = InnerTube(
-            httpClient = httpClient,
-            locale = YouTubeLocale(hl = "en", gl = "IN"),
-        )
+    val innerTube = InnerTube.instance
+    val generatedVisitorData = innerTube.generateVisitorData(YouTubeClient.WEB_REMIX)
+    println("Generated visitorData: $generatedVisitorData")
 
-        val generatedVisitorData = innerTube.generateVisitorData(YouTubeClient.WEB)
-        println("Generated visitorData: $generatedVisitorData")
+    val browsePage = innerTube.browse(
+        client = YouTubeClient.WEB_REMIX,
+        browseId = "FEmusic_home",
+    )
+    println("Browse sections count: ${browsePage.sections.size}, continuationToken: ${browsePage.continuationToken}")
 
-        val browsePage = innerTube.browse(
-            client = YouTubeClient.WEB,
-            browseId = "FEmusic_home",
-        )
-        println("Browse sections count: ${browsePage.sections.size}, continuationToken: ${browsePage.continuationToken}")
+    val searchResult = innerTube.search(
+        query = "Arijit Singh",
+        client = YouTubeClient.WEB_REMIX,
+    )
+    println("Search results count: ${searchResult.items.size}")
 
-        val searchResult = innerTube.search(
-            query = testQuery,
-            client = YouTubeClient.WEB,
-        )
-        println("Search results ($testQuery) count: ${searchResult.items.size}, continuationToken: ${searchResult.continuationToken}")
-        searchResult.items.take(5).forEachIndexed { index, item ->
-            println("${index + 1}. [${item.videoId}] ${item.title} - ${item.artist} (${item.thumbnail})")
-        }
-
-        val streamUrl = resolvePlayableAudioStreamUrl(
-            innerTube = innerTube,
-            videoId = testVideoId,
-            client = YouTubeClient.WEB,
-        )
-        println("Stream URL ($testVideoId): ${streamUrl ?: "null"}")
-    } finally {
-        httpClient.close()
-    }
+    val streamUrl = resolvePlayableAudioStreamUrl(
+        innerTube = innerTube,
+        videoId = "dQw4w9WgXcQ",
+        client = YouTubeClient.ANDROID_VR,
+    )
+    println("Stream URL: ${streamUrl ?: "null"}")
 }

@@ -57,18 +57,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var viewLibrary: View
     private lateinit var viewSearch: View
 
-    // Home views
+    // Home views (all sections rendered via HomeFeedAdapter on rvPickedForYou)
     private lateinit var btnProfile: ImageButton
     private lateinit var layoutHomeLoading: View
-    private lateinit var cardFeatured: MaterialCardView
-    private lateinit var ivFeaturedBanner: ImageView
-    private lateinit var layoutFeaturedArtistBadge: View
-    private lateinit var ivFeaturedArtistLogo: ShapeableImageView
-    private lateinit var tvFeaturedArtistName: TextView
-    private lateinit var tvFeaturedTitle: TextView
-    private lateinit var btnFeaturedPlay: ImageButton
     private lateinit var rvPickedForYou: RecyclerView
-    private lateinit var rvHomeArtists: RecyclerView
 
     // Library views
     private lateinit var btnLibraryMenu: ImageButton
@@ -105,15 +97,12 @@ class MainActivity : AppCompatActivity() {
 
     // Adapters
     private lateinit var homeFeedAdapter: HomeFeedAdapter
-    private lateinit var homeArtistsAdapter: ArtistAvatarAdapter
     private lateinit var searchAdapter: SongAdapter
     private lateinit var libraryTrackAdapter: SongAdapter
     private lateinit var libraryArtistsAdapter: ArtistAvatarAdapter
 
-    private var featuredTrack: TrackItem? = null
     private var homeTracks: List<TrackItem> = emptyList()
     private var homeArtists: List<ArtistProfile> = emptyList()
-    private val artistBrowseIds = mutableMapOf<String, String>()
     private var searchJob: Job? = null
     private val groupTracksCache = mutableMapOf<String, List<TrackItem>>()
 
@@ -124,7 +113,6 @@ class MainActivity : AppCompatActivity() {
         MusicPlayerController.initialize(this)
 
         bindViews()
-        configureUnifiedHomeFeedContainer()
         setupAdapters()
         setupHomeInteractions()
         setupLibraryInteractions()
@@ -145,15 +133,7 @@ class MainActivity : AppCompatActivity() {
 
         btnProfile = findViewById(R.id.btnProfile)
         layoutHomeLoading = findViewById(R.id.layoutHomeLoading)
-        cardFeatured = findViewById(R.id.cardFeatured)
-        ivFeaturedBanner = findViewById(R.id.ivFeaturedBanner)
-        layoutFeaturedArtistBadge = findViewById(R.id.layoutFeaturedArtistBadge)
-        ivFeaturedArtistLogo = findViewById(R.id.ivFeaturedArtistLogo)
-        tvFeaturedArtistName = findViewById(R.id.tvFeaturedArtistName)
-        tvFeaturedTitle = findViewById(R.id.tvFeaturedTitle)
-        btnFeaturedPlay = findViewById(R.id.btnFeaturedPlay)
         rvPickedForYou = findViewById(R.id.rvPickedForYou)
-        rvHomeArtists = findViewById(R.id.rvHomeArtists)
 
         btnLibraryMenu = findViewById(R.id.btnLibraryMenu)
         rowLibPlaylists = findViewById(R.id.rowLibPlaylists)
@@ -186,14 +166,6 @@ class MainActivity : AppCompatActivity() {
         tvNavSearch = findViewById(R.id.tvNavSearch)
     }
 
-    /**
-     * Keeps cardFeatured and rvHomeArtists VISIBLE; rvPickedForYou hosts Picked for you and group sections.
-     */
-    private fun configureUnifiedHomeFeedContainer() {
-        cardFeatured.visibility = View.VISIBLE
-        rvHomeArtists.visibility = View.VISIBLE
-    }
-
     private fun setupAdapters() {
         homeFeedAdapter = HomeFeedAdapter(
             onFeaturedPlay = { track, sectionTracks ->
@@ -217,11 +189,11 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(
                     this,
                     if (starred) "Added to Starred" else "Removed from Starred",
-                    Toast.LENGTH_SHORT
+                    Toast.LENGTH_SHORT,
                 ).show()
             },
-            onOpenArtistClick = { artistName, thumb, anchor ->
-                ArtistDetailActivity.launch(this, artistName, thumb, anchor)
+            onOpenArtistClick = { artistName, thumb, anchor, browseId ->
+                ArtistDetailActivity.launch(this, artistName, thumb, anchor, browseId)
             },
             onResolveGroupTracks = { group, onLoaded ->
                 resolveTracksForGroup(group, onLoaded)
@@ -229,13 +201,6 @@ class MainActivity : AppCompatActivity() {
         )
         rvPickedForYou.layoutManager = LinearLayoutManager(this)
         rvPickedForYou.adapter = homeFeedAdapter
-
-        homeArtistsAdapter = ArtistAvatarAdapter(forceCircular = false) { artist, avatarView ->
-            ArtistDetailActivity.launch(this, artist.name, artist.avatarUrl, avatarView)
-        }
-        rvHomeArtists.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        rvHomeArtists.adapter = homeArtistsAdapter
 
         searchAdapter = SongAdapter(
             onSongClick = { position, _ ->
@@ -251,7 +216,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(
                     this,
                     if (starred) "Added to Starred" else "Removed from Starred",
-                    Toast.LENGTH_SHORT
+                    Toast.LENGTH_SHORT,
                 ).show()
             },
             onOpenArtistClick = { artistName, thumb, anchor ->
@@ -275,7 +240,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(
                     this,
                     if (starred) "Added to Starred" else "Removed from Starred",
-                    Toast.LENGTH_SHORT
+                    Toast.LENGTH_SHORT,
                 ).show()
                 if (tvLibraryDetailTitle.text == getString(R.string.lib_starred)) {
                     openLibraryTracks(getString(R.string.lib_starred), MusicPlayerController.starredTracks.value)
@@ -287,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         libraryArtistsAdapter = ArtistAvatarAdapter(forceCircular = false) { artist, avatarView ->
-            ArtistDetailActivity.launch(this, artist.name, artist.avatarUrl, avatarView)
+            ArtistDetailActivity.launch(this, artist.name, artist.avatarUrl, avatarView, artist.browseId)
         }
     }
 
@@ -299,70 +264,55 @@ class MainActivity : AppCompatActivity() {
             onLoaded(group.tracks)
             return
         }
-        val cacheKey = group.id
-        groupTracksCache[cacheKey]?.let { cached ->
+        groupTracksCache[group.id]?.let { cached ->
             onLoaded(cached)
             return
         }
         lifecycleScope.launch {
             try {
-                val query = listOfNotNull(
-                    group.title.takeIf { it.isNotBlank() },
-                    group.subtitle?.takeIf { it.isNotBlank() && !it.equals(group.title, ignoreCase = true) },
-                ).joinToString(" ")
                 val fetched = withContext(Dispatchers.IO) {
-                    val unique = linkedMapOf<String, TrackItem>()
-                    val targetBrowseId = group.browseId?.takeIf { it.isNotBlank() }
-                    if (targetBrowseId != null) {
-                        runCatching {
-                            val browseResp = InnerTube.instance.browse(
-                                client = YouTubeClient.WEB_REMIX,
-                                browseId = targetBrowseId,
-                            )
-                            browseResp.sections.forEach { sec ->
-                                sec.items.forEach { item ->
-                                    item.toTrackItemOrNull()?.let { track ->
-                                        unique.putIfAbsent(track.videoId, track)
-                                    }
-                                }
-                                sec.carousels.forEach { carousel ->
-                                    carousel.items.forEach { item ->
-                                        item.toTrackItemOrNull()?.let { track ->
-                                            unique.putIfAbsent(track.videoId, track)
-                                        }
-                                    }
-                                }
-                            }
+                    val targetId = group.browseId?.takeIf { it.isNotBlank() }
+                    val fromPage: List<TrackItem> = when {
+                        targetId != null && group.isArtist && targetId.startsWith("UC") -> {
+                            runCatching { InnerTubeEngine.artist(targetId)?.topTracks.orEmpty() }
+                                .getOrDefault(emptyList())
                         }
-                    }
-                    if (unique.isEmpty()) {
-                        val searchResp = InnerTube.instance.search(
-                            query = query.ifBlank { group.title },
-                            client = YouTubeClient.WEB_REMIX,
-                        )
-                        searchResp.items.forEach { item ->
-                            item.toTrackItemOrNull()?.let { track ->
-                                unique.putIfAbsent(track.videoId, track)
-                            }
+                        targetId != null && (targetId.startsWith("VL") || targetId.startsWith("PL") || targetId.startsWith("RD")) -> {
+                            runCatching { InnerTubeEngine.playlistTracks(targetId) }
+                                .getOrDefault(emptyList())
                         }
+                        targetId != null && targetId.startsWith("MPRE") -> {
+                            runCatching { InnerTubeEngine.albumTracks(targetId) }
+                                .getOrDefault(emptyList())
+                        }
+                        targetId != null -> {
+                            runCatching { InnerTubeEngine.browseTracks(targetId) }
+                                .getOrDefault(emptyList())
+                        }
+                        else -> emptyList()
                     }
-                    unique.values.take(10)
+                    if (fromPage.isNotEmpty()) {
+                        fromPage.take(12)
+                    } else {
+                        val query = listOfNotNull(
+                            group.title.takeIf { it.isNotBlank() },
+                            group.subtitle?.takeIf { it.isNotBlank() && !it.equals(group.title, ignoreCase = true) },
+                        ).joinToString(" ")
+                        InnerTubeEngine.search(query.ifBlank { group.title }).tracks.take(10)
+                    }
                 }
-                val resolved = if (fetched.isNotEmpty()) {
-                    fetched
-                } else {
+                val resolved = fetched.ifEmpty {
                     homeTracks.filter {
                         it.artist.contains(group.title, ignoreCase = true) ||
                             it.title.contains(group.title, ignoreCase = true)
                     }.ifEmpty { homeTracks.take(6) }
                 }
-                groupTracksCache[cacheKey] = resolved
+                groupTracksCache[group.id] = resolved
                 onLoaded(resolved)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e("MainActivity", "Failed to expand group '${group.title}'", e)
-                val fallback = homeTracks.take(6)
-                onLoaded(fallback)
+                onLoaded(homeTracks.take(6))
             }
         }
     }
@@ -375,32 +325,13 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("InnerTube Music")
                 .setMessage(
-                    "Version: v$version\nStarred tracks: $starredTracksCount\nStarred artists: $starredArtistsCount"
+                    "Version: v$version\nEngine: InnerTubeX v0.14.0\nStarred tracks: $starredTracksCount\nStarred artists: $starredArtistsCount"
                 )
                 .setPositiveButton("Check Update") { _, _ ->
                     checkForAppUpdateOnStart(showUpToDateToast = true)
                 }
                 .setNegativeButton("Close", null)
                 .show()
-        }
-
-        val playFeatured = {
-            val track = featuredTrack
-            if (track != null) {
-                val queue = buildList {
-                    add(track)
-                    addAll(homeTracks.filterNot { it.videoId == track.videoId })
-                }
-                MusicPlayerController.playQueue(queue, 0, sectionIndex = 0)
-            }
-        }
-        cardFeatured.setOnClickListener { playFeatured() }
-        btnFeaturedPlay.setOnClickListener { playFeatured() }
-
-        layoutFeaturedArtistBadge.setOnClickListener {
-            val track = featuredTrack ?: return@setOnClickListener
-            val artistName = extractPrimaryArtistName(track.artist)
-            ArtistDetailActivity.launch(this, artistName, track.thumbnail, ivFeaturedArtistLogo)
         }
     }
 
@@ -607,222 +538,191 @@ class MainActivity : AppCompatActivity() {
         val allTracks: List<TrackItem>,
         val feedItems: List<HomeFeedItem>,
         val trackSections: List<List<TrackItem>>,
-        val carouselArtists: List<ArtistProfile>,
-        val extractedArtistBrowseIds: Map<String, String>,
+        val artists: List<ArtistProfile>,
     )
 
     private fun loadHomeContent() {
         lifecycleScope.launch {
             layoutHomeLoading.visibility = View.VISIBLE
-            var activeEndpoint = "browse(FEmusic_home)"
+            var activeEndpoint = "innertubex.home()"
             try {
                 val parsed = withContext(Dispatchers.IO) {
-                    activeEndpoint = "browse(FEmusic_home)"
-                    val browsePage = InnerTube.instance.browse(
-                        client = YouTubeClient.WEB_REMIX,
-                        browseId = "FEmusic_home",
-                    )
+                    activeEndpoint = "innertubex.home()"
+                    val homePage: HomePage = InnerTubeEngine.home()
 
                     val allTracksMap = linkedMapOf<String, TrackItem>()
-                    val rawSectionEntries = mutableListOf<Triple<String, List<Item>, List<TrackItem>>>()
-                    val carouselArtistProfilesMap = linkedMapOf<String, ArtistProfile>()
-                    val extractedBrowseIds = linkedMapOf<String, String>()
-                    var artistShapeIndex = 0
+                    val allArtistsMap = linkedMapOf<String, ArtistProfile>()
+                    val trackSections = mutableListOf<List<TrackItem>>()
+                    val feedItems = mutableListOf<HomeFeedItem>()
 
-                    browsePage.sections.forEachIndexed { idx, section ->
-                        val sectionHeader = section.title?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: section.carousels.firstOrNull()?.title?.trim()?.takeIf { it.isNotEmpty() }
-                            ?: if (idx == 0) "Picked for you" else "Recommended #${idx + 1}"
-
-                        val carouselItems = section.carousels.flatMap { it.items }
-                        val rawItems = buildList {
-                            addAll(section.items)
-                            addAll(carouselItems)
-                        }
-
-                        // Fix 1 & Fix 5: Extract artist avatar, name, and browseId from musicCarouselShelfRenderer -> musicTwoRowItemRenderer
-                        // Strictly take UC ID from browseEndpoint.browseId (never watchEndpoint)
-                        carouselItems.filter { it.isTwoRowItem }.forEach { twoRowItem ->
-                            val cleanName = twoRowItem.title.trim()
-                            val browseId = twoRowItem.browseId?.trim()?.takeIf { it.isNotEmpty() }
-                            val avatarUrl = upgradeThumbnailUrl(twoRowItem.thumbnail)
-                            if (cleanName.isNotEmpty() && browseId != null) {
-                                val isUcArtist = browseId.startsWith("UC")
-                                val key = cleanName.lowercase()
-                                if (isUcArtist) {
-                                    extractedBrowseIds[key] = browseId
-                                    if (!carouselArtistProfilesMap.containsKey(key)) {
-                                        carouselArtistProfilesMap[key] = ArtistProfile(
-                                            name = cleanName,
-                                            avatarUrl = avatarUrl,
-                                            shapeType = artistShapeIndex % 3,
-                                        )
-                                        artistShapeIndex++
-                                    }
-                                } else {
-                                    extractedBrowseIds.putIfAbsent(key, browseId)
-                                }
-                            }
-                        }
-
-                        val sectionTracks = linkedMapOf<String, TrackItem>()
-                        rawItems.forEach { item ->
-                            item.toTrackItemOrNull()?.let { track ->
-                                sectionTracks.putIfAbsent(track.videoId, track)
-                                allTracksMap.putIfAbsent(track.videoId, track)
-                            }
-                        }
-
-                        if (rawItems.isNotEmpty()) {
-                            rawSectionEntries.add(Triple(sectionHeader, rawItems, sectionTracks.values.toList()))
+                    homePage.sections.forEach { section ->
+                        section.tracks.forEach { track -> allTracksMap.putIfAbsent(track.videoId, track) }
+                        section.artists.forEach { artist ->
+                            allArtistsMap.putIfAbsent(artist.browseId ?: artist.name.lowercase(), artist)
                         }
                     }
 
-                    if (allTracksMap.size < 14) {
-                        activeEndpoint = "search(home_fallback)"
-                        val searchResult = InnerTube.instance.search(
-                            query = "Arijit Singh The Weeknd Atif Aslam trending songs",
-                            client = YouTubeClient.WEB_REMIX,
-                        )
-                        val fallbackTracks = mutableListOf<TrackItem>()
-                        searchResult.items.forEach { item ->
-                            item.toTrackItemOrNull()?.let { track ->
-                                if (allTracksMap.putIfAbsent(track.videoId, track) == null) {
-                                    fallbackTracks.add(track)
-                                }
-                            }
-                        }
-                        if (fallbackTracks.isNotEmpty()) {
-                            rawSectionEntries.add(Triple("Trending Now", emptyList(), fallbackTracks))
+                    if (allTracksMap.size < 10) {
+                        activeEndpoint = "innertubex.search(trending)"
+                        val searchRes = InnerTubeEngine.search("Arijit Singh The Weeknd trending songs")
+                        searchRes.tracks.forEach { track -> allTracksMap.putIfAbsent(track.videoId, track) }
+                        searchRes.artists.forEach { artist ->
+                            allArtistsMap.putIfAbsent(artist.browseId ?: artist.name.lowercase(), artist)
                         }
                     }
 
                     val allTracks = allTracksMap.values.toList()
-                    val feedItems = mutableListOf<HomeFeedItem>()
-                    val trackSections = mutableListOf<List<TrackItem>>()
-                    val twoRowArtistProfilesList = carouselArtistProfilesMap.values.toList()
+                    var hasArtistCarousel = false
+                    var hasAlbumGrid = false
 
-                    // Fix 2: Do NOT duplicate Featured card inside HomeFeedAdapter — cardFeatured in XML stays VISIBLE.
-                    // HomeFeedAdapter renders Picked for you and browse group sections.
-                    rawSectionEntries.forEachIndexed { idx, (headerTitle, rawItems, sectionTracks) ->
-                        val lowerTitle = headerTitle.lowercase()
-                        val twoRowItems = rawItems.filter { it.isTwoRowItem }
-                        val ucTwoRowItems = twoRowItems.filter { it.browseId?.startsWith("UC") == true }
-                        val isArtistHeader = ucTwoRowItems.isNotEmpty() ||
-                            lowerTitle.contains("artist") ||
-                            lowerTitle.contains("singer") ||
-                            lowerTitle.contains("inspired by") ||
-                            lowerTitle.contains("similar to")
-                        val isAlbumHeader = lowerTitle.contains("album") ||
-                            lowerTitle.contains("playlist") ||
-                            lowerTitle.contains("mix") ||
-                            lowerTitle.contains("radio") ||
-                            lowerTitle.contains("release") ||
-                            lowerTitle.contains("chart") ||
-                            lowerTitle.contains("mood") ||
-                            lowerTitle.contains("discover") ||
-                            lowerTitle.contains("community") ||
-                            lowerTitle.contains("take it easy") ||
-                            (lowerTitle.contains("quick picks") && idx > 0)
-
-                        val nonVideoGroupItems = rawItems.filter { it.videoId.isNullOrBlank() && it.title.isNotBlank() }
-
-                        if (isArtistHeader) {
-                            val groups = buildArtistGroups(
-                                rawItems = rawItems,
-                                sectionTracks = sectionTracks,
-                                allTracks = allTracks,
-                                extractedArtistProfiles = twoRowArtistProfilesList,
+                    // 1) FEATURED banner ViewHolder
+                    allTracks.firstOrNull()?.let { spotlight ->
+                        feedItems.add(
+                            HomeFeedItem.Featured(
+                                sectionTitle = getString(R.string.section_featured),
+                                track = spotlight,
+                                sectionTracks = allTracks.take(12),
                             )
-                            if (groups.isNotEmpty()) {
-                                feedItems.add(
-                                    HomeFeedItem.ArtistCarousel(
-                                        sectionTitle = headerTitle,
-                                        artists = groups,
-                                    )
+                        )
+                    }
+
+                    // 2) Map every HomePage section to SONG_ROW, ARTIST_CAROUSEL, or ALBUM_GRID ViewHolder
+                    homePage.sections.forEach { section ->
+                        if (section.artists.isNotEmpty() && section.artists.size >= section.tracks.size) {
+                            hasArtistCarousel = true
+                            val artistGroups = section.artists.map { profile ->
+                                val matching = allTracks.filter { it.artist.contains(profile.name, ignoreCase = true) }
+                                HomeGroupItem(
+                                    id = "artist_${profile.browseId ?: profile.name.lowercase()}",
+                                    title = profile.name,
+                                    subtitle = "Artist",
+                                    artworkUrl = profile.avatarUrl,
+                                    tracks = matching,
+                                    isArtist = true,
+                                    browseId = profile.browseId,
+                                    artistProfiles = section.artists,
                                 )
                             }
-                        } else if (isAlbumHeader || (nonVideoGroupItems.size >= 2 && sectionTracks.size < nonVideoGroupItems.size)) {
-                            val groups = buildAlbumGroups(
-                                rawItems = rawItems,
-                                sectionTracks = sectionTracks,
-                                sectionHeader = headerTitle,
-                                extractedArtistProfiles = twoRowArtistProfilesList,
-                            )
-                            if (groups.isNotEmpty()) {
-                                feedItems.add(
-                                    HomeFeedItem.AlbumGrid(
-                                        sectionTitle = headerTitle,
-                                        albums = groups,
-                                    )
+                            feedItems.add(
+                                HomeFeedItem.ArtistCarousel(
+                                    sectionTitle = section.header,
+                                    artists = artistGroups,
                                 )
-                            }
-                            if (sectionTracks.isNotEmpty()) {
-                                trackSections.add(sectionTracks)
-                            }
-                        } else if (sectionTracks.isNotEmpty()) {
-                            val sectionIdx = trackSections.size
-                            trackSections.add(sectionTracks)
+                            )
+                        } else if (section.tracks.isNotEmpty()) {
+                            val secIdx = trackSections.size
+                            trackSections.add(section.tracks)
                             feedItems.add(
                                 HomeFeedItem.SongRowSection(
-                                    sectionTitle = headerTitle,
-                                    tracks = sectionTracks,
-                                    sectionIndex = sectionIdx,
+                                    sectionTitle = section.header,
+                                    tracks = section.tracks,
+                                    sectionIndex = secIdx,
                                 )
                             )
-                        } else if (nonVideoGroupItems.isNotEmpty()) {
-                            val groups = buildAlbumGroups(
-                                rawItems = nonVideoGroupItems,
-                                sectionTracks = emptyList(),
-                                sectionHeader = headerTitle,
-                                extractedArtistProfiles = twoRowArtistProfilesList,
-                            )
-                            if (groups.isNotEmpty()) {
-                                feedItems.add(
-                                    HomeFeedItem.AlbumGrid(
-                                        sectionTitle = headerTitle,
-                                        albums = groups,
-                                    )
+                        } else if (section.albums.isNotEmpty()) {
+                            hasAlbumGrid = true
+                            val albumGroups = section.albums.take(8).map { album ->
+                                HomeGroupItem(
+                                    id = "album_${album.id}",
+                                    title = album.title,
+                                    subtitle = album.subtitle,
+                                    artworkUrl = album.artworkUrl,
+                                    tracks = emptyList(),
+                                    isArtist = false,
+                                    browseId = album.id,
                                 )
                             }
+                            feedItems.add(
+                                HomeFeedItem.AlbumGrid(
+                                    sectionTitle = section.header,
+                                    albums = albumGroups,
+                                )
+                            )
+                        }
+                    }
+
+                    // Ensure a Picked for you SONG_ROW exists even if home returned only playlists/albums
+                    if (trackSections.isEmpty() && allTracks.isNotEmpty()) {
+                        trackSections.add(allTracks)
+                        feedItems.add(
+                            HomeFeedItem.SongRowSection(
+                                sectionTitle = getString(R.string.section_picked_for_you),
+                                tracks = allTracks.take(12),
+                                sectionIndex = 0,
+                            )
+                        )
+                    }
+
+                    // Ensure an ARTIST_CAROUSEL horizontal section is rendered
+                    val resolvedArtists = if (allArtistsMap.isNotEmpty()) {
+                        allArtistsMap.values.take(12)
+                    } else {
+                        deriveArtistsFromTracks(allTracks)
+                    }
+                    if (!hasArtistCarousel && resolvedArtists.isNotEmpty()) {
+                        val groups = resolvedArtists.map { profile ->
+                            val matching = allTracks.filter { it.artist.contains(profile.name, ignoreCase = true) }
+                            HomeGroupItem(
+                                id = "artist_${profile.browseId ?: profile.name.lowercase()}",
+                                title = profile.name,
+                                subtitle = "${matching.size} tracks",
+                                artworkUrl = profile.avatarUrl,
+                                tracks = matching,
+                                isArtist = true,
+                                browseId = profile.browseId,
+                                artistProfiles = resolvedArtists,
+                            )
+                        }
+                        feedItems.add(
+                            HomeFeedItem.ArtistCarousel(
+                                sectionTitle = getString(R.string.section_inspired_artists),
+                                artists = groups,
+                            )
+                        )
+                    }
+
+                    // Ensure an ALBUM_GRID section is rendered if none came from Home
+                    if (!hasAlbumGrid && allTracks.size >= 4) {
+                        val groupedAlbums = allTracks
+                            .groupBy { extractPrimaryArtistName(it.artist) }
+                            .entries
+                            .take(6)
+                            .mapIndexed { idx, (artist, tracks) ->
+                                HomeGroupItem(
+                                    id = "derived_album_${idx}_${artist.lowercase()}",
+                                    title = if (tracks.size > 1) "$artist Mix" else tracks.first().title,
+                                    subtitle = "$artist • ${tracks.size} tracks",
+                                    artworkUrl = tracks.first().thumbnail,
+                                    tracks = tracks,
+                                    isArtist = false,
+                                )
+                            }
+                        if (groupedAlbums.isNotEmpty()) {
+                            feedItems.add(
+                                HomeFeedItem.AlbumGrid(
+                                    sectionTitle = "Albums & Collections",
+                                    albums = groupedAlbums,
+                                )
+                            )
                         }
                     }
 
                     ParsedHomeData(
                         allTracks = allTracks,
                         feedItems = feedItems,
-                        trackSections = trackSections.ifEmpty { if (allTracks.isNotEmpty()) listOf(allTracks) else emptyList() },
-                        carouselArtists = twoRowArtistProfilesList,
-                        extractedArtistBrowseIds = extractedBrowseIds,
+                        trackSections = trackSections,
+                        artists = resolvedArtists,
                     )
                 }
 
-                if (parsed.extractedArtistBrowseIds.isNotEmpty()) {
-                    artistBrowseIds.putAll(parsed.extractedArtistBrowseIds)
-                }
-
-                if (parsed.allTracks.isNotEmpty()) {
-                    homeTracks = parsed.allTracks
-                    bindFeaturedTrack(parsed.allTracks.first())
-                    homeFeedAdapter.submitFeed(parsed.feedItems)
-
-                    // Populate visible rvHomeArtists carousel: prefer UC browseEndpoint musicTwoRowItemRenderer artists, else derived artists
-                    val resolvedArtists = if (parsed.carouselArtists.isNotEmpty()) {
-                        parsed.carouselArtists
-                    } else {
-                        deriveArtistsFromTracks(parsed.allTracks)
-                    }
-                    if (resolvedArtists.isNotEmpty()) {
-                        homeArtists = resolvedArtists
-                        homeArtistsAdapter.submitList(homeArtists)
-                    }
-
-                    MusicPlayerController.updateHomeCache(
-                        tracks = homeTracks,
-                        artists = homeArtists,
-                        sections = parsed.trackSections,
-                    )
-                }
+                homeTracks = parsed.allTracks
+                homeArtists = parsed.artists
+                homeFeedAdapter.submitFeed(parsed.feedItems)
+                MusicPlayerController.updateHomeCache(
+                    tracks = homeTracks,
+                    artists = homeArtists,
+                    sections = parsed.trackSections,
+                )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e("MainActivity", "loadHomeContent failed at $activeEndpoint", e)
@@ -837,158 +737,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildArtistGroups(
-        rawItems: List<Item>,
-        sectionTracks: List<TrackItem>,
-        allTracks: List<TrackItem>,
-        extractedArtistProfiles: List<ArtistProfile>,
-    ): List<HomeGroupItem> {
-        val map = linkedMapOf<String, HomeGroupItem>()
-        val sectionTwoRowArtists = mutableListOf<ArtistProfile>()
-        var shapeIdx = 0
-
-        rawItems.filter { it.isTwoRowItem }.forEach { item ->
-            val cleanName = item.title.trim()
-            val ucBrowseId = item.browseId?.trim()?.takeIf { it.startsWith("UC") }
-            val anyBrowseId = item.browseId?.trim()?.takeIf { it.isNotEmpty() }
-            val avatar = upgradeThumbnailUrl(item.thumbnail)
-            if (cleanName.isNotEmpty() && !cleanName.equals("YouTube Music", ignoreCase = true)) {
-                val profile = ArtistProfile(
-                    name = cleanName,
-                    avatarUrl = avatar,
-                    shapeType = shapeIdx % 3,
-                )
-                shapeIdx++
-                sectionTwoRowArtists.add(profile)
-
-                val key = cleanName.lowercase()
-                if (!map.containsKey(key)) {
-                    val matchingTracks = (sectionTracks + allTracks)
-                        .distinctBy { it.videoId }
-                        .filter { it.artist.contains(cleanName, ignoreCase = true) }
-                    map[key] = HomeGroupItem(
-                        id = "artist_${ucBrowseId ?: key}",
-                        title = cleanName,
-                        subtitle = item.artist?.takeIf { it.isNotBlank() } ?: "Artist",
-                        artworkUrl = avatar ?: matchingTracks.firstOrNull()?.thumbnail,
-                        tracks = matchingTracks,
-                        isArtist = true,
-                        browseId = ucBrowseId ?: anyBrowseId,
-                        artistProfiles = listOf(profile),
-                    )
-                }
-            }
-        }
-
-        // Fix 5: Attach extracted artistProfiles list to HomeGroupItem only if non-empty
-        val profilesToAttach = sectionTwoRowArtists.ifEmpty { extractedArtistProfiles }
-        if (profilesToAttach.isNotEmpty() && map.isNotEmpty()) {
-            map.keys.toList().forEach { key ->
-                val existing = map[key] ?: return@forEach
-                map[key] = existing.copy(artistProfiles = profilesToAttach)
-            }
-        }
-
-        if (map.isEmpty()) {
-            sectionTracks.forEach { track ->
-                val name = extractPrimaryArtistName(track.artist)
-                val key = name.lowercase()
-                if (name != "YouTube Music" && !map.containsKey(key)) {
-                    val matching = allTracks.filter { it.artist.contains(name, ignoreCase = true) }
-                    map[key] = HomeGroupItem(
-                        id = "artist_$key",
-                        title = name,
-                        subtitle = "${matching.size} songs",
-                        artworkUrl = track.thumbnail,
-                        tracks = matching,
-                        isArtist = true,
-                        browseId = artistBrowseIds[key],
-                        artistProfiles = if (profilesToAttach.isNotEmpty()) profilesToAttach else emptyList(),
-                    )
-                }
-            }
-        }
-        return map.values.take(12)
-    }
-
-    private fun buildAlbumGroups(
-        rawItems: List<Item>,
-        sectionTracks: List<TrackItem>,
-        sectionHeader: String,
-        extractedArtistProfiles: List<ArtistProfile>,
-    ): List<HomeGroupItem> {
-        val groups = mutableListOf<HomeGroupItem>()
-        val seen = mutableSetOf<String>()
-
-        // Extract any musicTwoRowItemRenderer profiles in this carousel shelf
-        val twoRowProfiles = mutableListOf<ArtistProfile>()
-        rawItems.filter { it.isTwoRowItem }.forEachIndexed { idx, item ->
-            val cleanTitle = item.title.trim()
-            val avatar = upgradeThumbnailUrl(item.thumbnail)
-            val browseId = item.browseId?.trim()?.takeIf { it.isNotEmpty() }
-            if (cleanTitle.isNotEmpty() && browseId != null) {
-                twoRowProfiles.add(
-                    ArtistProfile(
-                        name = cleanTitle,
-                        avatarUrl = avatar,
-                        shapeType = idx % 3,
-                    )
-                )
-            }
-        }
-        val profilesToFill = twoRowProfiles.ifEmpty { extractedArtistProfiles }
-
-        rawItems.forEachIndexed { idx, item ->
-            val cleanTitle = item.title.trim()
-            if (cleanTitle.isNotEmpty() && seen.add(cleanTitle.lowercase())) {
-                val directTrack = item.toTrackItemOrNull()
-                val related = buildList {
-                    if (directTrack != null) add(directTrack)
-                    val primary = extractPrimaryArtistName(item.artist.orEmpty())
-                    sectionTracks.forEach { t ->
-                        if (t.videoId != directTrack?.videoId &&
-                            (t.artist.contains(primary, ignoreCase = true) || t.title.contains(cleanTitle, ignoreCase = true))
-                        ) {
-                            add(t)
-                        }
-                    }
-                }.distinctBy { it.videoId }
-
-                groups.add(
-                    HomeGroupItem(
-                        id = "album_${sectionHeader.lowercase()}_${idx}_${cleanTitle.lowercase()}",
-                        title = cleanTitle,
-                        subtitle = item.artist?.takeIf { it.isNotBlank() } ?: sectionHeader,
-                        artworkUrl = upgradeThumbnailUrl(item.thumbnail),
-                        tracks = related,
-                        isArtist = false,
-                        browseId = item.browseId?.trim()?.takeIf { it.isNotEmpty() },
-                        artistProfiles = if (profilesToFill.isNotEmpty()) profilesToFill else emptyList(),
-                    )
-                )
-            }
-        }
-        return groups.take(8)
-    }
-
-    private fun bindFeaturedTrack(track: TrackItem) {
-        featuredTrack = track
-        val artistName = extractPrimaryArtistName(track.artist)
-        tvFeaturedTitle.text = track.title
-        tvFeaturedArtistName.text = artistName
-
-        ivFeaturedBanner.load(track.thumbnail) {
-            crossfade(true)
-            placeholder(R.drawable.ic_music_note_gold)
-            error(R.drawable.ic_music_note_gold)
-        }
-        ivFeaturedArtistLogo.load(track.thumbnail) {
-            crossfade(true)
-            placeholder(R.drawable.ic_music_note_gold)
-            error(R.drawable.ic_music_note_gold)
-        }
-    }
-
     private fun deriveArtistsFromTracks(tracks: List<TrackItem>): List<ArtistProfile> {
         val map = linkedMapOf<String, ArtistProfile>()
         var shapeIdx = 0
@@ -999,19 +747,10 @@ class MainActivity : AppCompatActivity() {
                     name = name,
                     avatarUrl = track.thumbnail,
                     shapeType = shapeIdx % 3,
+                    browseId = track.artistBrowseId,
                 )
                 shapeIdx++
             }
-        }
-        if (map.isEmpty()) {
-            listOf("Arijit Singh", "The Weeknd", "Pritam", "Shreya Ghoshal", "A.R. Rahman")
-                .forEachIndexed { idx, name ->
-                    map[name.lowercase()] = ArtistProfile(
-                        name = name,
-                        avatarUrl = tracks.getOrNull(idx)?.thumbnail,
-                        shapeType = idx % 3,
-                    )
-                }
         }
         return map.values.take(12)
     }
@@ -1027,19 +766,8 @@ class MainActivity : AppCompatActivity() {
 
             try {
                 val results = withContext(Dispatchers.IO) {
-                    val response = InnerTube.instance.search(
-                        query = query,
-                        client = YouTubeClient.WEB_REMIX,
-                    )
-                    val unique = linkedMapOf<String, TrackItem>()
-                    response.items.forEach { item ->
-                        item.toTrackItemOrNull()?.let { track ->
-                            unique.putIfAbsent(track.videoId, track)
-                        }
-                    }
-                    unique.values.toList()
+                    InnerTubeEngine.search(query = query).tracks
                 }
-
                 searchAdapter.submitList(results)
                 if (results.isEmpty()) {
                     tvSearchEmpty.text = getString(R.string.no_tracks_found)
@@ -1097,21 +825,25 @@ class MainActivity : AppCompatActivity() {
                             Toast.makeText(
                                 this@MainActivity,
                                 "Downloading v${updateInfo.latestVersion}…",
-                                Toast.LENGTH_SHORT
+                                Toast.LENGTH_SHORT,
                             ).show()
                         } catch (e: Exception) {
                             Log.e("MainActivity", "APK download/install trigger failed", e)
                             Toast.makeText(
                                 this@MainActivity,
                                 "Update download failed: ${e.message}",
-                                Toast.LENGTH_LONG
+                                Toast.LENGTH_LONG,
                             ).show()
                         }
                     }
                     .setNegativeButton(getString(R.string.update_later), null)
                     .show()
             } else if (showUpToDateToast) {
-                Toast.makeText(this@MainActivity, "You are on the latest version (v$currentVersion)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this@MainActivity,
+                    "You are on the latest version (v$currentVersion)",
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
@@ -1125,8 +857,8 @@ class MainActivity : AppCompatActivity() {
 }
 
 // =========================================================================
-// Multi-ViewHolder Home Feed Models & Adapter
-// ViewHolder Types: FEATURED, SONG_ROW, ARTIST_CAROUSEL, ALBUM_GRID
+// Multi-ViewHolder Home Feed Adapter (InnerTubeX HomePage -> 4 ViewHolders)
+// FEATURED, SONG_ROW, ARTIST_CAROUSEL, ALBUM_GRID
 // =========================================================================
 
 private data class HomeGroupItem(
@@ -1169,7 +901,7 @@ private class HomeFeedAdapter(
     private val onSongPlay: (tracks: List<TrackItem>, position: Int, sectionIndex: Int) -> Unit,
     private val onPlayNextClick: (track: TrackItem) -> Unit,
     private val onToggleStarClick: (track: TrackItem) -> Unit,
-    private val onOpenArtistClick: (artistName: String, thumbnail: String?, anchorView: View) -> Unit,
+    private val onOpenArtistClick: (artistName: String, thumbnail: String?, anchorView: View, browseId: String?) -> Unit,
     private val onResolveGroupTracks: (group: HomeGroupItem, onLoaded: (List<TrackItem>) -> Unit) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -1260,7 +992,7 @@ private class HomeFeedAdapter(
             card.setOnClickListener { triggerPlay() }
             btnPlay.setOnClickListener { triggerPlay() }
             badgeLayout.setOnClickListener {
-                onOpenArtistClick(artistName, track.thumbnail, ivArtistLogo)
+                onOpenArtistClick(artistName, track.thumbnail, ivArtistLogo, track.artistBrowseId)
             }
         }
     }
@@ -1399,7 +1131,7 @@ private class HomeFeedAdapter(
             btnAction.visibility = View.VISIBLE
             btnAction.text = "Open Artist →"
             btnAction.setOnClickListener {
-                onOpenArtistClick(activeGroup.title, activeGroup.artworkUrl, expandedCard)
+                onOpenArtistClick(activeGroup.title, activeGroup.artworkUrl, expandedCard, activeGroup.browseId)
             }
         } else {
             btnAction.visibility = View.VISIBLE
@@ -1482,7 +1214,12 @@ private class HomeFeedAdapter(
                         true
                     }
                     4 -> {
-                        onOpenArtistClick(extractPrimaryArtistName(track.artist), track.thumbnail, ivThumb)
+                        onOpenArtistClick(
+                            extractPrimaryArtistName(track.artist),
+                            track.thumbnail,
+                            ivThumb,
+                            track.artistBrowseId,
+                        )
                         true
                     }
                     else -> false
@@ -1492,7 +1229,7 @@ private class HomeFeedAdapter(
         }
     }
 
-    // ---------------- Nested Adapters for Carousel & Album Grid ----------------
+    // ---------------- Nested Adapters ----------------
 
     private class CircularArtistGroupAdapter(
         private val groups: List<HomeGroupItem>,
@@ -1531,7 +1268,7 @@ private class HomeFeedAdapter(
             val title = TextView(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply {
                     topMargin = (8 * d).toInt()
                 }
@@ -1590,7 +1327,7 @@ private class HomeFeedAdapter(
             val card = MaterialCardView(ctx).apply {
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply {
                     setMargins((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
                 }
@@ -1609,7 +1346,7 @@ private class HomeFeedAdapter(
             val artwork = ShapeableImageView(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    (124 * d).toInt()
+                    (124 * d).toInt(),
                 )
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 shapeAppearanceModel = ShapeAppearanceModel.builder()
@@ -1620,7 +1357,7 @@ private class HomeFeedAdapter(
             val title = TextView(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply {
                     topMargin = (10 * d).toInt()
                 }
@@ -1633,7 +1370,7 @@ private class HomeFeedAdapter(
             val subtitle = TextView(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply {
                     topMargin = (3 * d).toInt()
                 }
@@ -1662,7 +1399,7 @@ private class HomeFeedAdapter(
             holder.card.strokeWidth = if (isSelected) (2 * d).toInt() else (1 * d).toInt()
             holder.card.strokeColor = ContextCompat.getColor(
                 ctx,
-                if (isSelected) R.color.gold_primary else R.color.border_subtle
+                if (isSelected) R.color.gold_primary else R.color.border_subtle,
             )
             holder.artwork.load(group.artworkUrl) {
                 crossfade(true)
@@ -1675,7 +1412,7 @@ private class HomeFeedAdapter(
         override fun getItemCount(): Int = groups.size
     }
 
-    // ---------------- Programmatic Section View Builders ----------------
+    // ---------------- View Builders ----------------
 
     private fun buildSectionHeader(ctx: Context): TextView {
         val d = ctx.resources.displayMetrics.density
@@ -1683,7 +1420,7 @@ private class HomeFeedAdapter(
             tag = "sectionTitle"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 setMargins((16 * d).toInt(), (20 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
             }
@@ -1701,7 +1438,7 @@ private class HomeFeedAdapter(
             orientation = LinearLayout.VERTICAL
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
         container.addView(buildSectionHeader(ctx))
@@ -1710,7 +1447,7 @@ private class HomeFeedAdapter(
             tag = "featuredCard"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (224 * d).toInt()
+                (224 * d).toInt(),
             ).apply {
                 marginStart = (16 * d).toInt()
                 marginEnd = (16 * d).toInt()
@@ -1727,7 +1464,7 @@ private class HomeFeedAdapter(
         val frame = FrameLayout(ctx).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
             )
         }
 
@@ -1735,7 +1472,7 @@ private class HomeFeedAdapter(
             tag = "featuredBanner"
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
             )
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageResource(R.drawable.ic_music_note_gold)
@@ -1743,7 +1480,7 @@ private class HomeFeedAdapter(
         val scrim = View(ctx).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
             )
             setBackgroundResource(R.drawable.bg_featured_scrim)
         }
@@ -1753,7 +1490,7 @@ private class HomeFeedAdapter(
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.START
+                Gravity.TOP or Gravity.START,
             ).apply {
                 setMargins((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
             }
@@ -1778,7 +1515,7 @@ private class HomeFeedAdapter(
             tag = "featuredArtistName"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 marginStart = (8 * d).toInt()
             }
@@ -1795,7 +1532,7 @@ private class HomeFeedAdapter(
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
+                Gravity.BOTTOM,
             )
             gravity = Gravity.BOTTOM or Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
@@ -1838,7 +1575,7 @@ private class HomeFeedAdapter(
             orientation = LinearLayout.VERTICAL
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
         container.addView(buildSectionHeader(ctx))
@@ -1846,7 +1583,7 @@ private class HomeFeedAdapter(
         val card = MaterialCardView(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 marginStart = (16 * d).toInt()
                 marginEnd = (16 * d).toInt()
@@ -1863,7 +1600,7 @@ private class HomeFeedAdapter(
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
             setPadding(0, (4 * d).toInt(), 0, (4 * d).toInt())
         }
@@ -1878,7 +1615,7 @@ private class HomeFeedAdapter(
             orientation = LinearLayout.VERTICAL
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
         container.addView(buildSectionHeader(ctx))
@@ -1887,7 +1624,7 @@ private class HomeFeedAdapter(
             tag = "horizontalCarousel"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
             clipToPadding = false
             setPadding((16 * d).toInt(), 0, (16 * d).toInt(), (4 * d).toInt())
@@ -1904,7 +1641,7 @@ private class HomeFeedAdapter(
             orientation = LinearLayout.VERTICAL
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
         container.addView(buildSectionHeader(ctx))
@@ -1913,7 +1650,7 @@ private class HomeFeedAdapter(
             tag = "albumGridRecycler"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 marginStart = (10 * d).toInt()
                 marginEnd = (10 * d).toInt()
@@ -1932,7 +1669,7 @@ private class HomeFeedAdapter(
             tag = "expandedSongsCard"
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
                 setMargins((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (4 * d).toInt())
             }
@@ -1991,7 +1728,7 @@ private class HomeFeedAdapter(
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
 

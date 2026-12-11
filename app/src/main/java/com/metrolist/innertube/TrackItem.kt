@@ -1,5 +1,8 @@
 package com.metrolist.innertube
 
+import com.metrolist.innertubex.pages.ArtistItem
+import com.metrolist.innertubex.pages.EpisodeItem
+import com.metrolist.innertubex.pages.SongItem
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -11,12 +14,14 @@ data class TrackItem(
     val duration: String,
     val albumName: String? = null,
     val year: String? = null,
+    val artistBrowseId: String? = null,
 )
 
 data class ArtistProfile(
     val name: String,
     val avatarUrl: String?,
     val shapeType: Int = SHAPE_CIRCLE,
+    val browseId: String? = null,
 ) {
     companion object {
         const val SHAPE_CIRCLE = 0
@@ -49,7 +54,6 @@ fun parseArtistAndDuration(rawArtist: String?, rawDuration: String?): Pair<Strin
     val cleanArtist = cleanedParts.take(2).joinToString(" • ").ifBlank {
         rawSubtitle.ifBlank { "YouTube Music" }
     }
-
     return cleanArtist to extractedDuration
 }
 
@@ -57,39 +61,54 @@ fun extractPrimaryArtistName(rawArtist: String): String {
     val first = rawArtist
         .split("•", "·", ",", "&", "feat.", "ft.", "|")
         .map { it.trim() }
-        .firstOrNull { it.isNotEmpty() && !it.equals("Song", ignoreCase = true) && !it.equals("Video", ignoreCase = true) }
+        .firstOrNull {
+            it.isNotEmpty() &&
+                !it.equals("Song", ignoreCase = true) &&
+                !it.equals("Video", ignoreCase = true)
+        }
     return first?.takeIf { it.isNotBlank() } ?: "YouTube Music"
 }
 
-fun Item.toTrackItemOrNull(): TrackItem? {
-    val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val cleanTitle = title.trim().takeIf { it.isNotEmpty() } ?: return null
-    val (cleanArtist, parsedDuration) = parseArtistAndDuration(artist, duration)
-    val parsedYear = YEAR_REGEX.find(artist.orEmpty())?.value
+fun SongItem.toTrackItem(): TrackItem {
+    val artistNames = artists.map { it.name.trim() }.filter { it.isNotEmpty() }
+    val artistLabel = artistNames.joinToString(" • ").ifBlank { "YouTube Music" }
+    val durationLabel = durationSeconds?.takeIf { it > 0 }?.let { formatDurationMs(it * 1000L) } ?: "--:--"
+    val primaryArtistId = artists.firstOrNull { !it.id.isNullOrBlank() }?.id
     return TrackItem(
         videoId = id,
-        title = cleanTitle,
-        artist = cleanArtist,
+        title = title.trim().ifBlank { "Unknown Track" },
+        artist = artistLabel,
         thumbnail = upgradeThumbnailUrl(thumbnail),
-        duration = parsedDuration,
-        year = parsedYear,
+        duration = durationLabel,
+        albumName = album?.name,
+        year = null,
+        artistBrowseId = primaryArtistId,
     )
 }
 
-fun SearchResultItem.toTrackItemOrNull(): TrackItem? {
-    val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val cleanTitle = title.trim().takeIf { it.isNotEmpty() } ?: return null
-    val (cleanArtist, parsedDuration) = parseArtistAndDuration(artist, null)
-    val parsedYear = YEAR_REGEX.find(artist.orEmpty())?.value
+fun EpisodeItem.toTrackItem(): TrackItem {
+    val durationLabel = durationSeconds?.takeIf { it > 0 }?.let { formatDurationMs(it * 1000L) }
+        ?: durationText?.takeIf { it.isNotBlank() }
+        ?: "--:--"
     return TrackItem(
         videoId = id,
-        title = cleanTitle,
-        artist = cleanArtist,
+        title = title.trim().ifBlank { "Unknown Episode" },
+        artist = author?.name?.takeIf { it.isNotBlank() } ?: subtitle ?: "Podcast",
         thumbnail = upgradeThumbnailUrl(thumbnail),
-        duration = parsedDuration,
-        year = parsedYear,
+        duration = durationLabel,
+        albumName = null,
+        year = null,
+        artistBrowseId = author?.id,
     )
 }
+
+fun ArtistItem.toArtistProfile(shapeType: Int = ArtistProfile.SHAPE_CIRCLE): ArtistProfile =
+    ArtistProfile(
+        name = title.trim().ifBlank { "Artist" },
+        avatarUrl = upgradeThumbnailUrl(thumbnail),
+        shapeType = shapeType,
+        browseId = id.takeIf { it.isNotBlank() },
+    )
 
 fun upgradeThumbnailUrl(url: String?): String? {
     if (url.isNullOrBlank()) return url

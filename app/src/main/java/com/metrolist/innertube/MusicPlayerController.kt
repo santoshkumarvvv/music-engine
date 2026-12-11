@@ -40,23 +40,18 @@ data class PlayerUiState(
 )
 
 object MusicPlayerController {
-
     private const val TAG = "MusicPlayerController"
     private const val PREFS_NAME = "innertube_music_prefs"
     private const val KEY_STARRED_TRACKS = "starred_tracks_json"
     private const val KEY_STARRED_ARTISTS = "starred_artists_set"
-    private const val CHROME_131_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    private const val CHROME_131_USER_AGENT = InnerTubeEngine.CHROME_131_USER_AGENT
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    private val serializerJson = Json {
+    private val json = Json {
         ignoreUnknownKeys = true
-        isLenient = true
+        encodeDefaults = true
     }
 
-    val innerTube: InnerTube
-        get() = InnerTube.instance
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var appContext: Context? = null
     private var prefs: SharedPreferences? = null
@@ -67,7 +62,6 @@ object MusicPlayerController {
     private val homeSectionsQueue = mutableListOf<List<TrackItem>>()
     private var currentHomeSectionIndex: Int = 0
     private var isResolvingTransition: Boolean = false
-
     private var streamResolveJob: Job? = null
     private var progressTickerJob: Job? = null
 
@@ -125,7 +119,7 @@ object MusicPlayerController {
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !isResolvingTransition) {
-                            Log.d(TAG, "onMediaItemTransition(AUTO): advancing queue index")
+                            Log.d(TAG, "onMediaItemTransition(AUTO): auto-playing next track")
                             playNextInQueue(autoAdvance = true)
                         }
                     }
@@ -136,14 +130,16 @@ object MusicPlayerController {
                                 _playerState.value = _playerState.value.copy(isBuffering = true)
                             }
                             Player.STATE_READY -> {
-                                val dur = duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
                                 _playerState.value = _playerState.value.copy(
                                     isBuffering = false,
-                                    durationMs = dur,
+                                    durationMs = duration.coerceAtLeast(0L),
                                 )
                             }
                             Player.STATE_ENDED -> {
-                                _playerState.value = _playerState.value.copy(isBuffering = false)
+                                _playerState.value = _playerState.value.copy(
+                                    isPlaying = false,
+                                    isBuffering = false,
+                                )
                                 playNextInQueue(autoAdvance = true)
                             }
                             Player.STATE_IDLE -> {
@@ -173,15 +169,14 @@ object MusicPlayerController {
                 val player = exoPlayer
                 if (player != null && _playerState.value.currentTrack != null) {
                     val pos = player.currentPosition.coerceAtLeast(0L)
-                    val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET }
-                        ?: _playerState.value.durationMs
+                    val dur = player.duration.coerceAtLeast(0L)
                     _playerState.value = _playerState.value.copy(
                         positionMs = pos,
                         durationMs = dur,
                         isPlaying = player.isPlaying,
                     )
                 }
-                delay(400L)
+                delay(500L)
             }
         }
     }
@@ -247,65 +242,32 @@ object MusicPlayerController {
 
         streamResolveJob?.cancel()
         streamResolveJob = scope.launch {
-            val clientChain = listOf(
-                YouTubeClient.ANDROID_VR,
-                YouTubeClient.ANDROID_VR_STREAM,
-                YouTubeClient.TVHTML5_SIMPLY_EMBEDDED,
-            )
-            var resolvedUrl: String? = null
-            var lastError: Exception? = null
             try {
-                for ((attemptIdx, candidateClient) in clientChain.withIndex()) {
-                    try {
-                        val url = withContext(Dispatchers.IO) {
-                            resolvePlayableAudioStreamUrlForClient(
-                                innerTube = innerTube,
-                                videoId = track.videoId,
-                                client = candidateClient,
-                                trackTitle = track.title,
-                            )
-                        }
-                        if (url.isNotBlank()) {
-                            resolvedUrl = url
-                            break
-                        }
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        lastError = e
-                        Log.e(
-                            TAG,
-                            "Stream client #${attemptIdx + 1}/${clientChain.size} (${candidateClient.clientName}/${candidateClient.clientVersion}) failed for '${track.title}': ${e.message}",
-                            e,
-                        )
-                        // Do not jump to next track yet; give the remaining clients a chance
-                    }
-                }
-
-                val streamUrl = resolvedUrl
-                if (streamUrl.isNullOrBlank()) {
-                    val failure = IllegalStateException(
-                        "Failed to stream '${track.title}' after ${clientChain.size} clients: ${lastError?.message ?: "No playable audio"}",
-                        lastError,
+                val resolved = withContext(Dispatchers.IO) {
+                    InnerTubeEngine.player(
+                        videoId = track.videoId,
+                        trackTitle = track.title,
                     )
-                    Log.e(TAG, failure.message, failure)
-                    _playerState.value = _playerState.value.copy(isBuffering = false)
-                    appContext?.let { ctx ->
-                        Toast.makeText(ctx, failure.message, Toast.LENGTH_LONG).show()
-                    }
-                    if (index + 1 < playbackQueue.size) {
-                        playTrackAtIndex(index + 1)
-                    }
-                    return@launch
                 }
 
                 val player = exoPlayer ?: return@launch
                 val mediaItem = MediaItem.Builder()
                     .setMediaId(track.videoId)
-                    .setUri(streamUrl)
+                    .setUri(resolved.url)
                     .build()
                 player.setMediaItem(mediaItem)
                 player.prepare()
                 player.play()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Failed to stream '${track.title}': ${e.message}", e)
+                _playerState.value = _playerState.value.copy(isBuffering = false)
+                appContext?.let { ctx ->
+                    Toast.makeText(ctx, e.message ?: "Unable to stream ${track.title}", Toast.LENGTH_LONG).show()
+                }
+                if (index + 1 < playbackQueue.size) {
+                    playTrackAtIndex(index + 1)
+                }
             } finally {
                 isResolvingTransition = false
             }
@@ -333,7 +295,6 @@ object MusicPlayerController {
         if (nextIndex in playbackQueue.indices) {
             playTrackAtIndex(nextIndex)
         } else {
-            // Queue finished -> start next section from Home "Picked for you"
             if (!startNextHomeSection()) {
                 playTrackAtIndex(0)
             }
@@ -361,7 +322,7 @@ object MusicPlayerController {
     fun playPreviousInQueue() {
         if (playbackQueue.isEmpty()) return
         val player = exoPlayer
-        if (player != null && player.currentPosition > 4_000L) {
+        if (player != null && player.currentPosition > 3_000L) {
             player.seekTo(0L)
             return
         }
@@ -370,9 +331,7 @@ object MusicPlayerController {
     }
 
     fun seekTo(positionMs: Long) {
-        val player = exoPlayer ?: return
-        player.seekTo(positionMs.coerceAtLeast(0L))
-        _playerState.value = _playerState.value.copy(positionMs = positionMs.coerceAtLeast(0L))
+        exoPlayer?.seekTo(positionMs.coerceAtLeast(0L))
     }
 
     fun isTrackStarred(videoId: String): Boolean =
@@ -380,9 +339,9 @@ object MusicPlayerController {
 
     fun toggleStarTrack(track: TrackItem): Boolean {
         val current = _starredTracks.value.toMutableList()
-        val existingIdx = current.indexOfFirst { it.videoId == track.videoId }
-        val nowStarred = if (existingIdx >= 0) {
-            current.removeAt(existingIdx)
+        val existingIndex = current.indexOfFirst { it.videoId == track.videoId }
+        val nowStarred = if (existingIndex >= 0) {
+            current.removeAt(existingIndex)
             false
         } else {
             current.add(0, track)
@@ -394,18 +353,18 @@ object MusicPlayerController {
     }
 
     fun isArtistStarred(artistName: String): Boolean =
-        _starredArtists.value.any { it.equals(artistName.trim(), ignoreCase = true) }
+        _starredArtists.value.any { it.equals(artistName, ignoreCase = true) }
 
     fun toggleStarArtist(artistName: String): Boolean {
-        val normalized = artistName.trim()
-        if (normalized.isEmpty()) return false
+        val trimmed = artistName.trim()
+        if (trimmed.isEmpty()) return false
         val current = _starredArtists.value.toMutableSet()
-        val existing = current.firstOrNull { it.equals(normalized, ignoreCase = true) }
+        val existing = current.firstOrNull { it.equals(trimmed, ignoreCase = true) }
         val nowStarred = if (existing != null) {
             current.remove(existing)
             false
         } else {
-            current.add(normalized)
+            current.add(trimmed)
             true
         }
         _starredArtists.value = current
@@ -414,20 +373,20 @@ object MusicPlayerController {
     }
 
     private fun loadPersistedFavorites() {
-        val p = prefs ?: return
-        val rawTracks = p.getString(KEY_STARRED_TRACKS, null)
+        val rawTracks = prefs?.getString(KEY_STARRED_TRACKS, null)
         if (!rawTracks.isNullOrBlank()) {
-            val decoded = runCatching {
-                serializerJson.decodeFromString<List<TrackItem>>(rawTracks)
-            }.getOrDefault(emptyList())
-            _starredTracks.value = decoded
+            runCatching {
+                _starredTracks.value = json.decodeFromString<List<TrackItem>>(rawTracks)
+            }
         }
-        val rawArtists = p.getStringSet(KEY_STARRED_ARTISTS, emptySet()).orEmpty()
-        _starredArtists.value = rawArtists.toSet()
+        val savedArtists = prefs?.getStringSet(KEY_STARRED_ARTISTS, emptySet()).orEmpty()
+        _starredArtists.value = savedArtists.toSet()
     }
 
     private fun persistStarredTracks(tracks: List<TrackItem>) {
-        val encoded = runCatching { serializerJson.encodeToString(tracks) }.getOrNull() ?: return
-        prefs?.edit()?.putString(KEY_STARRED_TRACKS, encoded)?.apply()
+        runCatching {
+            val serialized = json.encodeToString(tracks)
+            prefs?.edit()?.putString(KEY_STARRED_TRACKS, serialized)?.apply()
+        }
     }
 }
