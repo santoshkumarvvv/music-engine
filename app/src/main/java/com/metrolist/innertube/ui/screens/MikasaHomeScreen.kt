@@ -70,7 +70,7 @@ import com.metrolist.innertube.ui.components.MetrolistIcons
 import com.metrolist.innertube.ui.components.MikasaAlbumCard
 import com.metrolist.innertube.ui.components.MikasaAlbumGridCard
 import com.metrolist.innertube.ui.components.MikasaArtistCard
-import com.metrolist.innertube.ui.components.MikasaFeaturedBanner
+import com.metrolist.innertube.ui.components.MikasaFeaturedCard
 import com.metrolist.innertube.ui.components.MikasaSongRow
 import com.metrolist.innertube.ui.components.SectionTitle
 import com.metrolist.innertube.ui.theme.MikasaColors
@@ -325,12 +325,9 @@ fun MikasaHomeScreen(
                                     label = "Spotlight",
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
-                                MikasaFeaturedBanner(
+                                MikasaFeaturedCard(
                                     track = featuredTrack,
-                                    isStarred = featuredTrack.videoId in starredVideoIds,
                                     onPlayClick = { onPlayTracks(homeState.allTracks, 0, 0) },
-                                    onStarClick = { onToggleStar(featuredTrack) },
-                                    modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
                         }
