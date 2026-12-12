@@ -2,22 +2,20 @@ package com.metrolist.innertube.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -35,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,10 +41,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.metrolist.innertube.ui.theme.FolioShape
+import com.metrolist.innertube.ui.theme.IrideFolio
 import com.metrolist.innertube.ui.theme.MikasaColors
+import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
+import com.metrolist.innertube.ui.theme.strokeCard
+import com.metrolist.innertube.ui.theme.strokeItemSoft
+import com.metrolist.innertube.ui.theme.textPrimary
+import com.metrolist.innertube.ui.theme.textSecondary
+import com.metrolist.innertube.ui.theme.textTertiary
 
 /**
- * Metrolist-inspired grouped Settings screen for Mikasa (Obsidian & Gold).
+ * StarSound-faithful Settings / Account Screen (matching StarSound account.webp)
+ * adapted to Mikasa Pure Black + Crimson Red:
+ * - Editorial IridePageLayout ("Settings")
+ * - Circular Mikasa brand identity header
+ * - Grouped FolioShape(20dp) obsidian cards with rounded-square icon tiles & monospace subtitles
  */
 @Composable
 fun MikasaSettingsScreen(
@@ -58,118 +69,126 @@ fun MikasaSettingsScreen(
     onClearSearchHistory: () -> Unit,
     onRefreshFeed: () -> Unit,
 ) {
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = bottomContentPadding + 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MikasaColors.PureBlack),
-    ) {
-        item(key = "settings_header") {
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MikasaColors.TextPrimary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            )
-        }
+    val listState = rememberLazyListState()
 
-        // Mikasa Brand Banner Card
+    IridePageLayout(
+        title = "Settings",
+        state = listState,
+        bottomPadding = bottomContentPadding + 28.dp,
+    ) {
+        // Brand Profile Header (matching StarSound account.webp avatar + name)
         item(key = "settings_brand") {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MikasaColors.GoldSubtleBorder),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = IrideFolio.HorizontalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .size(72.dp)
+                        .clip(CircleShape)
                         .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF28200A), MikasaColors.SurfaceCard)
+                            Brush.radialGradient(
+                                listOf(MikasaColors.RedBright, MikasaColors.RedPrimary, Color(0xFF420409))
                             )
                         )
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .border(1.dp, MikasaColors.RedSubtleBorder, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MikasaColors.GoldPrimary,
-                        contentColor = MikasaColors.Obsidian,
-                        modifier = Modifier.size(54.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = "Mikasa",
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text(
-                            text = "Mikasa",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MikasaColors.TextPrimary,
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = "Mikasa",
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "Mikasa",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "v$versionName • com.mikasa.music",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MikasaColors.GoldChampagne,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Jetpack Compose • Material 3 Obsidian & Gold",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MikasaColors.TextSecondary,
-                        )
-                    }
+                        ),
+                        color = MaterialTheme.colorScheme.textPrimary,
+                    )
+                    Text(
+                        text = "v$versionName • com.mikasa.music",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = folioTypewriterFontFamily(),
+                        ),
+                        color = MikasaColors.RedSoft,
+                    )
+                    Text(
+                        text = "StarSound Folio • Pure Black & Crimson",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = folioTypewriterFontFamily(),
+                        ),
+                        color = MaterialTheme.colorScheme.textSecondary,
+                    )
                 }
             }
         }
 
         // Playback & Engine Group
         item(key = "settings_engine") {
-            SettingsGroupCard(title = "Audio & Streaming Engine") {
+            SettingsGroupCard {
                 SettingsRowItem(
                     icon = Icons.Rounded.GraphicEq,
-                    title = "InnerTubeX v0.14.0 + QuackJS",
-                    subtitle = "SABR streaming (allowSabr=true) + live Faraday player config",
+                    iconBg = Color(0xFF3A161B),
+                    iconTint = MikasaColors.RedBright,
+                    title = "Playback & Engine",
+                    subtitle = "InnerTubeX v0.14.0 · SABR streaming & QuackJS",
                 )
-                HorizontalDivider(color = MikasaColors.BorderSubtle, modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.strokeItemSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
                 SettingsRowItem(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "3-Second Dual-Player Crossfade",
-                    subtitle = "Smooth automatic volume ramp between consecutive tracks",
+                    iconBg = Color(0xFF2B1C2E),
+                    iconTint = Color(0xFFD6A8FF),
+                    title = "3-Second Crossfade",
+                    subtitle = "Dual ExoPlayer automatic smooth volume ramp",
                 )
-                HorizontalDivider(color = MikasaColors.BorderSubtle, modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.strokeItemSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
                 SettingsRowItem(
                     icon = Icons.Rounded.Headphones,
-                    title = "Background MediaSession Service",
-                    subtitle = "Foreground mediaPlayback service + Network WakeLock active",
+                    iconBg = Color(0xFF1A2D28),
+                    iconTint = Color(0xFF7BE0C3),
+                    title = "Background MediaSession",
+                    subtitle = "Foreground playback service + Network WakeLock",
                 )
             }
         }
 
         // Library & Data Group
         item(key = "settings_data") {
-            SettingsGroupCard(title = "Library & Storage") {
+            SettingsGroupCard {
                 SettingsRowItem(
                     icon = Icons.Rounded.Info,
+                    iconBg = Color(0xFF202B3A),
+                    iconTint = Color(0xFF9AC5FF),
                     title = "Saved Library",
-                    subtitle = "$starredTracksCount starred tracks • $starredArtistsCount starred artists",
+                    subtitle = "$starredTracksCount starred tracks · $starredArtistsCount artists",
                     onClick = onRefreshFeed,
                     showChevron = true,
                 )
-                HorizontalDivider(color = MikasaColors.BorderSubtle, modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.strokeItemSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
                 SettingsRowItem(
                     icon = Icons.Rounded.DeleteSweep,
-                    title = "Clear Search History",
-                    subtitle = if (searchHistoryCount == 0) "No recent searches saved" else "$searchHistoryCount saved queries",
+                    iconBg = Color(0xFF352418),
+                    iconTint = Color(0xFFFFB87A),
+                    title = "Search History",
+                    subtitle = if (searchHistoryCount == 0) "No recent searches saved"
+                    else "$searchHistoryCount saved queries · Tap to clear",
                     onClick = onClearSearchHistory,
                     showChevron = true,
                 )
@@ -178,11 +197,13 @@ fun MikasaSettingsScreen(
 
         // Updates Group
         item(key = "settings_updates") {
-            SettingsGroupCard(title = "Updates") {
+            SettingsGroupCard {
                 SettingsRowItem(
                     icon = Icons.Rounded.SystemUpdate,
-                    title = "Check for Mikasa Updates",
-                    subtitle = "Installed version v$versionName • GitHub Releases",
+                    iconBg = Color(0xFF3A1217),
+                    iconTint = MikasaColors.RedBright,
+                    title = "Check for Updates",
+                    subtitle = "Installed v$versionName · GitHub Releases",
                     onClick = onCheckForUpdate,
                     showChevron = true,
                 )
@@ -193,26 +214,18 @@ fun MikasaSettingsScreen(
 
 @Composable
 private fun SettingsGroupCard(
-    title: String,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MikasaColors.GoldPrimary,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
-        )
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MikasaColors.SurfaceCard,
-            border = BorderStroke(1.dp, MikasaColors.BorderSubtle),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                content()
-            }
+    Surface(
+        shape = FolioShape(20.dp),
+        color = MikasaColors.SurfaceCard,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = IrideFolio.HorizontalPadding),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            content()
         }
     }
 }
@@ -220,6 +233,8 @@ private fun SettingsGroupCard(
 @Composable
 private fun SettingsRowItem(
     icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null,
@@ -235,16 +250,17 @@ private fun SettingsRowItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MikasaColors.SurfaceActiveGold,
-            modifier = Modifier.size(40.dp),
+            shape = FolioShape(12.dp),
+            color = iconBg,
+            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.10f)),
+            modifier = Modifier.size(42.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MikasaColors.GoldPrimary,
-                    modifier = Modifier.size(20.dp),
+                    tint = iconTint,
+                    modifier = Modifier.size(21.dp),
                 )
             }
         }
@@ -252,21 +268,29 @@ private fun SettingsRowItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MikasaColors.TextPrimary,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.textPrimary,
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MikasaColors.TextSecondary,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 12.sp,
+                ),
+                color = MaterialTheme.colorScheme.textSecondary,
             )
         }
         if (showChevron) {
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
-                tint = MikasaColors.TextMuted,
+                tint = MaterialTheme.colorScheme.textTertiary,
+                modifier = Modifier.size(18.dp),
             )
         }
     }

@@ -1,21 +1,17 @@
 package com.metrolist.innertube.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -41,22 +37,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
@@ -97,7 +95,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,37 +106,42 @@ import coil.compose.AsyncImage
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.HomePage
+import com.metrolist.innertube.HomeSectionData
 import com.metrolist.innertube.InnerTubeEngine
 import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.ui.components.GenreCard
 import com.metrolist.innertube.ui.components.MetrolistIcons
-import com.metrolist.innertube.ui.components.MikasaAlbumCard
-import com.metrolist.innertube.ui.components.MikasaAlbumGridCard
-import com.metrolist.innertube.ui.components.MikasaArtistCard
 import com.metrolist.innertube.ui.components.MikasaSongRow
-import com.metrolist.innertube.ui.components.SectionTitle
+import com.metrolist.innertube.ui.theme.FolioShape
+import com.metrolist.innertube.ui.theme.IrideFolio
+import com.metrolist.innertube.ui.theme.IrideMotion
 import com.metrolist.innertube.ui.theme.MikasaColors
+import com.metrolist.innertube.ui.theme.fillSelected
+import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
+import com.metrolist.innertube.ui.theme.strokeCard
+import com.metrolist.innertube.ui.theme.strokeItemSoft
+import com.metrolist.innertube.ui.theme.textPrimary
+import com.metrolist.innertube.ui.theme.textSecondary
+import com.metrolist.innertube.ui.theme.textTertiary
 import com.metrolist.innertubex.pages.BrowseLink
-import java.util.Calendar
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val DEFAULT_MIKASA_MOOD_CHIPS: List<BrowseLink> = listOf(
-    BrowseLink(id = "mood_pop", title = "Pop"),
-    BrowseLink(id = "mood_house", title = "House"),
-    BrowseLink(id = "mood_deep_house", title = "Deep House"),
-    BrowseLink(id = "mood_bollywood", title = "Bollywood"),
-    BrowseLink(id = "mood_chill", title = "Chill"),
-    BrowseLink(id = "mood_lofi", title = "Lo-Fi"),
-    BrowseLink(id = "mood_workout", title = "Workout"),
-    BrowseLink(id = "mood_party", title = "Party"),
+    BrowseLink(id = "mood_sad", title = "Sad"),
+    BrowseLink(id = "mood_sleep", title = "Sleep"),
     BrowseLink(id = "mood_romantic", title = "Romantic"),
     BrowseLink(id = "mood_focus", title = "Focus"),
+    BrowseLink(id = "mood_workout", title = "Workout"),
+    BrowseLink(id = "mood_party", title = "Party"),
+    BrowseLink(id = "mood_chill", title = "Chill"),
+    BrowseLink(id = "mood_pop", title = "Pop"),
     BrowseLink(id = "mood_hiphop", title = "Hip-Hop"),
     BrowseLink(id = "mood_indie", title = "Indie"),
+    BrowseLink(id = "mood_bollywood", title = "Bollywood"),
+    BrowseLink(id = "mood_lofi", title = "Lo-Fi"),
 )
 
 data class MikasaHomeState(
@@ -154,28 +156,20 @@ data class MikasaHomeState(
     val allAlbums: List<AlbumCardData> = emptyList(),
 )
 
-private object StarSoundMotion {
-    const val Short = 260
-    val EaseOutQuart = CubicBezierEasing(0.25f, 1f, 0.5f, 1f)
-    val PlacementSpec = spring<IntOffset>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
-    )
-}
-
-private val HorizontalEdgePadding = 20.dp
-private val ShelfItemSpacing = 12.dp
-private val ShelfMosaicGap = 6.dp
-
 /**
- * StarSound-inspired HomeScreen adapted to Mikasa's Pure Black + Crimson Red palette:
- * - Smooth depth entrance + PullToRefresh
- * - Gliding crimson-red underline Mood Chips Row (StarSound IrideMoodChipsRow)
- * - Hero Spotlight Carousel
- * - 4-Row Horizontal Quick Picks Carousel (StarSound SharedQuickPicksCarousel)
- * - 2x2 Artist For You Mosaic Shelf (1.35x scale, 6dp mosaic gap)
- * - Starred 2x2 Collage + Personal Mixes + Albums & Mixes Grid + Charts + Monthly Recap + Feature Cards
- * - Index-salted LazyColumn/LazyRow keys throughout (zero duplicate-key crashes)
+ * StarSound-faithful HomeScreen adapted to Mikasa's Pure Black (#000000) + Crimson Red (#E50914)
+ * theme and InnerTubeEngine / PlayerUiState backend.
+ *
+ * Preserves original StarSound component architecture & names:
+ * - IridePageLayout
+ * - IrideFolioSection
+ * - HeroCarouselSection
+ * - SharedHomeSectionTitle / IrideFolioShelfHeader / HomeSimilarityTitle
+ * - SharedQuickPicksCarousel (4-row HorizontalPager + dot indicator)
+ * - IrideMoodChipsRow (monospace text-only tabs + single gliding crimson underline)
+ * - forYouBlock / forYouMiniTile (2x2 artist+releases mosaic)
+ * - IrideFolioMediaShelf
+ * - IrideFeatureCard
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -194,19 +188,19 @@ fun MikasaHomeScreen(
     onOpenArtist: (ArtistProfile) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
-    var showShuffleFab by remember { mutableStateOf(true) }
+    val lazyListState = rememberLazyListState()
+    var showShuffleFab by remember { mutableStateOf(false) }
     var activeAlbumSheet by remember { mutableStateOf<AlbumCardData?>(null) }
 
-    val enterProgress = rememberMikasaEnterProgress()
+    val screenProgress = rememberEnterProgress()
 
     val fabNestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput) {
                     when {
-                        available.y < -2f -> showShuffleFab = false
-                        available.y > 2f -> showShuffleFab = true
+                        available.y < -12f -> showShuffleFab = false
+                        available.y > 12f -> showShuffleFab = true
                     }
                 }
                 return Offset.Zero
@@ -216,18 +210,41 @@ fun MikasaHomeScreen(
 
     val pullToRefreshState = rememberPullToRefreshState()
 
-    val displayAlbums = remember(homeState.allAlbums, homeState.allTracks) {
-        if (homeState.allAlbums.isNotEmpty()) {
-            homeState.allAlbums
+    val heroArtists = remember(homeState.allArtists, homeState.allTracks) {
+        if (homeState.allArtists.isNotEmpty()) {
+            homeState.allArtists.take(8)
         } else {
             homeState.allTracks
                 .distinctBy { it.artist.lowercase() }
                 .take(6)
+                .map { track ->
+                    ArtistProfile(
+                        name = track.artist.substringBefore("•").trim().ifBlank { track.artist },
+                        avatarUrl = track.thumbnail,
+                        browseId = track.artistBrowseId,
+                    )
+                }
+        }
+    }
+
+    val pickedSongs = remember(homeState.allTracks) {
+        homeState.allTracks.distinctBy { it.videoId }.take(20)
+    }
+
+    val moodMixItems = remember(homeState.allAlbums, homeState.allTracks, homeState.selectedChip) {
+        val chipLabel = homeState.selectedChip?.title
+        if (homeState.allAlbums.isNotEmpty()) {
+            homeState.allAlbums.take(10)
+        } else {
+            homeState.allTracks
+                .distinctBy { it.artist.lowercase() }
+                .take(8)
                 .mapIndexed { idx, track ->
+                    val prefix = if (!chipLabel.isNullOrBlank()) "$chipLabel Mix" else "${track.artist.substringBefore("•").trim()} Mix"
                     AlbumCardData(
                         id = "mix_${idx}_${track.videoId}",
-                        title = "${track.artist} Mix",
-                        subtitle = track.title,
+                        title = if (idx == 0 && !chipLabel.isNullOrBlank()) "$chipLabel Mix" else prefix,
+                        subtitle = track.artist,
                         artworkUrl = track.thumbnail,
                         isPlaylist = true,
                     )
@@ -236,26 +253,38 @@ fun MikasaHomeScreen(
     }
 
     val starredThumbnails = remember(homeState.allTracks, starredVideoIds) {
-        val fromStarred = homeState.allTracks
+        val starred = homeState.allTracks
             .filter { it.videoId in starredVideoIds && !it.thumbnail.isNullOrBlank() }
             .mapNotNull { it.thumbnail }
-        if (fromStarred.size >= 4) fromStarred.take(4)
-        else homeState.allTracks.mapNotNull { it.thumbnail }.take(4)
+        if (starred.size >= 4) starred.take(4)
+        else (starred + homeState.allTracks.mapNotNull { it.thumbnail }).distinct().take(4)
+    }
+
+    val moodChips = remember(homeState.chips) {
+        homeState.chips.ifEmpty { DEFAULT_MIKASA_MOOD_CHIPS }
+    }
+
+    val moodChipPairs = remember(moodChips) {
+        moodChips.map { it to it.title }
+    }
+
+    val feedSections = remember(homeState.homePage) {
+        homeState.homePage?.sections.orEmpty().filter { sec ->
+            sec.tracks.isNotEmpty() || sec.albums.isNotEmpty() || sec.artists.isNotEmpty()
+        }
     }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF190507), MikasaColors.Obsidian, MikasaColors.PureBlack)
-                )
-            )
+            .background(MikasaColors.PureBlack)
             .nestedScroll(fabNestedScrollConnection),
     ) {
-        val gridSize = if (maxWidth >= 600.dp) 170.dp else 150.dp
-        val forYouBoxSize = gridSize * 1.35f
-        val forYouCellSize = (forYouBoxSize - ShelfMosaicGap) / 2
+        val currentGridHeight = if (maxWidth >= 600.dp) 172.dp else 152.dp
+        val forYouBoxScale = 1.35f
+        val forYouCellGap = IrideFolio.ShelfMosaicGap
+        val forYouBoxSize = currentGridHeight * forYouBoxScale
+        val forYouCellSize = (forYouBoxSize - forYouCellGap) / 2
 
         PullToRefreshBox(
             isRefreshing = homeState.isRefreshing,
@@ -263,500 +292,387 @@ fun MikasaHomeScreen(
             state = pullToRefreshState,
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(top = 6.dp, bottom = bottomContentPadding + 88.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = enterProgress
-                        val scale = 1f - ((1f - enterProgress) * 0.016f)
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = (1f - enterProgress) * 10f
-                    },
+            IridePageLayout(
+                title = "Home",
+                state = lazyListState,
+                bottomPadding = bottomContentPadding + 28.dp,
+                screenProgress = screenProgress,
             ) {
-                // StarSound-style Display Greeting + Mikasa Crimson Brand Header
-                item(key = "home_top_bar") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HorizontalEdgePadding, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "MIKASA",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MikasaColors.RedBright,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = defaultGreetingTitle(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MikasaColors.TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh",
-                                tint = MikasaColors.TextSecondary,
-                            )
-                        }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Settings",
-                                tint = MikasaColors.TextSecondary,
-                            )
-                        }
+                // Loading Skeleton State
+                if (homeState.isLoading && homeState.allTracks.isEmpty() && homeState.homePage == null) {
+                    item(key = "home_skeleton_hero") {
+                        IrideFolioSectionSkeleton(
+                            thumbnailSize = currentGridHeight,
+                            hero = true,
+                        )
                     }
+                    item(key = "home_skeleton_picks") {
+                        IrideFolioSectionSkeleton(
+                            thumbnailSize = currentGridHeight,
+                            songs = true,
+                        )
+                    }
+                    item(key = "home_skeleton_mood") {
+                        IrideFolioSectionSkeleton(
+                            thumbnailSize = currentGridHeight,
+                            controls = true,
+                        )
+                    }
+                    return@IridePageLayout
                 }
 
-                // StarSound Gliding Underline Mood Chips Row (Crimson Red Indicator)
-                item(key = "home_mood_chips_glide") {
-                    val moodChips = homeState.chips.ifEmpty { DEFAULT_MIKASA_MOOD_CHIPS }
-                    val chipPairs: List<Pair<BrowseLink?, String>> = remember(moodChips) {
-                        listOf<Pair<BrowseLink?, String>>(null to "For you") +
-                            moodChips.map { it to it.title }
-                    }
-                    MikasaGlidingMoodChipsRow(
-                        chips = chipPairs,
-                        currentValue = homeState.selectedChip,
-                        onValueUpdate = onSelectChip,
-                        horizontalPadding = HorizontalEdgePadding,
-                    )
-                }
-
-                // Loading Skeletons (Hero + Quick Picks + Mosaic)
-                if (homeState.isLoading && homeState.allTracks.isEmpty()) {
-                    item(key = "home_loading_hero") {
-                        MikasaSkeletonSection(gridSize = gridSize, hero = true)
-                    }
-                    item(key = "home_loading_songs") {
-                        MikasaSkeletonSection(gridSize = gridSize, songs = true)
-                    }
-                    item(key = "home_loading_shelf") {
-                        MikasaSkeletonSection(gridSize = gridSize, mosaic = false)
-                    }
-                } else if (homeState.error != null && homeState.allTracks.isEmpty()) {
-                    item(key = "home_error") {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MikasaColors.SurfaceCard,
-                            border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+                // Error Empty State
+                if (homeState.error != null && homeState.allTracks.isEmpty() && homeState.homePage == null) {
+                    item(key = "home_feed_unavailable") {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = HorizontalEdgePadding),
+                                .padding(horizontal = IrideFolio.HorizontalPadding, vertical = 56.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = MikasaColors.RedPrimary,
+                                modifier = Modifier.size(36.dp),
+                            )
+                            Text(
+                                text = homeState.error,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = folioTypewriterFontFamily(),
+                                ),
+                                color = MaterialTheme.colorScheme.textSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(
+                                onClick = onRefresh,
+                                shape = FolioShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MikasaColors.RedPrimary,
+                                    contentColor = Color.White,
+                                ),
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Couldn't load feed",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MikasaColors.TextPrimary,
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = homeState.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MikasaColors.TextSecondary,
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = onRefresh,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MikasaColors.RedPrimary,
-                                        contentColor = Color.White,
-                                    ),
-                                ) {
-                                    Text("Retry", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // 1. FEATURED HERO CAROUSEL (StarSound HeroCarouselSection style)
-                    val heroTracks = homeState.allTracks.take(6)
-                    if (heroTracks.isNotEmpty()) {
-                        item(key = "home_section_featured") {
-                            MikasaFolioAnimatedSection(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = StarSoundMotion.PlacementSpec,
-                                    fadeOutSpec = null,
-                                ),
-                            ) {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = HorizontalEdgePadding),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    itemsIndexed(
-                                        items = heroTracks,
-                                        key = { idx, track -> "hero_card_${idx}_${track.videoId}" },
-                                    ) { idx, track ->
-                                        MikasaHeroSpotlightCard(
-                                            track = track,
-                                            isActive = playerState.currentTrack?.videoId == track.videoId,
-                                            isPlaying = playerState.isPlaying,
-                                            onClick = { onPlayTracks(homeState.allTracks, idx, 0) },
-                                            onLongClick = { onSongMoreClick(track) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. QUICK PICKS 4-ROW HORIZONTAL CAROUSEL (StarSound SharedQuickPicksCarousel style)
-                    if (homeState.allTracks.isNotEmpty()) {
-                        item(key = "home_section_song_row_0") {
-                            MikasaFolioAnimatedSection(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = StarSoundMotion.PlacementSpec,
-                                    fadeOutSpec = null,
-                                ),
-                            ) {
-                                SectionTitle(
-                                    title = "Quick picks",
-                                    label = "Picked for you",
-                                    shuffleLabel = "Shuffle",
-                                    onShuffleClick = { onShuffleTracks(homeState.allTracks) },
-                                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                MikasaQuickPicks4RowCarousel(
-                                    tracks = homeState.allTracks.take(16),
-                                    activeVideoId = playerState.currentTrack?.videoId,
-                                    isPlaying = playerState.isPlaying,
-                                    onTrackClick = { idx -> onPlayTracks(homeState.allTracks, idx, 0) },
-                                    onTrackLongClick = onSongMoreClick,
+                                    text = "Retry",
+                                    fontFamily = folioTypewriterFontFamily(),
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
                     }
+                    return@IridePageLayout
+                }
 
-                    // 3. FOR YOU ARTISTS 2x2 MOSAIC SHELF (StarSound 1.35x Mosaic Block + Artist Carousel)
-                    if (homeState.allArtists.isNotEmpty()) {
-                        item(key = "home_section_for_you_mosaic") {
-                            MikasaFolioAnimatedSection(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = StarSoundMotion.PlacementSpec,
-                                    fadeOutSpec = null,
-                                ),
-                            ) {
-                                SectionTitle(
-                                    title = "Artists for you",
-                                    label = "2x2 Showcase",
-                                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = HorizontalEdgePadding),
-                                    horizontalArrangement = Arrangement.spacedBy(ShelfItemSpacing),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    itemsIndexed(
-                                        items = homeState.allArtists.take(10),
-                                        key = { idx, artist -> "for_you_mosaic_${idx}_${artist.browseId ?: artist.name}" },
-                                    ) { artistIdx, artist ->
-                                        val tileTracks = remember(artist.name, homeState.allTracks) {
-                                            val matched = homeState.allTracks.filter {
-                                                it.artist.contains(artist.name, ignoreCase = true)
-                                            }
-                                            val fallback = homeState.allTracks.drop((artistIdx * 3) % homeState.allTracks.size.coerceAtLeast(1))
-                                            (matched + fallback + homeState.allTracks)
-                                                .distinctBy { it.videoId }
-                                                .take(3)
-                                        }
-                                        MikasaForYouMosaicBlock(
-                                            artist = artist,
-                                            tracks = tileTracks,
-                                            boxSize = forYouBoxSize,
-                                            cellSize = forYouCellSize,
-                                            onArtistClick = { onOpenArtist(artist) },
-                                            onTrackClick = { track ->
-                                                val idx = homeState.allTracks.indexOfFirst { it.videoId == track.videoId }.coerceAtLeast(0)
-                                                onPlayTracks(homeState.allTracks, idx, 0)
-                                            },
-                                            onTrackLongClick = onSongMoreClick,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Circular Artist Carousel
-                        item(key = "home_section_artist_carousel") {
-                            MikasaFolioAnimatedSection(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = StarSoundMotion.PlacementSpec,
-                                    fadeOutSpec = null,
-                                ),
-                            ) {
-                                SectionTitle(
-                                    title = "Artists",
-                                    label = "Discover",
-                                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = HorizontalEdgePadding),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    itemsIndexed(
-                                        items = homeState.allArtists.take(15),
-                                        key = { i, artist -> "artist_carousel_${i}_${artist.browseId ?: artist.name}" },
-                                    ) { _, artist ->
-                                        MikasaArtistCard(
-                                            artist = artist,
-                                            onClick = { onOpenArtist(artist) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 4. FRESH FINDS & OLD FAVORITES (Starred 2x2 Collage + Personal Mixes Row)
-                    if (displayAlbums.isNotEmpty()) {
-                        item(key = "home_personal_mixes_section") {
-                            MikasaFolioAnimatedSection(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = StarSoundMotion.PlacementSpec,
-                                    fadeOutSpec = null,
-                                ),
-                            ) {
-                                SectionTitle(
-                                    title = "Fresh finds & favorites",
-                                    label = "Personal Mixes",
-                                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = HorizontalEdgePadding),
-                                    horizontalArrangement = Arrangement.spacedBy(ShelfItemSpacing),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    item(key = "home_personal_mixes_starred") {
-                                        MikasaStarredMixCard(
-                                            thumbnails = starredThumbnails,
-                                            size = gridSize,
-                                            onClick = {
-                                                val starred = homeState.allTracks.filter { it.videoId in starredVideoIds }
-                                                val target = starred.ifEmpty { homeState.allTracks }
-                                                if (target.isNotEmpty()) onPlayTracks(target, 0, 0)
-                                            },
-                                        )
-                                    }
-                                    itemsIndexed(
-                                        items = displayAlbums.take(10),
-                                        key = { idx, album -> "personal_mix_${idx}_${album.id}" },
-                                    ) { _, album ->
-                                        MikasaAlbumCard(
-                                            album = album,
-                                            cardWidth = gridSize,
-                                            onClick = { activeAlbumSheet = album },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 5. LIVE HOME FEED SECTIONS (Trending / New Releases / Similar To)
-                    val sections = homeState.homePage?.sections.orEmpty()
-                    val extraSongSections = sections.filter { it.tracks.isNotEmpty() }.drop(1).take(2)
-                    extraSongSections.forEachIndexed { secIdx, section ->
-                        item(key = "home_feed_songs_$secIdx") {
-                            val firstTrack = section.tracks.firstOrNull()
-                            MikasaFolioAnimatedSection(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = StarSoundMotion.PlacementSpec,
-                                    fadeOutSpec = null,
-                                ),
-                            ) {
-                                SectionTitle(
-                                    title = section.header.ifBlank { "Trending now" },
-                                    label = if (secIdx == 0) "Daily Discover" else "Similar To",
-                                    thumbnailUrl = if (secIdx > 0) firstTrack?.thumbnail else null,
-                                    isArtistEndpoint = false,
-                                    shuffleLabel = "Shuffle",
-                                    onShuffleClick = { onShuffleTracks(section.tracks) },
-                                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                                )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                MikasaQuickPicks4RowCarousel(
-                                    tracks = section.tracks.take(12),
-                                    activeVideoId = playerState.currentTrack?.videoId,
-                                    isPlaying = playerState.isPlaying,
-                                    onTrackClick = { idx -> onPlayTracks(section.tracks, idx, secIdx + 1) },
-                                    onTrackLongClick = onSongMoreClick,
-                                )
-                            }
-                        }
-                    }
-
-                    // 6. 2-COLUMN ALBUM_GRID SECTION (Albums & Mixes)
-                    if (displayAlbums.isNotEmpty()) {
-                        item(key = "home_section_album_grid") {
-                            val gridAlbums = displayAlbums.take(6)
-                            val rows = gridAlbums.chunked(2)
-                            MikasaFolioAnimatedSection(
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    placementSpec = StarSoundMotion.PlacementSpec,
-                                    fadeOutSpec = null,
-                                ),
-                            ) {
-                                SectionTitle(
-                                    title = "Albums & Mixes",
-                                    label = "New Release Charts",
-                                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = HorizontalEdgePadding),
-                                ) {
-                                    rows.forEach { pair ->
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            pair.forEach { album ->
-                                                MikasaAlbumGridCard(
-                                                    album = album,
-                                                    onClick = { activeAlbumSheet = album },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                            if (pair.size == 1) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 7. MOODS & GENRES 2-ROW GENRECARD SHELF (index-salted keys)
-                    item(key = "home_moods_genre_cards") {
-                        val moodChips = homeState.chips.ifEmpty { DEFAULT_MIKASA_MOOD_CHIPS }
-                        val columns = moodChips.chunked(2)
-                        MikasaFolioAnimatedSection(
+                // 1. HeroCarouselSection — "Artists for you" (exact StarSound home.webp top shelf)
+                if (heroArtists.isNotEmpty()) {
+                    item(key = "hero_carousel") {
+                        IrideFolioSection(
                             modifier = Modifier.animateItem(
                                 fadeInSpec = null,
-                                placementSpec = StarSoundMotion.PlacementSpec,
+                                placementSpec = IrideMotion.PlacementSpec,
                                 fadeOutSpec = null,
                             ),
+                            sectionKey = "hero_carousel",
+                            ready = true,
                         ) {
-                            SectionTitle(
-                                title = "Moods & Genres",
-                                label = "Explore",
-                                modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
+                            HeroCarouselSection(
+                                items = heroArtists,
+                                onArtistClick = onOpenArtist,
                             )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = HorizontalEdgePadding),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                itemsIndexed(
-                                    items = columns,
-                                    key = { colIdx, _ -> "genre_col_$colIdx" },
-                                ) { _, pair ->
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.width(152.dp),
-                                    ) {
-                                        pair.forEachIndexed { idx, chip ->
-                                            val shape = if (idx == 0) {
-                                                RoundedCornerShape(
-                                                    topStart = 16.dp,
-                                                    topEnd = 16.dp,
-                                                    bottomStart = 8.dp,
-                                                    bottomEnd = 8.dp,
-                                                )
-                                            } else {
-                                                RoundedCornerShape(
-                                                    topStart = 8.dp,
-                                                    topEnd = 8.dp,
-                                                    bottomStart = 16.dp,
-                                                    bottomEnd = 16.dp,
-                                                )
-                                            }
-                                            GenreCard(
-                                                title = chip.title,
-                                                selected = homeState.selectedChip == chip,
-                                                shape = shape,
-                                                onClick = {
-                                                    onSelectChip(if (homeState.selectedChip == chip) null else chip)
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
-                                    }
+                        }
+                    }
+                }
+
+                // 2. SharedQuickPicksCarousel — "Picked for you" (4-row HorizontalPager + dot indicator)
+                if (pickedSongs.isNotEmpty()) {
+                    item(key = "picked_for_you_section") {
+                        IrideFolioSection(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                            sectionKey = "picked_for_you_section",
+                            ready = true,
+                        ) {
+                            SharedHomeSectionTitle(title = "Picked for you")
+                            SharedQuickPicksCarousel(
+                                items = pickedSongs,
+                                playerState = playerState,
+                                onTrackClick = { idx -> onPlayTracks(pickedSongs, idx, 0) },
+                                onMoreClick = onSongMoreClick,
+                            )
+                        }
+                    }
+                }
+
+                // 3. IrideMoodChipsRow + Mixes Shelf — "Mixes for your mood"
+                item(key = "your_mood_section") {
+                    IrideFolioSection(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = null,
+                            placementSpec = IrideMotion.PlacementSpec,
+                            fadeOutSpec = null,
+                        ),
+                        sectionKey = "your_mood_section",
+                        ready = true,
+                    ) {
+                        IrideFolioShelfHeader(
+                            title = "Mixes for your mood",
+                            showNavigationArrow = false,
+                        )
+
+                        IrideMoodChipsRow(
+                            chips = moodChipPairs,
+                            currentValue = homeState.selectedChip,
+                            onValueUpdate = { chip ->
+                                if (chip == homeState.selectedChip) {
+                                    onSelectChip(null)
+                                } else {
+                                    onSelectChip(chip)
                                 }
+                            },
+                            horizontalPadding = IrideFolio.HorizontalPadding,
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val moodMixesState = rememberLazyListState()
+                        LazyRow(
+                            state = moodMixesState,
+                            contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            itemsIndexed(
+                                items = moodMixItems,
+                                key = { index, mix -> "mood_mix_${index}_${mix.id}" },
+                            ) { _, mix ->
+                                StarSoundMoodMixCard(
+                                    album = mix,
+                                    size = currentGridHeight,
+                                    onClick = { activeAlbumSheet = mix },
+                                )
                             }
                         }
                     }
+                }
 
-                    // 8. EXPLORE MIKASA FEATURE CARDS (StarSound IrideFeatureCard style)
-                    item(key = "home_mikasa_features") {
-                        MikasaFolioAnimatedSection(
+                // 4. For You 2x2 Mosaic Shelf — forYouBlock + forYouMiniTile
+                if (heroArtists.isNotEmpty() && homeState.allTracks.size >= 4) {
+                    item(key = "for_you_section") {
+                        IrideFolioSection(
                             modifier = Modifier.animateItem(
                                 fadeInSpec = null,
-                                placementSpec = StarSoundMotion.PlacementSpec,
+                                placementSpec = IrideMotion.PlacementSpec,
                                 fadeOutSpec = null,
                             ),
+                            sectionKey = "for_you_section",
+                            ready = true,
                         ) {
-                            SectionTitle(
-                                title = "Explore Mikasa",
-                                label = "Highlights",
-                                modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
+                            IrideFolioShelfHeader(
+                                title = "For you",
+                                showNavigationArrow = false,
                             )
-                            Spacer(modifier = Modifier.height(10.dp))
+
+                            val forYouState = rememberLazyListState()
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = HorizontalEdgePadding),
-                                horizontalArrangement = Arrangement.spacedBy(ShelfItemSpacing),
+                                state = forYouState,
+                                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                                horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                item(key = "feature_shuffle_mix") {
-                                    MikasaFeatureCard(
-                                        title = "Instant Shuffle Mix",
-                                        subtitle = "Jump straight into a seamless 3s crossfade radio mix",
-                                        icon = Icons.Rounded.Shuffle,
-                                        onClick = { onShuffleTracks(homeState.allTracks) },
-                                        modifier = Modifier.width(292.dp),
+                                itemsIndexed(
+                                    items = heroArtists.take(6),
+                                    key = { index, artist -> "for_you_${index}_${artist.name}" },
+                                ) { artistIdx, artist ->
+                                    val matchingTracks = remember(artist.name, homeState.allTracks, artistIdx) {
+                                        val direct = homeState.allTracks.filter {
+                                            it.artist.contains(artist.name, ignoreCase = true)
+                                        }
+                                        val rotated = if (homeState.allTracks.isNotEmpty()) {
+                                            val start = (artistIdx * 3) % homeState.allTracks.size
+                                            (homeState.allTracks.drop(start) + homeState.allTracks.take(start))
+                                        } else {
+                                            emptyList()
+                                        }
+                                        (direct + rotated).distinctBy { it.videoId }.take(3)
+                                    }
+
+                                    forYouBlock(
+                                        artist = artist,
+                                        tracks = matchingTracks,
+                                        boxSize = forYouBoxSize,
+                                        cellSize = forYouCellSize,
+                                        cellGap = forYouCellGap,
+                                        onArtistClick = { onOpenArtist(artist) },
+                                        onTrackClick = { track ->
+                                            val idx = homeState.allTracks.indexOfFirst { it.videoId == track.videoId }
+                                            if (idx >= 0) onPlayTracks(homeState.allTracks, idx, 0)
+                                            else onPlayTracks(listOf(track), 0, 0)
+                                        },
+                                        onTrackLongClick = onSongMoreClick,
                                     )
                                 }
-                                item(key = "feature_audio_settings") {
-                                    MikasaFeatureCard(
-                                        title = "Engine & Updates",
-                                        subtitle = "Manage Mikasa audio settings, history & app updates",
-                                        icon = Icons.Rounded.BarChart,
-                                        onClick = onOpenSettings,
-                                        modifier = Modifier.width(292.dp),
-                                    )
-                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. "Fresh finds & old favorites" — Starred 2x2 Collage + Personal Mixes
+                item(key = "home_personal_mixes_section") {
+                    IrideFolioSection(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = null,
+                            placementSpec = IrideMotion.PlacementSpec,
+                            fadeOutSpec = null,
+                        ),
+                        sectionKey = "home_personal_mixes_section",
+                        ready = true,
+                    ) {
+                        IrideFolioShelfHeader(
+                            title = "Fresh finds & old favorites",
+                            showNavigationArrow = false,
+                        )
+
+                        val personalMixesState = rememberLazyListState()
+                        LazyRow(
+                            state = personalMixesState,
+                            contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            item(key = "home_personal_mixes_starred") {
+                                StarredCollageCard(
+                                    thumbnails = starredThumbnails,
+                                    starredCount = starredVideoIds.size,
+                                    size = currentGridHeight,
+                                    onClick = {
+                                        val starredList = homeState.allTracks.filter { it.videoId in starredVideoIds }
+                                        if (starredList.isNotEmpty()) {
+                                            onPlayTracks(starredList, 0, 0)
+                                        } else if (homeState.allTracks.isNotEmpty()) {
+                                            onShuffleTracks(homeState.allTracks)
+                                        }
+                                    },
+                                )
+                            }
+                            itemsIndexed(
+                                items = moodMixItems.take(8),
+                                key = { index, mix -> "home_personal_mix_${index}_${mix.id}" },
+                            ) { _, mix ->
+                                StarSoundAlbumTile(
+                                    album = mix,
+                                    size = currentGridHeight,
+                                    onClick = { activeAlbumSheet = mix },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 6. Dynamic YouTube Music Feed Sections via HomeSimilarityTitle + IrideFolioMediaShelf
+                feedSections.forEachIndexed { secIdx, section ->
+                    val headerLower = section.header.lowercase()
+                    val isSimilar = headerLower.contains("similar to") || headerLower.contains("simile a")
+                    val similarityTarget = if (isSimilar) {
+                        section.header
+                            .substringAfter(':', section.header)
+                            .replace(Regex("^(?i)(similar to|simile a)\\s*"), "")
+                            .trim()
+                            .ifBlank { section.header }
+                    } else {
+                        section.header
+                    }
+                    val similarityThumb = section.artists.firstOrNull()?.avatarUrl
+                        ?: section.albums.firstOrNull()?.artworkUrl
+                        ?: section.tracks.firstOrNull()?.thumbnail
+
+                    item(key = "home_section_${secIdx}_${section.header}") {
+                        IrideFolioSection(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                            sectionKey = "home_section_$secIdx",
+                            ready = true,
+                        ) {
+                            if (isSimilar) {
+                                HomeSimilarityTitle(
+                                    name = similarityTarget,
+                                    thumbnailUrl = similarityThumb,
+                                    isArtist = section.artists.isNotEmpty() || section.albums.isEmpty(),
+                                    onClick = section.artists.firstOrNull()?.let { firstArtist ->
+                                        { onOpenArtist(firstArtist) }
+                                    },
+                                )
+                            } else {
+                                IrideFolioShelfHeader(
+                                    title = section.header,
+                                    showNavigationArrow = false,
+                                )
+                            }
+
+                            IrideFolioMediaShelf(
+                                section = section,
+                                sectionIndex = secIdx + 1,
+                                tileSize = currentGridHeight,
+                                playerState = playerState,
+                                onPlayTracks = onPlayTracks,
+                                onSongMoreClick = onSongMoreClick,
+                                onOpenArtist = onOpenArtist,
+                                onOpenAlbum = { activeAlbumSheet = it },
+                            )
+                        }
+                    }
+                }
+
+                // 7. "Only on Mikasa" — StarSound IrideFeatureCard shelf
+                item(key = "iride_features_section") {
+                    IrideFolioSection(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = null,
+                            placementSpec = IrideMotion.PlacementSpec,
+                            fadeOutSpec = null,
+                        ),
+                        sectionKey = "iride_features_section",
+                        ready = true,
+                    ) {
+                        SharedHomeSectionTitle(title = "Only on Mikasa")
+                        val featuresState = rememberLazyListState()
+                        LazyRow(
+                            state = featuresState,
+                            contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                            horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                        ) {
+                            item(key = "feature_shuffle_mix") {
+                                IrideFeatureCard(
+                                    title = "Instant Crimson Mix",
+                                    subtitle = "Shuffle ${homeState.allTracks.size.coerceAtLeast(1)} loaded tracks",
+                                    icon = Icons.Rounded.Shuffle,
+                                    onClick = { onShuffleTracks(homeState.allTracks) },
+                                    modifier = Modifier.width(296.dp),
+                                )
+                            }
+                            item(key = "feature_stats_settings") {
+                                IrideFeatureCard(
+                                    title = "Listening & Engine",
+                                    subtitle = "Playback, updates and preferences",
+                                    icon = Icons.Rounded.BarChart,
+                                    onClick = onOpenSettings,
+                                    modifier = Modifier.width(296.dp),
+                                )
                             }
                         }
                     }
@@ -764,18 +680,18 @@ fun MikasaHomeScreen(
             }
         }
 
-        // Scroll-reactive Crimson Red Shuffle FAB
+        // Subtle Crimson Shuffle FAB (auto-hides cleanly while scrolling)
         AnimatedVisibility(
             visible = showShuffleFab && homeState.allTracks.isNotEmpty(),
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
+            enter = fadeIn(tween(IrideMotion.Short)) + slideInVertically { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = fabBottomInset + 14.dp),
+                .padding(end = 20.dp, bottom = fabBottomInset + 14.dp),
         ) {
             FloatingActionButton(
                 onClick = { onShuffleTracks(homeState.allTracks) },
-                shape = RoundedCornerShape(16.dp),
+                shape = FolioShape(16.dp),
                 containerColor = MikasaColors.RedPrimary,
                 contentColor = Color.White,
             ) {
@@ -787,57 +703,552 @@ fun MikasaHomeScreen(
         }
     }
 
-    val selectedAlbum = activeAlbumSheet
-    if (selectedAlbum != null) {
+    val sheetAlbum = activeAlbumSheet
+    if (sheetAlbum != null) {
         MikasaCollectionTracksSheet(
-            album = selectedAlbum,
+            album = sheetAlbum,
             playerState = playerState,
             starredVideoIds = starredVideoIds,
             onDismiss = { activeAlbumSheet = null },
-            onPlayTracks = { tracks, idx -> onPlayTracks(tracks, idx, 0) },
+            onPlayTracks = { tracks, idx ->
+                onPlayTracks(tracks, idx, 0)
+                activeAlbumSheet = null
+            },
             onToggleStar = onToggleStar,
             onSongMoreClick = onSongMoreClick,
         )
     }
 }
 
-// -----------------------------------------------------------------------------
-// StarSound-Adapted Home Visual Composables
-// -----------------------------------------------------------------------------
-
+/**
+ * StarSound IridePageLayout — Pure Black editorial scroll container where the bold display title
+ * sits at index 0 and scrolls naturally with the content, with zero opaque top bar chrome.
+ */
 @Composable
-private fun <E> MikasaGlidingMoodChipsRow(
+fun IridePageLayout(
+    title: String,
+    state: LazyListState,
+    bottomPadding: Dp,
+    screenProgress: Float = 1f,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    LazyColumn(
+        state = state,
+        contentPadding = PaddingValues(top = 14.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MikasaColors.PureBlack)
+            .graphicsLayer {
+                alpha = screenProgress.coerceIn(0f, 1f)
+                val scale = 0.985f + (0.015f * screenProgress.coerceIn(0f, 1f))
+                scaleX = scale
+                scaleY = scale
+            },
+    ) {
+        item(key = "iride_page_title_$title") {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontSize = IrideFolio.TitleFontSize,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.8).sp,
+                ),
+                color = MaterialTheme.colorScheme.textPrimary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = IrideFolio.HorizontalPadding)
+                    .padding(top = 8.dp, bottom = 2.dp),
+            )
+        }
+        content()
+    }
+}
+
+/**
+ * StarSound IrideFolioSection — unified section entrance container.
+ */
+@Composable
+fun IrideFolioSection(
+    sectionKey: String,
+    modifier: Modifier = Modifier,
+    ready: Boolean = true,
+    placeholder: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    var revealed by remember(sectionKey) { mutableStateOf(false) }
+    LaunchedEffect(sectionKey, ready) {
+        if (ready) revealed = true
+    }
+    val progress by animateFloatAsState(
+        targetValue = if (revealed && ready) 1f else 0.92f,
+        animationSpec = tween(IrideMotion.Short, easing = IrideMotion.EaseOutQuart),
+        label = "irideSection_$sectionKey",
+    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = if (ready) progress else 1f
+            },
+    ) {
+        if (!ready && placeholder != null) {
+            placeholder()
+        } else {
+            content()
+        }
+    }
+}
+
+/**
+ * StarSound HeroCarouselSection — "Artists for you" peeking HorizontalPager with rounded full-bleed
+ * artist spotlight cards, bottom dark gradient scrim, bold monospace artist name, monospace
+ * "Explore artist" subtitle, and centered CarouselPageIndicator dots underneath.
+ */
+@Composable
+fun HeroCarouselSection(
+    items: List<ArtistProfile>,
+    onArtistClick: (ArtistProfile) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) return
+    val pagerState = rememberPagerState(pageCount = { items.size })
+    val cardShape = FolioShape(14.dp)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        IrideFolioShelfHeader(
+            title = "Artists for you",
+            showNavigationArrow = false,
+        )
+        HorizontalPager(
+            state = pagerState,
+            key = { page -> "hero_page_${page}_${items.getOrNull(page)?.name.orEmpty()}" },
+            contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+            pageSpacing = IrideFolio.ShelfItemSpacing,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val artist = items.getOrNull(page) ?: return@HorizontalPager
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(184.dp)
+                    .clip(cardShape)
+                    .background(MikasaColors.SurfaceCard)
+                    .clickable { onArtistClick(artist) }
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.strokeCard), cardShape),
+            ) {
+                if (!artist.avatarUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = artist.avatarUrl,
+                        contentDescription = artist.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF2D0A0E), MikasaColors.SurfaceCard, MikasaColors.PureBlack)
+                                )
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = MikasaColors.RedSoft.copy(alpha = 0.7f),
+                            modifier = Modifier.size(56.dp),
+                        )
+                    }
+                }
+
+                // Bottom editorial scrim matching StarSound HeroCard
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.50f to Color.Transparent,
+                                1f to Color(0xD90A0A0D),
+                            )
+                        ),
+                )
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Text(
+                        text = artist.name,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = folioTypewriterFontFamily(),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(MikasaColors.RedPrimary),
+                        )
+                        Text(
+                            text = "Explore artist",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = folioTypewriterFontFamily(),
+                                fontSize = 12.5.sp,
+                            ),
+                            color = Color.White.copy(alpha = 0.80f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        CarouselPageIndicator(
+            pageCount = items.size,
+            currentPage = pagerState.currentPage,
+        )
+    }
+}
+
+/**
+ * StarSound SharedHomeSectionTitle — bold editorial heading aligned to 20dp horizontal padding.
+ */
+@Composable
+fun SharedHomeSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    IrideFolioShelfHeader(
+        title = title,
+        onClick = onClick,
+        showNavigationArrow = false,
+        modifier = modifier,
+    )
+}
+
+/**
+ * StarSound IrideFolioShelfHeader — consistent section header with optional label and thumbnail.
+ */
+@Composable
+fun IrideFolioShelfHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    thumbnail: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    showNavigationArrow: Boolean = false,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = IrideFolio.HorizontalPadding)
+            .padding(bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (thumbnail != null) {
+            thumbnail()
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            if (!label.isNullOrBlank()) {
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = folioTypewriterFontFamily(),
+                        letterSpacing = 0.8.sp,
+                    ),
+                    color = MikasaColors.RedSoft,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = IrideFolio.SectionTitleFontSize,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                ),
+                color = MaterialTheme.colorScheme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (showNavigationArrow && onClick != null) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * StarSound HomeSimilarityTitle — "SIMILAR TO" header with circular artist or FolioShape(5dp)
+ * album thumbnail.
+ */
+@Composable
+fun HomeSimilarityTitle(
+    name: String,
+    thumbnailUrl: String?,
+    isArtist: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val shape = if (isArtist) CircleShape else FolioShape(5.dp)
+    IrideFolioShelfHeader(
+        label = "Similar to",
+        title = name,
+        thumbnail = {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(shape)
+                    .background(MikasaColors.SurfaceCard)
+                    .border(0.6.dp, MaterialTheme.colorScheme.strokeCard, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!thumbnailUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = thumbnailUrl,
+                        contentDescription = name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (isArtist) Icons.Rounded.Person else Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.textSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+        onClick = onClick,
+        showNavigationArrow = false,
+        modifier = modifier,
+    )
+}
+
+/**
+ * StarSound SharedQuickPicksCarousel — HorizontalPager grouping songs into 4-row vertical pages
+ * with monospace typography, crisp FolioShape(6dp) artwork, 3-dot trailing action, and centered
+ * CarouselPageIndicator underneath (matching StarSound home.webp).
+ */
+@Composable
+fun SharedQuickPicksCarousel(
+    items: List<TrackItem>,
+    playerState: PlayerUiState,
+    onTrackClick: (Int) -> Unit,
+    onMoreClick: (TrackItem) -> Unit,
+    modifier: Modifier = Modifier,
+    rowsPerPage: Int = 4,
+) {
+    if (items.isEmpty()) return
+    val pages = remember(items, rowsPerPage) { items.chunked(rowsPerPage) }
+    val pagerState = rememberPagerState(pageCount = { pages.size })
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            key = { page -> "qp_page_$page" },
+            contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+            pageSpacing = 14.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) { pageIdx ->
+            val pageTracks = pages[pageIdx]
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pageTracks.forEachIndexed { rowIdx, track ->
+                    val globalIndex = pageIdx * rowsPerPage + rowIdx
+                    val isActive = playerState.currentTrack?.videoId == track.videoId
+                    StarSoundQuickPickRow(
+                        track = track,
+                        isActive = isActive,
+                        isPlaying = isActive && playerState.isPlaying,
+                        onClick = { onTrackClick(globalIndex) },
+                        onMoreClick = { onMoreClick(track) },
+                    )
+                }
+            }
+        }
+        if (pages.size > 1) {
+            Spacer(modifier = Modifier.height(12.dp))
+            CarouselPageIndicator(
+                pageCount = pages.size,
+                currentPage = pagerState.currentPage,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StarSoundQuickPickRow(
+    track: TrackItem,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onMoreClick: () -> Unit,
+) {
+    val thumbShape = FolioShape(6.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(FolioShape(8.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onMoreClick,
+            )
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(thumbShape)
+                .background(MikasaColors.SurfaceCard)
+                .border(
+                    width = if (isActive) 1.dp else 0.6.dp,
+                    color = if (isActive) MikasaColors.RedPrimary else MaterialTheme.colorScheme.strokeItemSoft,
+                    shape = thumbShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!track.thumbnail.isNullOrBlank()) {
+                AsyncImage(
+                    model = track.thumbnail,
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.textSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            if (isActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.GraphicEq else MetrolistIcons.Play,
+                        contentDescription = null,
+                        tint = MikasaColors.RedBright,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = IrideFolio.ShelfItemFontSize,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (isActive) MikasaColors.RedBright else MaterialTheme.colorScheme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 12.5.sp,
+                ),
+                color = MaterialTheme.colorScheme.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        IconButton(
+            onClick = onMoreClick,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = "More options",
+                tint = MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.85f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * StarSound IrideMoodChipsRow — horizontally scrollable monospace text-only mood selector with a
+ * single shared Crimson Red underline that glides and resizes smoothly between labels.
+ */
+@Composable
+fun <E> IrideMoodChipsRow(
     chips: List<Pair<E, String>>,
     currentValue: E?,
     onValueUpdate: (E) -> Unit,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = HorizontalEdgePadding,
+    horizontalPadding: Dp = IrideFolio.HorizontalPadding,
 ) {
     val density = LocalDensity.current
     val labelBoundsPx = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val selectedIndex = chips.indexOfFirst { it.first == currentValue }
     val targetBounds = if (selectedIndex >= 0) labelBoundsPx[selectedIndex] else null
     val chipScrollState = rememberScrollState()
-
-    val animSpec = tween<Float>(
-        durationMillis = StarSoundMotion.Short,
-        easing = StarSoundMotion.EaseOutQuart,
+    val indicatorAnimSpec = tween<Float>(
+        durationMillis = IrideMotion.Short,
+        easing = IrideMotion.EaseOutQuart,
     )
     val indicatorX by animateFloatAsState(
         targetValue = targetBounds?.first ?: 0f,
-        animationSpec = animSpec,
-        label = "mikasaMoodIndicatorX",
+        animationSpec = indicatorAnimSpec,
+        label = "moodChipIndicatorX",
     )
     val indicatorWidth by animateFloatAsState(
         targetValue = targetBounds?.second ?: 0f,
-        animationSpec = animSpec,
-        label = "mikasaMoodIndicatorW",
+        animationSpec = indicatorAnimSpec,
+        label = "moodChipIndicatorWidth",
     )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp)
+            .heightIn(min = 38.dp)
             .horizontalScroll(chipScrollState),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -846,15 +1257,21 @@ private fun <E> MikasaGlidingMoodChipsRow(
                 val isSelected = currentValue == value
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                    color = if (isSelected) MikasaColors.RedBright else MikasaColors.TextMuted,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = folioTypewriterFontFamily(),
+                        fontSize = 14.sp,
+                    ),
+                    color = if (isSelected) MaterialTheme.colorScheme.textPrimary
+                    else MaterialTheme.colorScheme.textTertiary,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     modifier = Modifier
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                        ) { onValueUpdate(value) }
+                        ) {
+                            onValueUpdate(value)
+                        }
                         .padding(vertical = 6.dp)
                         .onGloballyPositioned { coords ->
                             labelBoundsPx[index] =
@@ -865,424 +1282,545 @@ private fun <E> MikasaGlidingMoodChipsRow(
             }
             Spacer(Modifier.width(horizontalPadding))
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
         if (targetBounds != null) {
             Box(
                 modifier = Modifier
                     .offset { IntOffset(indicatorX.roundToInt(), 0) }
                     .width(with(density) { indicatorWidth.toDp() })
-                    .height(2.5.dp)
+                    .height(2.dp)
                     .clip(CircleShape)
                     .background(MikasaColors.RedPrimary),
             )
         } else {
-            Spacer(Modifier.height(2.5.dp))
+            Spacer(Modifier.height(2.dp))
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * StarSound forYouBlock — 2x2 artist + releases mosaic (top-left CircleShape artist portrait,
+ * 3 FolioShape(6dp) album/song tiles) with centered bold monospace artist label underneath.
+ */
 @Composable
-private fun MikasaHeroSpotlightCard(
-    track: TrackItem,
-    isActive: Boolean,
-    isPlaying: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MikasaColors.SurfaceCard,
-        border = BorderStroke(1.dp, if (isActive) MikasaColors.RedBright else MikasaColors.RedSubtleBorder),
-        shadowElevation = 6.dp,
-        modifier = Modifier
-            .width(296.dp)
-            .height(194.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (!track.thumbnail.isNullOrBlank()) {
-                AsyncImage(
-                    model = track.thumbnail,
-                    contentDescription = track.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0x20000000),
-                                Color(0x88140406),
-                                Color(0xEB000000),
-                            ),
-                        ),
-                    ),
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isActive) "NOW PLAYING" else "FEATURED SPOTLIGHT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MikasaColors.RedBright,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.1.sp,
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MikasaColors.TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MikasaColors.RedSoft,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = MikasaColors.RedPrimary,
-                    contentColor = Color.White,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isActive && isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
-                            contentDescription = "Play",
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MikasaQuickPicks4RowCarousel(
-    tracks: List<TrackItem>,
-    activeVideoId: String?,
-    isPlaying: Boolean,
-    onTrackClick: (Int) -> Unit,
-    onTrackLongClick: (TrackItem) -> Unit,
-) {
-    val indexedColumns = remember(tracks) {
-        tracks.mapIndexed { idx, track -> idx to track }.chunked(4)
-    }
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val colWidth = (maxWidth - 48.dp).coerceIn(268.dp, 360.dp)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            itemsIndexed(
-                items = indexedColumns,
-                key = { colIdx, _ -> "qp_col_$colIdx" },
-            ) { _, colItems ->
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.width(colWidth),
-                ) {
-                    colItems.forEach { (trackIdx, track) ->
-                        val isActive = track.videoId == activeVideoId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (isActive) MikasaColors.SurfaceActiveGold
-                                    else MikasaColors.SurfaceCard,
-                                )
-                                .border(
-                                    width = if (isActive) 1.dp else 0.5.dp,
-                                    color = if (isActive) MikasaColors.RedPrimary else MikasaColors.BorderSubtle,
-                                    shape = RoundedCornerShape(14.dp),
-                                )
-                                .combinedClickable(
-                                    onClick = { onTrackClick(trackIdx) },
-                                    onLongClick = { onTrackLongClick(track) },
-                                )
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MikasaColors.SurfaceElevated),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (!track.thumbnail.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = track.thumbnail,
-                                        contentDescription = track.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MusicNote,
-                                        contentDescription = null,
-                                        tint = MikasaColors.RedBright,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                                if (isActive) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color(0x88000000)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
-                                            contentDescription = null,
-                                            tint = MikasaColors.RedBright,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = track.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (isActive) MikasaColors.RedBright else MikasaColors.TextPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                val subtitle = buildString {
-                                    append(track.artist)
-                                    if (track.duration.isNotBlank() && track.duration != "--:--") {
-                                        append(" • ")
-                                        append(track.duration)
-                                    }
-                                }
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MikasaColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(
-                                onClick = { onTrackLongClick(track) },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = "More options",
-                                    tint = MikasaColors.TextSecondary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MikasaForYouMosaicBlock(
+fun forYouBlock(
     artist: ArtistProfile,
     tracks: List<TrackItem>,
     boxSize: Dp,
     cellSize: Dp,
+    cellGap: Dp,
     onArtistClick: () -> Unit,
     onTrackClick: (TrackItem) -> Unit,
     onTrackLongClick: (TrackItem) -> Unit,
 ) {
-    val cells: List<Any> = remember(artist, tracks) {
-        (listOf<Any>(artist) + tracks.take(3)).take(4)
-    }
-
     Column(modifier = Modifier.width(boxSize)) {
-        Column(verticalArrangement = Arrangement.spacedBy(ShelfMosaicGap)) {
-            cells.chunked(2).forEach { rowCells ->
-                Row(horizontalArrangement = Arrangement.spacedBy(ShelfMosaicGap)) {
-                    rowCells.forEach { cell ->
-                        when (cell) {
-                            is ArtistProfile -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(cellSize)
-                                        .clip(CircleShape)
-                                        .background(MikasaColors.SurfaceElevated)
-                                        .border(1.dp, MikasaColors.RedSubtleBorder, CircleShape)
-                                        .clickable(onClick = onArtistClick),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (!cell.avatarUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = cell.avatarUrl,
-                                            contentDescription = cell.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Person,
-                                            contentDescription = null,
-                                            tint = MikasaColors.RedBright,
-                                            modifier = Modifier.size(28.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            is TrackItem -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(cellSize)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MikasaColors.SurfaceCard)
-                                        .border(0.75.dp, MikasaColors.BorderSubtle, RoundedCornerShape(10.dp))
-                                        .combinedClickable(
-                                            onClick = { onTrackClick(cell) },
-                                            onLongClick = { onTrackLongClick(cell) },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (!cell.thumbnail.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = cell.thumbnail,
-                                            contentDescription = cell.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MusicNote,
-                                            contentDescription = null,
-                                            tint = MikasaColors.RedBright,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                forYouMiniTile(
+                    thumbnailUrl = artist.avatarUrl,
+                    title = artist.name,
+                    isArtist = true,
+                    size = cellSize,
+                    onClick = onArtistClick,
+                    onLongClick = onArtistClick,
+                )
+                val t0 = tracks.getOrNull(0)
+                forYouMiniTile(
+                    thumbnailUrl = t0?.thumbnail,
+                    title = t0?.title.orEmpty(),
+                    isArtist = false,
+                    size = cellSize,
+                    onClick = { if (t0 != null) onTrackClick(t0) else onArtistClick() },
+                    onLongClick = { if (t0 != null) onTrackLongClick(t0) },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                val t1 = tracks.getOrNull(1)
+                val t2 = tracks.getOrNull(2)
+                forYouMiniTile(
+                    thumbnailUrl = t1?.thumbnail,
+                    title = t1?.title.orEmpty(),
+                    isArtist = false,
+                    size = cellSize,
+                    onClick = { if (t1 != null) onTrackClick(t1) else onArtistClick() },
+                    onLongClick = { if (t1 != null) onTrackLongClick(t1) },
+                )
+                forYouMiniTile(
+                    thumbnailUrl = t2?.thumbnail,
+                    title = t2?.title.orEmpty(),
+                    isArtist = false,
+                    size = cellSize,
+                    onClick = { if (t2 != null) onTrackClick(t2) else onArtistClick() },
+                    onLongClick = { if (t2 != null) onTrackLongClick(t2) },
+                )
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = artist.name,
-            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-            color = MikasaColors.TextPrimary,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontSize = 14.sp,
+            ),
+            color = MaterialTheme.colorScheme.textPrimary,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onArtistClick),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
+/**
+ * StarSound forYouMiniTile — half-grid mosaic tile with crisp 0.5dp hairline outline.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MikasaStarredMixCard(
-    thumbnails: List<String>,
+fun forYouMiniTile(
+    thumbnailUrl: String?,
+    title: String,
+    isArtist: Boolean,
+    size: Dp,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val tileShape = if (isArtist) CircleShape else FolioShape(6.dp)
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(tileShape)
+            .background(MikasaColors.SurfaceCard)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .border(
+                width = 0.5.dp,
+                color = if (isArtist) MaterialTheme.colorScheme.strokeCard
+                else MaterialTheme.colorScheme.strokeItemSoft,
+                shape = tileShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = thumbnailUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = if (isArtist) Icons.Rounded.Person else Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.textTertiary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * StarSound IrideFolioMediaShelf — routes track-heavy feed sections into SharedQuickPicksCarousel
+ * and album/playlist/artist sections into horizontal FolioShape(8dp) shelves.
+ */
+@Composable
+fun IrideFolioMediaShelf(
+    section: HomeSectionData,
+    sectionIndex: Int,
+    tileSize: Dp,
+    playerState: PlayerUiState,
+    onPlayTracks: (tracks: List<TrackItem>, startIndex: Int, sectionIndex: Int) -> Unit,
+    onSongMoreClick: (TrackItem) -> Unit,
+    onOpenArtist: (ArtistProfile) -> Unit,
+    onOpenAlbum: (AlbumCardData) -> Unit,
+) {
+    when {
+        section.tracks.isNotEmpty() && section.albums.isEmpty() && section.artists.isEmpty() -> {
+            SharedQuickPicksCarousel(
+                items = section.tracks.take(16),
+                playerState = playerState,
+                onTrackClick = { idx -> onPlayTracks(section.tracks, idx, sectionIndex) },
+                onMoreClick = onSongMoreClick,
+            )
+        }
+        section.albums.isNotEmpty() -> {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                itemsIndexed(
+                    items = section.albums,
+                    key = { index, album -> "shelf_album_${sectionIndex}_${index}_${album.id}" },
+                ) { _, album ->
+                    StarSoundAlbumTile(
+                        album = album,
+                        size = tileSize,
+                        onClick = { onOpenAlbum(album) },
+                    )
+                }
+            }
+        }
+        section.artists.isNotEmpty() -> {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                itemsIndexed(
+                    items = section.artists,
+                    key = { index, artist -> "shelf_artist_${sectionIndex}_${index}_${artist.name}" },
+                ) { _, artist ->
+                    StarSoundArtistCircleTile(
+                        artist = artist,
+                        size = 112.dp,
+                        onClick = { onOpenArtist(artist) },
+                    )
+                }
+            }
+        }
+        section.tracks.isNotEmpty() -> {
+            SharedQuickPicksCarousel(
+                items = section.tracks.take(12),
+                playerState = playerState,
+                onTrackClick = { idx -> onPlayTracks(section.tracks, idx, sectionIndex) },
+                onMoreClick = onSongMoreClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StarSoundMoodMixCard(
+    album: AlbumCardData,
+    size: Dp,
+    onClick: () -> Unit,
+) {
+    val cardShape = FolioShape(8.dp)
+    Column(
+        modifier = Modifier
+            .width(size)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(cardShape)
+                .background(MikasaColors.SurfaceCard)
+                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, cardShape),
+        ) {
+            if (!album.artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = album.artworkUrl,
+                    contentDescription = album.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF330A0F), MikasaColors.SurfaceCard)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = MikasaColors.RedSoft,
+                        modifier = Modifier.size(34.dp),
+                    )
+                }
+            }
+
+            // StarSound poster starburst accent badge in crimson red
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(MikasaColors.RedPrimary.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = album.title,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!album.subtitle.isNullOrBlank()) {
+            Text(
+                text = album.subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 11.5.sp,
+                ),
+                color = MaterialTheme.colorScheme.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StarSoundAlbumTile(
+    album: AlbumCardData,
+    size: Dp,
+    onClick: () -> Unit,
+) {
+    val cardShape = FolioShape(8.dp)
+    Column(
+        modifier = Modifier
+            .width(size)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(cardShape)
+                .background(MikasaColors.SurfaceCard)
+                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, cardShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!album.artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = album.artworkUrl,
+                    contentDescription = album.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.textTertiary,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = album.title,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val caption = listOfNotNull(album.subtitle?.takeIf { it.isNotBlank() }, album.year?.toString())
+            .joinToString(" • ")
+        if (caption.isNotBlank()) {
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 11.5.sp,
+                ),
+                color = MaterialTheme.colorScheme.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StarSoundArtistCircleTile(
+    artist: ArtistProfile,
     size: Dp,
     onClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .width(size)
-            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .size(size)
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(MikasaColors.RedPrimary, Color(0xFF420409)),
-                    ),
-                )
-                .border(1.dp, MikasaColors.RedSubtleBorder, RoundedCornerShape(14.dp)),
+                .clip(CircleShape)
+                .background(MikasaColors.SurfaceCard)
+                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (thumbnails.size >= 4) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.weight(1f).fillMaxWidth()) {
-                        AsyncImage(model = thumbnails[0], contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight())
-                        AsyncImage(model = thumbnails[1], contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight())
-                    }
-                    Row(Modifier.weight(1f).fillMaxWidth()) {
-                        AsyncImage(model = thumbnails[2], contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight())
-                        AsyncImage(model = thumbnails[3], contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0x66000000)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = "Starred",
-                        tint = Color.White,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
+            if (!artist.avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artist.avatarUrl,
+                    contentDescription = artist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.Star,
-                    contentDescription = "Starred",
-                    tint = Color.White,
-                    modifier = Modifier.size(44.dp),
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.textSecondary,
+                    modifier = Modifier.size(34.dp),
                 )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(7.dp))
         Text(
-            text = "Starred",
-            style = MaterialTheme.typography.titleSmall,
-            color = MikasaColors.TextPrimary,
-            fontWeight = FontWeight.SemiBold,
+            text = artist.name,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = "Your favorites",
-            style = MaterialTheme.typography.bodySmall,
-            color = MikasaColors.TextSecondary,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-private fun MikasaFeatureCard(
+private fun StarredCollageCard(
+    thumbnails: List<String>,
+    starredCount: Int,
+    size: Dp,
+    onClick: () -> Unit,
+) {
+    val cardShape = FolioShape(8.dp)
+    Column(
+        modifier = Modifier
+            .width(size)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(cardShape)
+                .background(MikasaColors.SurfaceCard)
+                .border(1.dp, MikasaColors.RedSubtleBorder, cardShape),
+        ) {
+            if (thumbnails.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF3A080E), MikasaColors.Obsidian)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = MikasaColors.RedBright,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        AsyncImage(
+                            model = thumbnails[0],
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        AsyncImage(
+                            model = thumbnails.getOrElse(1) { thumbnails[0] },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        AsyncImage(
+                            model = thumbnails.getOrElse(2) { thumbnails[0] },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        AsyncImage(
+                            model = thumbnails.getOrElse(3) { thumbnails[0] },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.34f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MikasaColors.RedPrimary.copy(alpha = 0.92f),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = "Starred",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = "Starred",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 1,
+        )
+        Text(
+            text = if (starredCount > 0) "$starredCount tracks" else "Quick mix",
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontSize = 11.5.sp,
+            ),
+            color = MikasaColors.RedSoft,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * StarSound IrideFeatureCard — crisp bordered horizontal feature surface with FolioShape(6dp),
+ * 44dp bordered icon frame, title, subtitle, and forward arrow.
+ */
+@Composable
+fun IrideFeatureCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
@@ -1292,14 +1830,14 @@ private fun MikasaFeatureCard(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MikasaColors.SurfaceCard,
-        border = BorderStroke(1.dp, MikasaColors.BorderSubtle),
+        shape = FolioShape(6.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.strokeCard),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(112.dp)
+                .height(108.dp)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1307,9 +1845,12 @@ private fun MikasaFeatureCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MikasaColors.SurfaceActiveGold)
-                    .border(1.dp, MikasaColors.RedSubtleBorder, RoundedCornerShape(12.dp)),
+                    .border(
+                        width = 1.dp,
+                        color = MikasaColors.RedSubtleBorder,
+                        shape = FolioShape(5.dp),
+                    )
+                    .background(MaterialTheme.colorScheme.fillSelected, FolioShape(5.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1325,14 +1866,21 @@ private fun MikasaFeatureCard(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = folioTypewriterFontFamily(),
+                        fontSize = 14.5.sp,
+                    ),
                     fontWeight = FontWeight.SemiBold,
-                    color = MikasaColors.TextPrimary,
+                    color = MaterialTheme.colorScheme.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MikasaColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = folioTypewriterFontFamily(),
+                    ),
+                    color = MaterialTheme.colorScheme.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1340,142 +1888,168 @@ private fun MikasaFeatureCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = null,
-                tint = MikasaColors.TextSecondary,
-                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.textSecondary,
+                modifier = Modifier.size(18.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun MikasaFolioAnimatedSection(
-    modifier: Modifier = Modifier,
-    ready: Boolean = true,
-    placeholder: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (placeholder != null) {
-            AnimatedContent(
-                targetState = ready,
-                transitionSpec = { fadeIn(tween(StarSoundMotion.Short)) togetherWith fadeOut(tween(180)) },
-                label = "mikasaHomeSectionTransition",
-            ) { isReady ->
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (isReady) content() else placeholder()
-                }
-            }
-        } else {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun MikasaSkeletonSection(
-    gridSize: Dp,
-    hero: Boolean = false,
-    songs: Boolean = false,
-    mosaic: Boolean = false,
-) {
-    val pulse = rememberInfiniteTransition(label = "mikasaSkeleton")
-    val alpha by pulse.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.92f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "mikasaSkeletonAlpha",
-    )
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (!hero) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = HorizontalEdgePadding, vertical = 8.dp)
-                    .width(150.dp)
-                    .height(22.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MikasaColors.SkeletonHighlight.copy(alpha = alpha)),
-            )
-        }
-        when {
-            hero -> {
-                Row(
-                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    repeat(2) {
-                        Box(
-                            modifier = Modifier
-                                .width(296.dp)
-                                .height(194.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(MikasaColors.SkeletonBase.copy(alpha = alpha)),
-                        )
-                    }
-                }
-            }
-            songs -> {
-                Column(
-                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    repeat(4) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MikasaColors.SkeletonBase.copy(alpha = alpha)),
-                        )
-                    }
-                }
-            }
-            else -> {
-                val count = if (mosaic) 2 else 3
-                Row(
-                    modifier = Modifier.padding(horizontal = HorizontalEdgePadding),
-                    horizontalArrangement = Arrangement.spacedBy(ShelfItemSpacing),
-                ) {
-                    repeat(count) {
-                        Box(
-                            modifier = Modifier
-                                .size(gridSize)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MikasaColors.SkeletonBase.copy(alpha = alpha)),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun rememberMikasaEnterProgress(): Float {
-    var target by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { target = 1f }
-    val progress by animateFloatAsState(
-        targetValue = target,
-        animationSpec = tween(
-            durationMillis = StarSoundMotion.Short,
-            easing = StarSoundMotion.EaseOutQuart,
-        ),
-        label = "mikasaHomeEnter",
-    )
-    return progress
-}
-
-private fun defaultGreetingTitle(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when (hour) {
-        in 5..11 -> "Good morning"
-        in 12..16 -> "Good afternoon"
-        in 17..21 -> "Good evening"
-        else -> "Late night"
     }
 }
 
 /**
- * Loads and displays tracks inside any tapped Album or Playlist card in a Material 3 sheet.
+ * StarSound CarouselPageIndicator — centered pagination dots with animated active pill.
+ */
+@Composable
+fun CarouselPageIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    modifier: Modifier = Modifier,
+) {
+    val visibleCount = pageCount.coerceAtMost(7)
+    if (visibleCount <= 1) return
+    val clampedCurrent = currentPage.coerceIn(0, visibleCount - 1)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IrideFolio.ShelfPagerFooterHeight),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(visibleCount) { idx ->
+            val isSelected = idx == clampedCurrent
+            val width by animateDpAsState(
+                targetValue = if (isSelected) 16.dp else 5.dp,
+                animationSpec = tween(IrideMotion.Short, easing = IrideMotion.EaseOutQuart),
+                label = "dotWidth_$idx",
+            )
+            Box(
+                modifier = Modifier
+                    .width(width)
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelected) MikasaColors.RedPrimary
+                        else Color.White.copy(alpha = 0.28f)
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun IrideFolioSectionSkeleton(
+    thumbnailSize: Dp,
+    hero: Boolean = false,
+    songs: Boolean = false,
+    controls: Boolean = false,
+) {
+    val infinite = rememberInfiniteTransition(label = "folioSkeleton")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "skeletonAlpha",
+    )
+    val baseColor = MikasaColors.SkeletonBase.copy(alpha = pulse)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = IrideFolio.HorizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(164.dp)
+                .height(22.dp)
+                .clip(FolioShape(6.dp))
+                .background(baseColor),
+        )
+        when {
+            hero -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(184.dp)
+                        .clip(FolioShape(14.dp))
+                        .background(baseColor),
+                )
+            }
+            songs -> {
+                repeat(4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(FolioShape(6.dp))
+                                .background(baseColor),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.68f)
+                                    .height(14.dp)
+                                    .clip(FolioShape(4.dp))
+                                    .background(baseColor),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.42f)
+                                    .height(11.dp)
+                                    .clip(FolioShape(4.dp))
+                                    .background(baseColor),
+                            )
+                        }
+                    }
+                }
+            }
+            controls -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    repeat(5) {
+                        Box(
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(16.dp)
+                                .clip(FolioShape(4.dp))
+                                .background(baseColor),
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing)) {
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .size(thumbnailSize)
+                                .clip(FolioShape(8.dp))
+                                .background(baseColor),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberEnterProgress(): Float {
+    var target by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { target = 1f }
+    val progress by animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(IrideMotion.Short, easing = IrideMotion.EaseOutQuart),
+        label = "homeEnterProgress",
+    )
+    return progress
+}
+
+/**
+ * Loads and displays tracks inside any tapped Album or Playlist card in a StarSound-styled sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1523,8 +2097,8 @@ fun MikasaCollectionTracksSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MikasaColors.Obsidian,
-        contentColor = MikasaColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        contentColor = MaterialTheme.colorScheme.textPrimary,
+        shape = FolioShape(topStart = 26.dp, topEnd = 26.dp),
     ) {
         Column(
             modifier = Modifier
@@ -1534,27 +2108,32 @@ fun MikasaCollectionTracksSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = IrideFolio.HorizontalPadding, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (album.isPlaylist) "PLAYLIST" else "ALBUM",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = folioTypewriterFontFamily(),
+                            letterSpacing = 1.sp,
+                        ),
                         color = MikasaColors.RedBright,
                     )
                     Text(
                         text = album.title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = MikasaColors.TextPrimary,
+                        color = MaterialTheme.colorScheme.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (!album.subtitle.isNullOrBlank()) {
                         Text(
                             text = album.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MikasaColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = folioTypewriterFontFamily(),
+                            ),
+                            color = MaterialTheme.colorScheme.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1575,7 +2154,10 @@ fun MikasaCollectionTracksSheet(
                 }
             }
 
-            HorizontalDivider(color = MikasaColors.BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.strokeItemSoft,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
 
             if (isLoading) {
                 Box(
@@ -1589,8 +2171,10 @@ fun MikasaCollectionTracksSheet(
             } else if (tracks.isEmpty()) {
                 Text(
                     text = "No tracks found for this collection.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MikasaColors.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = folioTypewriterFontFamily(),
+                    ),
+                    color = MaterialTheme.colorScheme.textSecondary,
                     modifier = Modifier.padding(24.dp),
                 )
             } else {

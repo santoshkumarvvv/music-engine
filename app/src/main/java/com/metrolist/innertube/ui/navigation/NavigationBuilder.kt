@@ -6,8 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
@@ -25,8 +25,8 @@ import com.metrolist.innertube.ui.screens.MikasaSettingsScreen
 import com.metrolist.innertubex.pages.BrowseLink
 
 /**
- * Canonical navigation routes for Mikasa.
- * The "home" route points exclusively to StarSound-adapted MikasaHomeScreen.
+ * Canonical navigation routes for Mikasa (StarSound Folio architecture).
+ * The "home" route points exclusively to MikasaHomeScreen; no legacy HomeScreen exists.
  */
 object MikasaRoutes {
     const val HOME = "home"
@@ -41,7 +41,7 @@ enum class MikasaNavTab(
     val icon: ImageVector,
 ) {
     HOME(MikasaRoutes.HOME, "Home", Icons.Rounded.Home),
-    LIBRARY(MikasaRoutes.LIBRARY, "Library", Icons.Rounded.LibraryMusic),
+    LIBRARY(MikasaRoutes.LIBRARY, "Library", Icons.Rounded.Bookmark),
     SEARCH(MikasaRoutes.SEARCH, "Search", Icons.Rounded.Search),
     SETTINGS(MikasaRoutes.SETTINGS, "Settings", Icons.Rounded.Settings),
 }

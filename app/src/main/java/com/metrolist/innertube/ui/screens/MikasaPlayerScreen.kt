@@ -22,13 +22,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,8 +62,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,17 +72,31 @@ import coil.compose.AsyncImage
 import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.formatDurationMs
 import com.metrolist.innertube.ui.components.BlurredArtworkBackground
-import com.metrolist.innertube.ui.components.MetrolistIcons
 import com.metrolist.innertube.ui.components.rememberArtworkSeedColor
 import com.metrolist.innertube.ui.components.rememberMetrolistHaptics
+import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
+import com.metrolist.innertube.ui.theme.fillSelected
+import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
+import com.metrolist.innertube.ui.theme.strokeCard
+import com.metrolist.innertube.ui.theme.strokeItemSoft
+import com.metrolist.innertube.ui.theme.textPrimary
+import com.metrolist.innertube.ui.theme.textSecondary
+
+private val Mp3BackgroundColor = Color(0xFF060607)
+private val Mp3FrameBorderColor = Color(0xFF3E3E44)
+private val Mp3WheelSurfaceColor = Color(0xFF1A1A1E)
+private val Mp3WheelCenterColor = Color(0xFF0A0A0C)
+private val Mp3WheelBorderColor = Color(0xFF44444C)
+private val Mp3ArtistTextColor = Color(0xFFB8B8BE)
 
 /**
- * StarSound-inspired Full Player Screen (Pure Black + Crimson Red Folio design):
- * - Hardware-safe blurred artwork backdrop with deep obsidian-crimson gradient
- * - 20dp horizontal padding, rounded 20dp hero artwork frame, FolioShape 8dp chips
- * - Basic marquee track metadata + clickable artist chip + Starred red chip toggle
- * - Tactile rounded crimson Play/Pause + Previous/Next deck + queue & audio badge
+ * StarSound-faithful MP3 Player Screen (matching StarSound player.webp / IrideMp3Player)
+ * adapted to Mikasa's Pure Black (#000000) + Crimson Red (#E50914) theme:
+ * - Framed MP3 display bezel housing large 1:1 FolioShape(12dp) artwork, monospace timestamps,
+ *   crimson seekbar, monospace track/artist metadata, and capsule [Star | More] pill
+ * - Interactive in-bezel MENU view toggled from the click wheel
+ * - Signature Circular Control Wheel (MENU / Rewind / FastForward / Radio + Crimson Center Play/Pause)
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -91,6 +118,7 @@ fun MikasaPlayerScreen(
 
     var isSeeking by remember { mutableStateOf(false) }
     var sliderPos by remember(track.videoId) { mutableFloatStateOf(0f) }
+    var menuVisible by remember(track.videoId) { mutableStateOf(false) }
 
     val displayFraction = if (isSeeking) {
         sliderPos
@@ -100,337 +128,590 @@ fun MikasaPlayerScreen(
         0f
     }
 
+    val currentPosMs = if (isSeeking && state.durationMs > 0L) {
+        (sliderPos * state.durationMs).toLong()
+    } else {
+        state.positionMs
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MikasaColors.PureBlack,
-        contentColor = MikasaColors.TextPrimary,
-        dragHandle = null,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Mp3BackgroundColor,
+        contentColor = MaterialTheme.colorScheme.textPrimary,
+        shape = FolioShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(42.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.28f)),
+            )
+        },
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(MikasaColors.PureBlack),
-        ) {
-            // Subtle blurred artwork backdrop behind player controls
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Subtle blurred artwork ambient glow behind the top bezel
             BlurredArtworkBackground(
                 artworkUrl = track.thumbnail,
                 seedColor = seedColor,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
             )
             Box(
                 modifier = Modifier
-                    .matchParentSize()
+                    .fillMaxWidth()
+                    .height(240.dp)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xCC0A0507),
-                                Color(0xE009090C),
-                                Color(0xF8000000),
-                            ),
-                        ),
+                            0f to Color(0x99060607),
+                            0.65f to Color(0xE6060607),
+                            1f to Mp3BackgroundColor,
+                        )
                     ),
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 14.dp, bottom = 32.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 4.dp, bottom = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Drag indicator bar
-                Box(
-                    modifier = Modifier
-                        .width(38.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.25f)),
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Top Player Bar
-                Row(
+                // 1. StarSound Framed MP3 Screen Bezel Card
+                val bezelShape = FolioShape(18.dp)
+                Surface(
+                    shape = bezelShape,
+                    color = Color(0xFF0A0A0D),
+                    border = BorderStroke(1.dp, Mp3FrameBorderColor),
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Minimize player",
-                            tint = MikasaColors.TextPrimary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
                     Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "NOW PLAYING",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MikasaColors.RedBright,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp,
-                        )
-                        if (state.queueSize > 0 && state.queueIndex >= 0) {
-                            Text(
-                                text = "Queue ${state.queueIndex + 1} of ${state.queueSize}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MikasaColors.TextSecondary,
-                            )
-                        }
-                    }
-                    // Red Starred Chip Toggle (FolioShape 8dp)
-                    Surface(
-                        onClick = {
-                            haptics.click()
-                            onToggleStar()
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isStarred) MikasaColors.RedPrimary else MikasaColors.SurfaceCard,
-                        border = BorderStroke(1.dp, if (isStarred) MikasaColors.RedBright else MikasaColors.BorderSubtle),
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (isStarred) MetrolistIcons.Star else MetrolistIcons.StarOutline,
-                                contentDescription = "Star",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Rounded Hero Artwork Card
-                AnimatedContent(
-                    targetState = track.thumbnail,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "mikasaPlayerArtwork",
-                ) { thumbUrl ->
-                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.84f)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(MikasaColors.SurfaceElevated)
-                            .border(1.2.dp, MikasaColors.RedSubtleBorder, RoundedCornerShape(22.dp)),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(12.dp),
                     ) {
-                        if (!thumbUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = thumbUrl,
-                                contentDescription = track.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = MetrolistIcons.MusicNote,
-                                contentDescription = null,
-                                tint = MikasaColors.RedBright,
-                                modifier = Modifier.size(64.dp),
-                            )
-                        }
-                    }
-                }
+                        AnimatedContent(
+                            targetState = menuVisible,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "mp3BezelContent",
+                        ) { showMenu ->
+                            if (!showMenu) {
+                                // Main Artwork Screen (matching StarSound player.webp)
+                                val artShape = FolioShape(12.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(artShape)
+                                        .background(MikasaColors.SurfaceCard)
+                                        .border(0.6.dp, MaterialTheme.colorScheme.strokeItemSoft, artShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (!track.thumbnail.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = track.thumbnail,
+                                            contentDescription = track.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MusicNote,
+                                            contentDescription = null,
+                                            tint = MikasaColors.RedSoft,
+                                            modifier = Modifier.size(64.dp),
+                                        )
+                                    }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Title + Clickable Artist Red Chip
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    Text(
-                        text = track.title,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MikasaColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee(initialDelayMillis = 2_200),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MikasaColors.SurfaceActiveGold,
-                        border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                onDismiss()
-                                onOpenArtist()
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = MikasaColors.RedBright,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = track.artist,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MikasaColors.RedSoft,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Crimson Scrubber Slider
-                Slider(
-                    value = displayFraction,
-                    onValueChange = { frac ->
-                        isSeeking = true
-                        sliderPos = frac
-                    },
-                    onValueChangeFinished = {
-                        if (state.durationMs > 0L) {
-                            onSeekTo((sliderPos * state.durationMs).toLong())
-                        }
-                        isSeeking = false
-                    },
-                    colors = SliderDefaults.colors(
-                        thumbColor = MikasaColors.RedBright,
-                        activeTrackColor = MikasaColors.RedPrimary,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.18f),
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    val currentMs = if (isSeeking && state.durationMs > 0L) {
-                        (sliderPos * state.durationMs).toLong()
-                    } else {
-                        state.positionMs
-                    }
-                    Text(
-                        text = formatDurationMs(currentMs),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MikasaColors.TextSecondary,
-                    )
-                    Text(
-                        text = if (state.durationMs > 0L) formatDurationMs(state.durationMs) else track.duration,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MikasaColors.TextSecondary,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // StarSound Tactile Rounded Transport Deck
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        onClick = {
-                            haptics.click()
-                            onSkipPrevious()
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MikasaColors.SurfaceCard,
-                        border = BorderStroke(1.dp, MikasaColors.BorderSubtle),
-                        modifier = Modifier.size(56.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = MetrolistIcons.SkipPrevious,
-                                contentDescription = "Previous",
-                                tint = MikasaColors.TextPrimary,
-                                modifier = Modifier.size(30.dp),
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = {
-                            haptics.click()
-                            onTogglePlayPause()
-                        },
-                        shape = RoundedCornerShape(24.dp),
-                        color = MikasaColors.RedPrimary,
-                        contentColor = Color.White,
-                        shadowElevation = 10.dp,
-                        modifier = Modifier.size(74.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (state.isBuffering) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(28.dp),
-                                )
+                                    // Compact Crimson Red Badge on Starred / Queue
+                                    if (isStarred || state.queueSize > 1) {
+                                        Row(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            if (isStarred) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MikasaColors.RedPrimary.copy(alpha = 0.90f),
+                                                ) {
+                                                    Text(
+                                                        text = "★ STARRED",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = folioTypewriterFontFamily(),
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                        ),
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                    )
+                                                }
+                                            }
+                                            if (state.queueSize > 1 && state.queueIndex >= 0) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color.Black.copy(alpha = 0.68f),
+                                                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.strokeCard),
+                                                ) {
+                                                    Text(
+                                                        text = "${state.queueIndex + 1}/${state.queueSize}",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = folioTypewriterFontFamily(),
+                                                            fontSize = 10.sp,
+                                                        ),
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             } else {
-                                Icon(
-                                    imageVector = if (state.isPlaying) MetrolistIcons.Pause else MetrolistIcons.Play,
-                                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                    modifier = Modifier.size(40.dp),
+                                // In-bezel MP3 Menu View
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(FolioShape(12.dp))
+                                        .background(Color(0xFF0E0E12))
+                                        .border(0.6.dp, MaterialTheme.colorScheme.strokeItemSoft, FolioShape(12.dp))
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MikasaColors.RedPrimary),
+                                            )
+                                            Text(
+                                                text = "MIKASA MP3 · MENU",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontFamily = folioTypewriterFontFamily(),
+                                                    letterSpacing = 1.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                color = MaterialTheme.colorScheme.textPrimary,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { menuVisible = false },
+                                            modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Close menu",
+                                                tint = MaterialTheme.colorScheme.textSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.strokeItemSoft)
+
+                                    Mp3MenuRow(
+                                        icon = Icons.Rounded.MusicNote,
+                                        label = "Now Playing Artwork",
+                                        accent = true,
+                                        onClick = { menuVisible = false },
+                                    )
+                                    Mp3MenuRow(
+                                        icon = Icons.Rounded.Person,
+                                        label = "Explore Artist",
+                                        onClick = {
+                                            menuVisible = false
+                                            onDismiss()
+                                            onOpenArtist()
+                                        },
+                                    )
+                                    Mp3MenuRow(
+                                        icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                        label = if (isStarred) "Remove from Starred" else "Save to Starred",
+                                        onClick = {
+                                            haptics.click()
+                                            onToggleStar()
+                                        },
+                                    )
+                                    Mp3MenuRow(
+                                        icon = Icons.Rounded.GraphicEq,
+                                        label = if (state.queueSize > 0) {
+                                            "Queue · Track ${(state.queueIndex + 1).coerceAtLeast(1)} of ${state.queueSize}"
+                                        } else {
+                                            "InnerTubeX · Crossfade Active"
+                                        },
+                                        onClick = { menuVisible = false },
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Monospace Timestamps Row (matching player.webp: 0:06 ... 4:45)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = formatDurationMs(currentPosMs),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = folioTypewriterFontFamily(),
+                                    fontSize = 11.5.sp,
+                                ),
+                                color = Mp3ArtistTextColor,
+                            )
+                            Text(
+                                text = if (state.durationMs > 0L) formatDurationMs(state.durationMs) else track.duration,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = folioTypewriterFontFamily(),
+                                    fontSize = 11.5.sp,
+                                ),
+                                color = Mp3ArtistTextColor,
+                            )
+                        }
+
+                        // Sleek Crimson Seekbar
+                        Slider(
+                            value = displayFraction,
+                            onValueChange = { frac ->
+                                isSeeking = true
+                                sliderPos = frac
+                            },
+                            onValueChangeFinished = {
+                                if (state.durationMs > 0L) {
+                                    onSeekTo((sliderPos * state.durationMs).toLong())
+                                }
+                                isSeeking = false
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = MikasaColors.RedPrimary,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(26.dp),
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        // Track Title + Artist + Capsule [ Star | More ] Pill (exact player.webp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = folioTypewriterFontFamily(),
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.basicMarquee(initialDelayMillis = 2_000),
                                 )
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = folioTypewriterFontFamily(),
+                                        fontSize = 13.sp,
+                                    ),
+                                    color = Mp3ArtistTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable {
+                                        onDismiss()
+                                        onOpenArtist()
+                                    },
+                                )
+                            }
+
+                            // StarSound Capsule Action Pill [ Star | More ]
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF131317),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isStarred) MikasaColors.RedSubtleBorder else Mp3FrameBorderColor,
+                                ),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            haptics.click()
+                                            onToggleStar()
+                                        },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                            contentDescription = "Star",
+                                            tint = if (isStarred) MikasaColors.RedBright else Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            haptics.click()
+                                            menuVisible = !menuVisible
+                                        },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreVert,
+                                            contentDescription = "Menu",
+                                            tint = if (menuVisible) MikasaColors.RedBright else Color.White.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-
-                    Surface(
-                        onClick = {
-                            haptics.click()
-                            onSkipNext()
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MikasaColors.SurfaceCard,
-                        border = BorderStroke(1.dp, MikasaColors.BorderSubtle),
-                        modifier = Modifier.size(56.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = MetrolistIcons.SkipNext,
-                                contentDescription = "Next",
-                                tint = MikasaColors.TextPrimary,
-                                modifier = Modifier.size(30.dp),
-                            )
-                        }
-                    }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(26.dp))
 
-                // Subtle Folio Engine Pill
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MikasaColors.SurfaceCard.copy(alpha = 0.85f),
-                    border = BorderStroke(0.75.dp, MikasaColors.BorderSubtle),
-                ) {
-                    Text(
-                        text = "MIKASA AUDIO • 3S CROSSFADE • SABR",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MikasaColors.TextSecondary,
-                        letterSpacing = 0.8.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                // 2. Signature StarSound Circular Click Wheel (matching player.webp!)
+                StarSoundClickWheel(
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isBuffering,
+                    menuActive = menuVisible,
+                    onMenuClick = {
+                        haptics.click()
+                        menuVisible = !menuVisible
+                    },
+                    onPlayPauseClick = {
+                        haptics.confirm()
+                        onTogglePlayPause()
+                    },
+                    onPreviousClick = {
+                        haptics.click()
+                        onSkipPrevious()
+                    },
+                    onNextClick = {
+                        haptics.click()
+                        onSkipNext()
+                    },
+                    onRadioArtistClick = {
+                        haptics.click()
+                        onDismiss()
+                        onOpenArtist()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * StarSound Circular Control Wheel — outer brushed dark ring with MENU (12 o'clock),
+ * Rewind (9 o'clock), FastForward (3 o'clock), Radio/Artist (6 o'clock), and centered
+ * tactile Play/Pause button with Crimson Red active border ring.
+ */
+@Composable
+private fun StarSoundClickWheel(
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    menuActive: Boolean,
+    onMenuClick: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onNextClick: () -> Unit,
+    onRadioArtistClick: () -> Unit,
+) {
+    val wheelSize = 232.dp
+    val centerSize = 88.dp
+
+    Box(
+        modifier = Modifier
+            .size(wheelSize)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF202026), Mp3WheelSurfaceColor, Color(0xFF141418))
+                )
+            )
+            .border(1.dp, Mp3WheelBorderColor, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Top (12 o'clock): MENU
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onMenuClick)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "MENU",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 12.5.sp,
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = if (menuActive) MikasaColors.RedBright else Color.White.copy(alpha = 0.88f),
+            )
+        }
+
+        // Left (9 o'clock): Previous / Rewind
+        IconButton(
+            onClick = onPreviousClick,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 12.dp)
+                .size(52.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.FastRewind,
+                contentDescription = "Previous",
+                tint = Color.White,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+
+        // Right (3 o'clock): Next / FastForward
+        IconButton(
+            onClick = onNextClick,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 12.dp)
+                .size(52.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.FastForward,
+                contentDescription = "Next",
+                tint = Color.White,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+
+        // Bottom (6 o'clock): Radio / Artist Explore ((•))
+        IconButton(
+            onClick = onRadioArtistClick,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 12.dp)
+                .size(52.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Podcasts,
+                contentDescription = "Artist & Radio",
+                tint = Color.White.copy(alpha = 0.90f),
+                modifier = Modifier.size(24.dp),
+            )
+        }
+
+        // Center Tactile Play / Pause Circle with Crimson Red Active Ring
+        val centerBorder = if (isPlaying || isBuffering) MikasaColors.RedPrimary else Color(0xFF5A5A64)
+        Surface(
+            onClick = onPlayPauseClick,
+            shape = CircleShape,
+            color = if (isPlaying) Color(0xFF140709) else Mp3WheelCenterColor,
+            border = BorderStroke(if (isPlaying) 1.5.dp else 1.dp, centerBorder),
+            modifier = Modifier.size(centerSize),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (isBuffering) {
+                    CircularProgressIndicator(
+                        color = MikasaColors.RedBright,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(28.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(34.dp),
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun Mp3MenuRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    accent: Boolean = false,
+) {
+    val rowShape = FolioShape(8.dp)
+    Surface(
+        onClick = onClick,
+        shape = rowShape,
+        color = if (accent) MaterialTheme.colorScheme.fillSelected else Color(0xFF15151A),
+        border = BorderStroke(
+            width = 0.8.dp,
+            color = if (accent) MikasaColors.RedSubtleBorder else MaterialTheme.colorScheme.strokeItemSoft,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (accent) MikasaColors.RedBright else MaterialTheme.colorScheme.textSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 13.sp,
+                    fontWeight = if (accent) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = MaterialTheme.colorScheme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.textSecondary,
+                modifier = Modifier.size(15.dp),
+            )
         }
     }
 }

@@ -24,13 +24,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -63,7 +63,13 @@ import coil.compose.AsyncImage
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.TrackItem
+import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
+import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
+import com.metrolist.innertube.ui.theme.strokeItemSoft
+import com.metrolist.innertube.ui.theme.textPrimary
+import com.metrolist.innertube.ui.theme.textSecondary
+import com.metrolist.innertube.ui.theme.textTertiary
 
 /**
  * Horizontal chip shelf inspired by Metrolist's ChipShelf (48dp height, 8dp spacing, gold active pill).
@@ -327,11 +333,12 @@ fun MikasaSongRow(
     modifier: Modifier = Modifier,
 ) {
     val bgColor = if (isActive) MikasaColors.SurfaceActiveGold else Color.Transparent
+    val thumbShape = FolioShape(6.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(FolioShape(10.dp))
             .background(bgColor)
             .combinedClickable(
                 onClick = onClick,
@@ -342,13 +349,13 @@ fun MikasaSongRow(
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(50.dp)
+                .clip(thumbShape)
                 .background(MikasaColors.SurfaceElevated)
                 .border(
-                    width = if (isActive) 1.5.dp else 0.5.dp,
-                    color = if (isActive) MikasaColors.GoldPrimary else MikasaColors.BorderSubtle,
-                    shape = RoundedCornerShape(12.dp),
+                    width = if (isActive) 1.dp else 0.6.dp,
+                    color = if (isActive) MikasaColors.RedPrimary else MaterialTheme.colorScheme.strokeItemSoft,
+                    shape = thumbShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -363,8 +370,8 @@ fun MikasaSongRow(
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = MikasaColors.GoldPrimary,
-                    modifier = Modifier.size(24.dp),
+                    tint = MikasaColors.RedSoft,
+                    modifier = Modifier.size(22.dp),
                 )
             }
             if (isActive) {
@@ -377,8 +384,8 @@ fun MikasaSongRow(
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        tint = MikasaColors.GoldBright,
-                        modifier = Modifier.size(24.dp),
+                        tint = MikasaColors.RedBright,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
@@ -389,8 +396,11 @@ fun MikasaSongRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (isActive) MikasaColors.GoldBright else MikasaColors.TextPrimary,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 14.5.sp,
+                ),
+                color = if (isActive) MikasaColors.RedBright else MaterialTheme.colorScheme.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -404,8 +414,11 @@ fun MikasaSongRow(
             }
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MikasaColors.TextSecondary,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontSize = 12.sp,
+                ),
+                color = MaterialTheme.colorScheme.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -419,7 +432,7 @@ fun MikasaSongRow(
                 Icon(
                     imageVector = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = "Star",
-                    tint = if (isStarred) MikasaColors.GoldPrimary else MikasaColors.TextMuted,
+                    tint = if (isStarred) MikasaColors.RedBright else MaterialTheme.colorScheme.textTertiary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -432,7 +445,7 @@ fun MikasaSongRow(
             Icon(
                 imageVector = Icons.Rounded.MoreVert,
                 contentDescription = "More options",
-                tint = MikasaColors.TextSecondary,
+                tint = MaterialTheme.colorScheme.textSecondary,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -637,7 +650,7 @@ fun MikasaSongActionSheet(
             )
             ListItem(
                 headlineContent = { Text("Play next") },
-                leadingContent = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                leadingContent = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
                 colors = itemColors,
                 modifier = Modifier.clickable {
                     onPlayNext()

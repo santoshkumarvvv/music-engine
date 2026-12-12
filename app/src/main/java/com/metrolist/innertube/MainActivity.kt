@@ -38,12 +38,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,8 +69,15 @@ import com.metrolist.innertube.ui.navigation.MikasaNavigationBuilder
 import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
 import com.metrolist.innertube.ui.screens.MikasaHomeState
 import com.metrolist.innertube.ui.screens.MikasaPlayerScreen
+import com.metrolist.innertube.ui.theme.FolioShape
+import com.metrolist.innertube.ui.theme.IrideFolio
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.MikasaTheme
+import com.metrolist.innertube.ui.theme.fillSelected
+import com.metrolist.innertube.ui.theme.strokeCard
+import com.metrolist.innertube.ui.theme.strokeItemSoft
+import com.metrolist.innertube.ui.theme.textPrimary
+import com.metrolist.innertube.ui.theme.textSecondary
 import com.metrolist.innertubex.pages.BrowseLink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -363,7 +365,7 @@ private fun MikasaAppRoot(
     }
 
     val hasMiniPlayer = playerState.currentTrack != null
-    val bottomChromeHeight = if (hasMiniPlayer) 152.dp else 74.dp
+    val bottomChromeHeight = if (hasMiniPlayer) 154.dp else 86.dp
 
     Box(
         modifier = Modifier
@@ -424,40 +426,53 @@ private fun MikasaAppRoot(
             onCheckForUpdate = onCheckUpdate,
         )
 
-        // Bottom Floating MiniPlayer + Rounded Bottom Navigation Bar
-        Column(
+        // Unified StarSound Floating Dock (Persistent MiniPlayer + Compact 4-Tab Navigation)
+        Surface(
+            shape = FolioShape(IrideFolio.DockCornerRadius),
+            color = MikasaColors.NavBarSurface,
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
-            AnimatedVisibility(
-                visible = hasMiniPlayer,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
-            ) {
-                val activeTrack = playerState.currentTrack
-                if (activeTrack != null) {
-                    MikasaMiniPlayer(
-                        state = playerState,
-                        isStarred = activeTrack.videoId in starredVideoIds,
-                        onTogglePlayPause = { MusicPlayerController.togglePlayPause() },
-                        onSkipNext = { MusicPlayerController.playNextInQueue(autoAdvance = false) },
-                        onSkipPrevious = { MusicPlayerController.playPreviousInQueue() },
-                        onToggleStar = {
-                            val nowStarred = MusicPlayerController.toggleStarTrack(activeTrack)
-                            onShowToast(if (nowStarred) "Added to Starred" else "Removed from Starred")
-                        },
-                        onExpand = { showNowPlayingSheet = true },
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AnimatedVisibility(
+                    visible = hasMiniPlayer,
+                    enter = fadeIn() + slideInVertically { it / 2 },
+                    exit = fadeOut() + slideOutVertically { it / 2 },
+                ) {
+                    val activeTrack = playerState.currentTrack
+                    if (activeTrack != null) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            MikasaMiniPlayer(
+                                state = playerState,
+                                isStarred = activeTrack.videoId in starredVideoIds,
+                                onTogglePlayPause = { MusicPlayerController.togglePlayPause() },
+                                onSkipNext = { MusicPlayerController.playNextInQueue(autoAdvance = false) },
+                                onSkipPrevious = { MusicPlayerController.playPreviousInQueue() },
+                                onToggleStar = {
+                                    val nowStarred = MusicPlayerController.toggleStarTrack(activeTrack)
+                                    onShowToast(if (nowStarred) "Added to Starred" else "Removed from Starred")
+                                },
+                                onExpand = { showNowPlayingSheet = true },
+                                inUnifiedDock = true,
+                            )
+                            HorizontalDivider(
+                                thickness = IrideFolio.MiniPlayerDividerStroke,
+                                color = MaterialTheme.colorScheme.strokeItemSoft,
+                            )
+                        }
+                    }
                 }
-            }
 
-            MikasaBottomNavBar(
-                activeTab = activeTab,
-                onSelectTab = { activeTab = it },
-            )
+                MikasaBottomNavBar(
+                    activeTab = activeTab,
+                    onSelectTab = { activeTab = it },
+                )
+            }
         }
     }
 
@@ -518,53 +533,47 @@ private fun MikasaBottomNavBar(
     activeTab: MikasaNavTab,
     onSelectTab: (MikasaNavTab) -> Unit,
 ) {
-    Surface(
-        color = MikasaColors.NavBarSurface,
-        border = BorderStroke(0.5.dp, MikasaColors.BorderSubtle),
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(68.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MikasaNavTab.entries.forEach { tab ->
-                val selected = tab == activeTab
-                val pillBg = if (selected) MikasaColors.SurfaceActiveGold else Color.Transparent
-                val iconTint = if (selected) MikasaColors.GoldPrimary else MikasaColors.TextSecondary
-                val labelColor = if (selected) MikasaColors.TextPrimary else MikasaColors.TextSecondary
+        MikasaNavTab.entries.forEach { tab ->
+            val selected = tab == activeTab
+            val pillBg = if (selected) MaterialTheme.colorScheme.fillSelected else Color.Transparent
+            val iconTint = if (selected) MikasaColors.RedBright else MaterialTheme.colorScheme.textSecondary
+            val labelColor = if (selected) MaterialTheme.colorScheme.textPrimary else MaterialTheme.colorScheme.textSecondary
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .padding(horizontal = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(pillBg)
-                        .clickable { onSelectTab(tab) },
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .padding(horizontal = 3.dp)
+                    .clip(FolioShape(16.dp))
+                    .background(pillBg)
+                    .clickable { onSelectTab(tab) },
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = labelColor,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        )
-                    }
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.label,
+                        tint = iconTint,
+                        modifier = Modifier.size(21.dp),
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = labelColor,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
                 }
             }
         }
