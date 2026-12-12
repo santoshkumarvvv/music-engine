@@ -366,7 +366,7 @@ fun MikasaLibraryScreen(
                     }
                 }
 
-                // Starred Tracks List or Empty State
+                // Starred Tracks List
                 if (filteredStarred.isNotEmpty()) {
                     item(key = "library_starred_tracks_header") {
                         SharedHomeSectionTitle(title = "Starred tracks")
@@ -387,22 +387,22 @@ fun MikasaLibraryScreen(
                             )
                         }
                     }
-                } else {
-                    // Show 2-Column Albums/Playlists Grid right away (so Library always feels rich like library.webp!)
-                    if (albumsList.isNotEmpty()) {
-                        item(key = "library_albums_grid_header") {
-                            SharedHomeSectionTitle(title = "Albums & playlists")
-                        }
-                        val rows = albumsList.take(8).chunked(2)
-                        itemsIndexed(
-                            items = rows,
-                            key = { rowIdx, _ -> "lib_default_grid_row_$rowIdx" },
-                        ) { _, pair ->
-                            LibraryTwoColumnAlbumRow(
-                                pair = pair,
-                                onOpenAlbum = { activeAlbumSheet = it },
-                            )
-                        }
+                }
+
+                // 2-Column Albums & Playlists Folio Cover Grid (always visible like StarSound library.webp)
+                if (albumsList.isNotEmpty()) {
+                    item(key = "library_albums_grid_header") {
+                        SharedHomeSectionTitle(title = "Albums & playlists")
+                    }
+                    val rows = albumsList.take(8).chunked(2)
+                    itemsIndexed(
+                        items = rows,
+                        key = { rowIdx, _ -> "lib_default_grid_row_$rowIdx" },
+                    ) { _, pair ->
+                        LibraryTwoColumnAlbumRow(
+                            pair = pair,
+                            onOpenAlbum = { activeAlbumSheet = it },
+                        )
                     }
                 }
             }

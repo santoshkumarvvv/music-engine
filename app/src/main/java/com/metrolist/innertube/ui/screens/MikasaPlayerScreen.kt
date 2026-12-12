@@ -387,7 +387,7 @@ fun MikasaPlayerScreen(
                             )
                         }
 
-                        // Sleek Crimson Seekbar
+                        // Sleek StarSound Flat Pill Crimson Seekbar (matching player.webp)
                         Slider(
                             value = displayFraction,
                             onValueChange = { frac ->
@@ -405,9 +405,36 @@ fun MikasaPlayerScreen(
                                 activeTrackColor = MikasaColors.RedPrimary,
                                 inactiveTrackColor = Color.White.copy(alpha = 0.18f),
                             ),
+                            thumb = {
+                                Box(
+                                    modifier = Modifier
+                                        .width(14.dp)
+                                        .height(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White),
+                                )
+                            },
+                            track = { sliderState ->
+                                val fraction = sliderState.value.coerceIn(0f, 1f)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.18f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(fraction)
+                                            .height(3.dp)
+                                            .clip(CircleShape)
+                                            .background(MikasaColors.RedPrimary),
+                                    )
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(26.dp),
+                                .height(22.dp),
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))

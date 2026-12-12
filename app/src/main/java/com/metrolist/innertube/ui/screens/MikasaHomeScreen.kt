@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +56,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
@@ -83,9 +86,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -124,6 +129,9 @@ import com.metrolist.innertube.ui.theme.textPrimary
 import com.metrolist.innertube.ui.theme.textSecondary
 import com.metrolist.innertube.ui.theme.textTertiary
 import com.metrolist.innertubex.pages.BrowseLink
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -272,6 +280,75 @@ fun MikasaHomeScreen(
         homeState.homePage?.sections.orEmpty().filter { sec ->
             sec.tracks.isNotEmpty() || sec.albums.isNotEmpty() || sec.artists.isNotEmpty()
         }
+    }
+
+    val dailyDiscoverTracks = remember(homeState.allTracks, pickedSongs) {
+        val pickedIds = pickedSongs.take(8).map { it.videoId }.toSet()
+        val remaining = homeState.allTracks.filterNot { it.videoId in pickedIds }
+        (if (remaining.size >= 4) remaining else homeState.allTracks.reversed())
+            .distinctBy { it.videoId }
+            .take(16)
+    }
+
+    val communityPlaylists = remember(homeState.allAlbums, homeState.allTracks) {
+        val playlists = homeState.allAlbums.filter { it.isPlaylist }
+        if (playlists.size >= 4) {
+            playlists.distinctBy { it.id }.take(10)
+        } else {
+            val generated = homeState.allTracks
+                .distinctBy { it.artist.lowercase() }
+                .drop(2)
+                .take(8)
+                .mapIndexed { idx, track ->
+                    val artistName = track.artist.substringBefore("•").trim().ifBlank { track.artist }
+                    AlbumCardData(
+                        id = "community_pl_${idx}_${track.videoId}",
+                        title = "$artistName Essentials",
+                        subtitle = "Community playlist",
+                        artworkUrl = track.thumbnail,
+                        isPlaylist = true,
+                    )
+                }
+            (playlists + generated).distinctBy { it.id }.take(10)
+        }
+    }
+
+    val similarArtistShelves = remember(heroArtists, homeState.allTracks, homeState.allAlbums, feedSections) {
+        val hasFeedSimilar = feedSections.any {
+            val h = it.header.lowercase()
+            h.contains("similar to") || h.contains("simile a")
+        }
+        if (hasFeedSimilar || heroArtists.isEmpty()) {
+            emptyList()
+        } else {
+            heroArtists.take(2).mapIndexed { idx, artist ->
+                val slice = homeState.allTracks
+                    .filterNot { it.artist.equals(artist.name, ignoreCase = true) }
+                    .let { list ->
+                        if (list.isEmpty()) homeState.allTracks else list
+                    }
+                    .drop(idx * 4)
+                    .take(12)
+                artist to HomeSectionData(
+                    header = "Similar to ${artist.name}",
+                    items = emptyList(),
+                    tracks = slice,
+                    artists = heroArtists.filterNot { it.name.equals(artist.name, ignoreCase = true) }.take(6),
+                    albums = homeState.allAlbums.drop(idx * 3).take(6),
+                )
+            }
+        }
+    }
+
+    val chartCards = remember(homeState.allTracks, homeState.allAlbums) {
+        val tracks = homeState.allTracks
+        if (tracks.isEmpty()) emptyList()
+        else listOf(
+            Triple("Top 100 · Global", "${tracks.size} tracks", tracks.take(12)),
+            Triple("New Releases", "Fresh drops", tracks.drop(4).ifEmpty { tracks }.take(12)),
+            Triple("Trending Now", "In rotation", tracks.reversed().take(12)),
+            Triple("Mikasa Daily", "Curated chart", tracks.shuffled(kotlin.random.Random(32)).take(12)),
+        )
     }
 
     BoxWithConstraints(
@@ -509,6 +586,7 @@ fun MikasaHomeScreen(
                                     forYouBlock(
                                         artist = artist,
                                         tracks = matchingTracks,
+                                        recommendedAlbum = homeState.allAlbums.getOrNull(artistIdx),
                                         boxSize = forYouBoxSize,
                                         cellSize = forYouCellSize,
                                         cellGap = forYouCellGap,
@@ -519,6 +597,7 @@ fun MikasaHomeScreen(
                                             else onPlayTracks(listOf(track), 0, 0)
                                         },
                                         onTrackLongClick = onSongMoreClick,
+                                        onAlbumClick = { album -> activeAlbumSheet = album },
                                     )
                                 }
                             }
@@ -635,7 +714,157 @@ fun MikasaHomeScreen(
                     }
                 }
 
-                // 7. "Only on Mikasa" — StarSound IrideFeatureCard shelf
+                // 7. Your Daily Discover — daily_discover_section (StarSound SharedQuickPicksCarousel)
+                if (dailyDiscoverTracks.isNotEmpty()) {
+                    item(key = "daily_discover_section") {
+                        IrideFolioSection(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                            sectionKey = "daily_discover_section",
+                            ready = true,
+                        ) {
+                            IrideFolioShelfHeader(
+                                title = "Your daily discover",
+                                showNavigationArrow = false,
+                            )
+                            SharedQuickPicksCarousel(
+                                items = dailyDiscoverTracks,
+                                playerState = playerState,
+                                onTrackClick = { idx -> onPlayTracks(dailyDiscoverTracks, idx, 2) },
+                                onMoreClick = onSongMoreClick,
+                            )
+                        }
+                    }
+                }
+
+                // 8. From the Community — community_playlists_section
+                if (communityPlaylists.isNotEmpty()) {
+                    item(key = "community_playlists_section") {
+                        IrideFolioSection(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                            sectionKey = "community_playlists_section",
+                            ready = true,
+                        ) {
+                            IrideFolioShelfHeader(
+                                title = "From the community",
+                                showNavigationArrow = false,
+                            )
+                            val communityState = rememberLazyListState()
+                            LazyRow(
+                                state = communityState,
+                                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                                horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                itemsIndexed(
+                                    items = communityPlaylists,
+                                    key = { index, pl -> "community_playlist_${index}_${pl.id}" },
+                                ) { _, playlist ->
+                                    StarSoundAlbumTile(
+                                        album = playlist,
+                                        size = currentGridHeight,
+                                        onClick = { activeAlbumSheet = playlist },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 9. Similar To Artist Recommendations — similar_to_* with 48dp HomeSimilarityTitle
+                similarArtistShelves.forEachIndexed { simIdx, (artist, sectionData) ->
+                    item(key = "similar_to_${simIdx}_${artist.name}") {
+                        IrideFolioSection(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                            sectionKey = "similar_to_${simIdx}_${artist.name}",
+                            ready = true,
+                        ) {
+                            HomeSimilarityTitle(
+                                name = artist.name,
+                                thumbnailUrl = artist.avatarUrl,
+                                isArtist = true,
+                                onClick = { onOpenArtist(artist) },
+                            )
+                            IrideFolioMediaShelf(
+                                section = sectionData,
+                                sectionIndex = feedSections.size + simIdx + 3,
+                                tileSize = currentGridHeight,
+                                playerState = playerState,
+                                onPlayTracks = onPlayTracks,
+                                onSongMoreClick = onSongMoreClick,
+                                onOpenArtist = onOpenArtist,
+                                onOpenAlbum = { activeAlbumSheet = it },
+                            )
+                        }
+                    }
+                }
+
+                // 10. New Release Charts — home_charts (NewReleaseChartsShelf)
+                if (chartCards.isNotEmpty()) {
+                    item(key = "home_charts") {
+                        NewReleaseChartsShelf(
+                            charts = chartCards,
+                            onChartClick = { chartTracks ->
+                                if (chartTracks.isNotEmpty()) onPlayTracks(chartTracks, 0, 0)
+                            },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                        )
+                    }
+                }
+
+                // 11. Monthly Reverie Archive — reverie_section (ReverieHomeCard)
+                if (homeState.allTracks.isNotEmpty()) {
+                    item(key = "reverie_section") {
+                        IrideFolioSection(
+                            sectionKey = "reverie_section",
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                        ) {
+                            SharedHomeSectionTitle(title = "Reverie")
+                            val archiveState = rememberLazyListState()
+                            LazyRow(
+                                state = archiveState,
+                                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                                horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                item(key = "reverie_current_month") {
+                                    ReverieHomeCard(
+                                        starredCount = starredVideoIds.size,
+                                        trackCount = homeState.allTracks.size,
+                                        onClick = {
+                                            val pool = homeState.allTracks
+                                                .filter { it.videoId in starredVideoIds }
+                                                .ifEmpty { homeState.allTracks }
+                                            onShuffleTracks(pool)
+                                        },
+                                        modifier = Modifier.width(300.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 12. "Only on Mikasa" — StarSound IrideFeatureCard shelf
                 item(key = "iride_features_section") {
                     IrideFolioSection(
                         modifier = Modifier.animateItem(
@@ -1022,7 +1251,7 @@ fun HomeSimilarityTitle(
         thumbnail = {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(shape)
                     .background(MikasaColors.SurfaceCard)
                     .border(0.6.dp, MaterialTheme.colorScheme.strokeCard, shape),
@@ -1299,19 +1528,22 @@ fun <E> IrideMoodChipsRow(
 }
 
 /**
- * StarSound forYouBlock — 2x2 artist + releases mosaic (top-left CircleShape artist portrait,
- * 3 FolioShape(6dp) album/song tiles) with centered bold monospace artist label underneath.
+ * StarSound forYouBlock — 2x2 artist + releases mosaic (top-left CircleShape artist portrait via
+ * forYouMiniTile + recommended release/song tiles via forYouRecommendedTile) with centered bold
+ * monospace artist label underneath.
  */
 @Composable
 fun forYouBlock(
     artist: ArtistProfile,
     tracks: List<TrackItem>,
+    recommendedAlbum: AlbumCardData?,
     boxSize: Dp,
     cellSize: Dp,
     cellGap: Dp,
     onArtistClick: () -> Unit,
     onTrackClick: (TrackItem) -> Unit,
     onTrackLongClick: (TrackItem) -> Unit,
+    onAlbumClick: (AlbumCardData) -> Unit,
 ) {
     Column(modifier = Modifier.width(boxSize)) {
         Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
@@ -1325,14 +1557,23 @@ fun forYouBlock(
                     onLongClick = onArtistClick,
                 )
                 val t0 = tracks.getOrNull(0)
-                forYouMiniTile(
-                    thumbnailUrl = t0?.thumbnail,
-                    title = t0?.title.orEmpty(),
-                    isArtist = false,
-                    size = cellSize,
-                    onClick = { if (t0 != null) onTrackClick(t0) else onArtistClick() },
-                    onLongClick = { if (t0 != null) onTrackLongClick(t0) },
-                )
+                if (recommendedAlbum != null) {
+                    forYouRecommendedTile(
+                        thumbnailUrl = recommendedAlbum.artworkUrl ?: t0?.thumbnail,
+                        title = recommendedAlbum.title,
+                        size = cellSize,
+                        onClick = { onAlbumClick(recommendedAlbum) },
+                        onLongClick = { if (t0 != null) onTrackLongClick(t0) },
+                    )
+                } else {
+                    forYouRecommendedTile(
+                        thumbnailUrl = t0?.thumbnail,
+                        title = t0?.title.orEmpty(),
+                        size = cellSize,
+                        onClick = { if (t0 != null) onTrackClick(t0) else onArtistClick() },
+                        onLongClick = { if (t0 != null) onTrackLongClick(t0) },
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
                 val t1 = tracks.getOrNull(1)
@@ -1345,10 +1586,9 @@ fun forYouBlock(
                     onClick = { if (t1 != null) onTrackClick(t1) else onArtistClick() },
                     onLongClick = { if (t1 != null) onTrackLongClick(t1) },
                 )
-                forYouMiniTile(
+                forYouRecommendedTile(
                     thumbnailUrl = t2?.thumbnail,
                     title = t2?.title.orEmpty(),
-                    isArtist = false,
                     size = cellSize,
                     onClick = { if (t2 != null) onTrackClick(t2) else onArtistClick() },
                     onLongClick = { if (t2 != null) onTrackLongClick(t2) },
@@ -1373,7 +1613,7 @@ fun forYouBlock(
 }
 
 /**
- * StarSound forYouMiniTile — half-grid mosaic tile with crisp 0.5dp hairline outline.
+ * StarSound forYouMiniTile — half-grid mosaic tile for artist CircleShape / local song FolioShape(6dp).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1417,6 +1657,309 @@ fun forYouMiniTile(
                 tint = MaterialTheme.colorScheme.textTertiary,
                 modifier = Modifier.size(20.dp),
             )
+        }
+    }
+}
+
+/**
+ * StarSound forYouRecommendedTile — standalone half-grid recommended album/release mosaic tile
+ * with FolioShape(6dp) and crisp strokeCard hairline overlay border.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun forYouRecommendedTile(
+    thumbnailUrl: String?,
+    title: String,
+    size: Dp,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val tileShape = FolioShape(6.dp)
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(tileShape)
+            .background(MikasaColors.SurfaceCard)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .border(
+                width = 0.6.dp,
+                color = MaterialTheme.colorScheme.strokeCard,
+                shape = tileShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = thumbnailUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.textTertiary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * StarSound NewReleaseChartsShelf — horizontal shelf of 172dp editorial chart posters with
+ * FolioShape(8dp), rank/chart typography, and Crimson Red accent geometry.
+ */
+@Composable
+fun NewReleaseChartsShelf(
+    charts: List<Triple<String, String, List<TrackItem>>>,
+    onChartClick: (List<TrackItem>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (charts.isEmpty()) return
+    IrideFolioSection(
+        sectionKey = "home_charts",
+        modifier = modifier,
+    ) {
+        SharedHomeSectionTitle(title = "New release charts")
+        val chartsState = rememberLazyListState()
+        LazyRow(
+            state = chartsState,
+            contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            itemsIndexed(
+                items = charts,
+                key = { idx, (title, _, _) -> "home_chart_${idx}_$title" },
+            ) { idx, (title, subtitle, tracks) ->
+                val cardShape = FolioShape(8.dp)
+                val coverThumb = tracks.firstOrNull()?.thumbnail
+                Column(
+                    modifier = Modifier
+                        .width(172.dp)
+                        .clickable { onChartClick(tracks) },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(cardShape)
+                            .background(MikasaColors.SurfaceCard)
+                            .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, cardShape),
+                    ) {
+                        if (!coverThumb.isNullOrBlank()) {
+                            AsyncImage(
+                                model = coverThumb,
+                                contentDescription = title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color(0x88000000),
+                                        0.5f to Color(0x661A0407),
+                                        1f to Color(0xE6050507),
+                                    )
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "CHART 0${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = folioTypewriterFontFamily(),
+                                        letterSpacing = 1.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = MikasaColors.RedBright,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(MikasaColors.RedPrimary),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = "Play chart",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 17.sp,
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = folioTypewriterFontFamily(),
+                                    ),
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * StarSound ReverieHomeCard — editorial print-finish monthly recap card adapted to Mikasa
+ * Pure Black + Crimson Red with FolioShape(6dp), monospace edition header, bold display title,
+ * geometric Canvas print figure, and circular 36dp Crimson Play CTA.
+ */
+@Composable
+fun ReverieHomeCard(
+    starredCount: Int,
+    trackCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val calendar = remember { Calendar.getInstance() }
+    val editionCode = remember {
+        SimpleDateFormat("MM.yyyy", Locale.US).format(calendar.time)
+    }
+    val monthLabel = remember {
+        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendar.time)
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = FolioShape(6.dp),
+        color = Color(0xFF100A0C),
+        contentColor = MaterialTheme.colorScheme.textPrimary,
+        border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp)) {
+                Text(
+                    text = "EDITION $editionCode",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = folioTypewriterFontFamily(),
+                        fontSize = 10.sp,
+                        letterSpacing = 1.2.sp,
+                    ),
+                    color = MikasaColors.RedSoft,
+                )
+                Text(
+                    text = "REVERIE",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 38.sp,
+                        lineHeight = 42.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.textPrimary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            // Editorial concentric vinyl & crimson geometric print figure
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(124.dp)
+                    .clipToBounds(),
+            ) {
+                val center = Offset(size.width * 0.72f, size.height * 0.54f)
+                val maxRadius = size.minDimension * 0.88f
+                val rings = 6
+                for (r in 1..rings) {
+                    val radius = maxRadius * (r / rings.toFloat())
+                    drawCircle(
+                        color = if (r == 2) MikasaColors.RedPrimary.copy(alpha = 0.85f)
+                        else Color.White.copy(alpha = 0.14f),
+                        radius = radius,
+                        center = center,
+                        style = Stroke(width = if (r == 2) 3.dp.toPx() else 1.dp.toPx()),
+                    )
+                }
+                drawCircle(
+                    color = MikasaColors.RedPrimary,
+                    radius = 12.dp.toPx(),
+                    center = center,
+                )
+                drawLine(
+                    color = MikasaColors.RedBright.copy(alpha = 0.55f),
+                    start = Offset(20.dp.toPx(), size.height * 0.54f),
+                    end = Offset(center.x - maxRadius * 0.35f, size.height * 0.54f),
+                    strokeWidth = 1.5.dp.toPx(),
+                )
+            }
+
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                Text(
+                    text = monthLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = folioTypewriterFontFamily(),
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MaterialTheme.colorScheme.textPrimary,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (starredCount > 0) "$starredCount starred · $trackCount in rotation"
+                        else "Play monthly mix · $trackCount tracks",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = folioTypewriterFontFamily(),
+                            fontSize = 11.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.textSecondary,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MikasaColors.RedPrimary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play Reverie",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
