@@ -48,7 +48,7 @@ fun GenreCard(
     shape: Shape = RoundedCornerShape(14.dp),
 ) {
     val containerColor = if (selected) MikasaColors.GoldPrimary else MikasaColors.SurfaceCard
-    val contentColor = if (selected) MikasaColors.Obsidian else MikasaColors.TextPrimary
+    val contentColor = if (selected) androidx.compose.ui.graphics.Color.White else MikasaColors.TextPrimary
     val borderColor = if (selected) MikasaColors.GoldBright else MikasaColors.GoldSubtleBorder
 
     Surface(

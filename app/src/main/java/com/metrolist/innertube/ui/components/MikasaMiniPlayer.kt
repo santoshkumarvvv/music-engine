@@ -409,7 +409,7 @@ fun MikasaNowPlayingSheet(
     ) {
         PlayerSheetSurface(
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = MikasaColors.Obsidian,
+            color = Color.White,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -558,14 +558,14 @@ fun MikasaNowPlayingSheet(
                         onClick = onTogglePlayPause,
                         shape = CircleShape,
                         color = MikasaColors.GoldPrimary,
-                        contentColor = MikasaColors.Obsidian,
+                        contentColor = Color.White,
                         shadowElevation = 8.dp,
                         modifier = Modifier.size(68.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (state.isBuffering) {
                                 CircularProgressIndicator(
-                                    color = MikasaColors.Obsidian,
+                                    color = Color.White,
                                     strokeWidth = 3.dp,
                                     modifier = Modifier.size(28.dp),
                                 )

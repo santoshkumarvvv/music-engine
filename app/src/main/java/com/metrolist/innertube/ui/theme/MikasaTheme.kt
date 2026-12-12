@@ -12,38 +12,51 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * Mikasa Pure Black + Crimson Red design tokens (harmonized with the 3D Red Glass app icon
+ * and StarSound-adapted HomeScreen visual architecture).
+ */
 object MikasaColors {
     val PureBlack = Color(0xFF000000)
-    val Obsidian = Color(0xFF09090B)
+    val Obsidian = Color(0xFF09090C)
     val SurfaceCard = Color(0xFF131318)
-    val SurfaceElevated = Color(0xFF1A1A22)
-    val SurfaceGlass = Color(0xF015151C)
-    val SurfaceActiveGold = Color(0xFF211C0F)
-    val NavBarSurface = Color(0xF5070709)
+    val SurfaceElevated = Color(0xFF1C1C23)
+    val SurfaceGlass = Color(0xF2151114)
+    val SurfaceActiveGold = Color(0xFF2B0A0E)
+    val NavBarSurface = Color(0xF7070608)
 
-    val GoldPrimary = Color(0xFFD4AF37)
-    val GoldBright = Color(0xFFFFD700)
-    val GoldChampagne = Color(0xFFF6DE8A)
-    val GoldDim = Color(0xFF8A7020)
-    val GoldSubtleBorder = Color(0x45D4AF37)
+    // Crimson Red primary accent palette (keeping legacy token names for full screen compatibility)
+    val RedPrimary = Color(0xFFE50914)
+    val RedBright = Color(0xFFFF2A35)
+    val RedSoft = Color(0xFFFF7A82)
+    val RedDim = Color(0xFF9A070F)
+    val RedSubtleBorder = Color(0x52E50914)
+
+    val GoldPrimary = RedPrimary
+    val GoldBright = RedBright
+    val GoldChampagne = RedSoft
+    val GoldDim = RedDim
+    val GoldSubtleBorder = RedSubtleBorder
 
     val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFA2A2AE)
-    val TextMuted = Color(0xFF6D6D7A)
+    val TextSecondary = Color(0xFFA6A6B2)
+    val TextMuted = Color(0xFF6E6E7B)
     val BorderSubtle = Color(0x24FFFFFF)
-    val ErrorRed = Color(0xFFFF6B6B)
+    val ErrorRed = Color(0xFFFF5252)
+    val SkeletonBase = Color(0xFF1A1A22)
+    val SkeletonHighlight = Color(0xFF2A1D22)
 }
 
 private val MikasaDarkColorScheme = darkColorScheme(
-    primary = MikasaColors.GoldPrimary,
-    onPrimary = MikasaColors.Obsidian,
-    primaryContainer = Color(0xFF2B220B),
-    onPrimaryContainer = MikasaColors.GoldChampagne,
-    secondary = MikasaColors.GoldBright,
-    onSecondary = MikasaColors.Obsidian,
-    secondaryContainer = Color(0xFF231E12),
-    onSecondaryContainer = MikasaColors.GoldChampagne,
-    tertiary = MikasaColors.GoldChampagne,
+    primary = MikasaColors.RedPrimary,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF2B0A0E),
+    onPrimaryContainer = MikasaColors.RedSoft,
+    secondary = MikasaColors.RedBright,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF231014),
+    onSecondaryContainer = MikasaColors.RedSoft,
+    tertiary = MikasaColors.RedSoft,
     onTertiary = MikasaColors.Obsidian,
     background = MikasaColors.PureBlack,
     onBackground = MikasaColors.TextPrimary,
@@ -52,14 +65,14 @@ private val MikasaDarkColorScheme = darkColorScheme(
     surfaceVariant = MikasaColors.SurfaceCard,
     onSurfaceVariant = MikasaColors.TextSecondary,
     surfaceContainerLowest = MikasaColors.PureBlack,
-    surfaceContainerLow = Color(0xFF0F0F13),
+    surfaceContainerLow = Color(0xFF0E0D11),
     surfaceContainer = MikasaColors.SurfaceCard,
     surfaceContainerHigh = MikasaColors.SurfaceElevated,
-    surfaceContainerHighest = Color(0xFF24242E),
-    outline = Color(0xFF3A3A46),
-    outlineVariant = Color(0xFF22222B),
+    surfaceContainerHighest = Color(0xFF242129),
+    outline = Color(0xFF3E3539),
+    outlineVariant = Color(0xFF251F23),
     error = MikasaColors.ErrorRed,
-    onError = MikasaColors.Obsidian,
+    onError = Color.White,
 )
 
 private val MikasaTypography = Typography(

@@ -113,7 +113,7 @@ fun MikasaFilterPill(
     modifier: Modifier = Modifier,
 ) {
     val containerColor = if (selected) MikasaColors.GoldPrimary else MikasaColors.SurfaceCard
-    val contentColor = if (selected) MikasaColors.Obsidian else MikasaColors.TextPrimary
+    val contentColor = if (selected) Color.White else MikasaColors.TextPrimary
     val borderColor = if (selected) MikasaColors.GoldBright else MikasaColors.BorderSubtle
 
     Surface(
@@ -294,7 +294,7 @@ fun MikasaFeaturedCard(
                     onClick = onPlayClick,
                     shape = CircleShape,
                     color = MikasaColors.GoldPrimary,
-                    contentColor = MikasaColors.Obsidian,
+                    contentColor = Color.White,
                     shadowElevation = 6.dp,
                     modifier = Modifier.size(50.dp),
                 ) {

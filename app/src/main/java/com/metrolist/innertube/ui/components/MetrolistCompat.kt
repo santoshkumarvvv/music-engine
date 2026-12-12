@@ -180,11 +180,11 @@ fun rememberArtworkSeedColor(
             fallback
         } else {
             val palette = listOf(
-                Color(0xFFD4AF37),
-                Color(0xFFC9A227),
-                Color(0xFFE0BA45),
-                Color(0xFFB8922A),
-                Color(0xFFD9B44A),
+                Color(0xFFE50914),
+                Color(0xFFC80711),
+                Color(0xFFFF2A35),
+                Color(0xFFA8050E),
+                Color(0xFFDC143C),
             )
             palette[abs(artworkUrl.hashCode()) % palette.size]
         }
@@ -235,7 +235,7 @@ fun BlurredArtworkBackground(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xFF1A160C),
+                                Color(0xFF21080B),
                                 MikasaColors.SurfaceCard,
                                 MikasaColors.Obsidian,
                             ),
@@ -309,7 +309,7 @@ fun ExpressiveFilterChip(
             containerColor = MikasaColors.SurfaceCard,
             labelColor = MikasaColors.TextPrimary,
             selectedContainerColor = MikasaColors.GoldPrimary,
-            selectedLabelColor = MikasaColors.Obsidian,
+            selectedLabelColor = Color.White,
             disabledContainerColor = MikasaColors.SurfaceCard.copy(alpha = 0.5f),
             disabledLabelColor = MikasaColors.TextMuted,
         ),
