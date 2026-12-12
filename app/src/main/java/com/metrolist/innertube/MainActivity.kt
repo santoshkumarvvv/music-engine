@@ -67,6 +67,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.metrolist.innertube.ui.components.MikasaMiniPlayer
+import com.metrolist.innertube.ui.components.Settings
 import com.metrolist.innertube.ui.components.MikasaNowPlayingSheet
 import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.screens.MikasaHomeScreen
@@ -104,6 +105,7 @@ class MainActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
         )
 
+        Settings.shared.init(this)
         MusicPlayerController.initialize(this)
         requestNotificationPermissionIfNeeded()
         checkForAppUpdateOnStart(showUpToDateToast = false)

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
 import coil.size.Size
 import coil.transform.Transformation
 import kotlin.math.max
@@ -17,20 +18,37 @@ class BlurTransformation(
     override val cacheKey: String = "BlurTransformation-$radius-$downscale"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        val scaledW = max(1, input.width / downscale)
-        val scaledH = max(1, input.height / downscale)
-        val bitmap = Bitmap.createBitmap(scaledW, scaledH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(input, null, Rect(0, 0, scaledW, scaledH), paint)
+        if (input.isRecycled || input.width <= 0 || input.height <= 0) {
+            return input
+        }
+        return runCatching {
+            val safeInput = if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                input.config == Bitmap.Config.HARDWARE
+            ) {
+                input.copy(Bitmap.Config.ARGB_8888, false) ?: return input
+            } else {
+                input
+            }
 
-        fastBoxBlur(bitmap, radius.coerceIn(2, 25))
-        return bitmap
+            val scaledW = max(1, safeInput.width / downscale)
+            val scaledH = max(1, safeInput.height / downscale)
+            val bitmap = Bitmap.createBitmap(scaledW, scaledH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(safeInput, null, Rect(0, 0, scaledW, scaledH), paint)
+            if (safeInput !== input && !safeInput.isRecycled) {
+                safeInput.recycle()
+            }
+            fastBoxBlur(bitmap, radius.coerceIn(2, 25))
+            bitmap
+        }.getOrElse { input }
     }
 
     private fun fastBoxBlur(bitmap: Bitmap, r: Int) {
         val w = bitmap.width
         val h = bitmap.height
+        if (w <= 1 || h <= 1) return
         val pixels = IntArray(w * h)
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
         val temp = IntArray(w * h)

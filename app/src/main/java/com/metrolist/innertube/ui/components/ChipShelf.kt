@@ -2,7 +2,6 @@ package com.metrolist.innertube.ui.components
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,31 +11,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.metrolist.innertube.ui.theme.MikasaColors
 
-private val ChipShelfHeight = 48.dp
-private val ChipItemHeight = 34.dp
+private val ChipShelfHeight = 46.dp
 
 /**
- * Horizontal scrollable mood/genre chip shelf adapted from Metrolist's ChipShelf
- * using standard Material 3 FilterChip with Mikasa's pure black & gold palette.
+ * Horizontal scrollable mood/genre chip shelf built with Material 3 ExpressiveFilterChip,
+ * carouselScroll, and Mikasa's pure black & metallic gold palette.
  */
 @Composable
 fun <T> ChipShelf(
@@ -49,7 +37,7 @@ fun <T> ChipShelf(
     pinnedLabel: String? = null,
     onPinnedClick: () -> Unit = {},
     selectionRequired: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     leadingContent: (@Composable () -> Unit)? = null,
     scrollState: ScrollState = rememberScrollState(),
     trailingContent: (@Composable () -> Unit)? = null,
@@ -61,7 +49,7 @@ fun <T> ChipShelf(
             .clipToBounds()
             .focusGroup()
             .selectableGroup()
-            .horizontalScroll(scrollState)
+            .carouselScroll(scrollState)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -107,20 +95,10 @@ private fun ShelfChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    MikasaMoodFilterChip(
+    ExpressiveFilterChip(
         selected = selected,
         onClick = onClick,
-        modifier = Modifier
-            .height(ChipItemHeight)
-            .clearAndSetSemantics {
-                contentDescription = text
-                role = Role.Button
-                this.selected = selected
-                onClick {
-                    onClick()
-                    true
-                }
-            },
+        modifier = Modifier.tvFocusHighlight(RoundedCornerShape(10.dp)),
         label = {
             Text(
                 text = text,
@@ -129,41 +107,5 @@ private fun ShelfChip(
                 maxLines = 1,
             )
         },
-    )
-}
-
-@Composable
-fun MikasaMoodFilterChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        enabled = enabled,
-        label = label,
-        shape = RoundedCornerShape(10.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = MikasaColors.SurfaceCard,
-            labelColor = MikasaColors.TextPrimary,
-            selectedContainerColor = MikasaColors.GoldPrimary,
-            selectedLabelColor = MikasaColors.Obsidian,
-            disabledContainerColor = MikasaColors.SurfaceCard.copy(alpha = 0.5f),
-            disabledLabelColor = MikasaColors.TextMuted,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = enabled,
-            selected = selected,
-            borderColor = MikasaColors.BorderSubtle,
-            selectedBorderColor = MikasaColors.GoldBright,
-            borderWidth = 1.dp,
-            selectedBorderWidth = 1.dp,
-        ),
-        modifier = modifier
-            .height(ChipItemHeight)
-            .semantics { this.selected = selected },
     )
 }

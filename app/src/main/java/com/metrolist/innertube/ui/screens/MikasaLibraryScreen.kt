@@ -271,7 +271,7 @@ fun MikasaLibraryScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(homeArtists, key = { it.browseId ?: it.name }) { artist ->
+                        itemsIndexed(homeArtists, key = { i, a -> "lib_artist_${i}_${a.browseId ?: a.name}" }) { _, artist ->
                             MikasaArtistCard(
                                 artist = artist,
                                 onClick = { onOpenArtist(artist) },
@@ -291,7 +291,7 @@ fun MikasaLibraryScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(albumsOnly, key = { it.id }) { album ->
+                        itemsIndexed(albumsOnly, key = { i, a -> "lib_album_${i}_${a.id}" }) { _, album ->
                             MikasaAlbumCard(
                                 album = album,
                                 onClick = { activeAlbumSheet = album },
@@ -311,7 +311,7 @@ fun MikasaLibraryScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(playlistsOnly, key = { it.id }) { playlist ->
+                        itemsIndexed(playlistsOnly, key = { i, p -> "lib_playlist_${i}_${p.id}" }) { _, playlist ->
                             MikasaAlbumCard(
                                 album = playlist,
                                 onClick = { activeAlbumSheet = playlist },
@@ -332,7 +332,7 @@ fun MikasaLibraryScreen(
                     onActionClick = { onShuffleTracks(combinedTracks) },
                 )
             }
-            itemsIndexed(combinedTracks, key = { _, t -> "lib_track_${t.videoId}" }) { idx, track ->
+            itemsIndexed(combinedTracks, key = { idx, t -> "lib_track_${idx}_${t.videoId}" }) { idx, track ->
                 Box(modifier = Modifier.padding(horizontal = 8.dp)) {
                     MikasaSongRow(
                         track = track,

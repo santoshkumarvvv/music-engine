@@ -269,7 +269,7 @@ fun MikasaSearchScreen(
                                     }
                                 }
                             }
-                            items(searchHistory, key = { it }) { item ->
+                            itemsIndexed(searchHistory, key = { i, q -> "hist_${i}_${q}" }) { _, item ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -392,7 +392,7 @@ fun MikasaSearchScreen(
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                                         ) {
-                                            items(artists, key = { it.browseId ?: it.name }) { artist ->
+                                            itemsIndexed(artists, key = { i, a -> "search_artist_${i}_${a.browseId ?: a.name}" }) { _, artist ->
                                                 MikasaArtistCard(
                                                     artist = artist,
                                                     avatarSize = 84.dp,
@@ -415,7 +415,7 @@ fun MikasaSearchScreen(
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            items(albums, key = { it.id }) { album ->
+                                            itemsIndexed(albums, key = { i, a -> "search_album_${i}_${a.id}" }) { _, album ->
                                                 MikasaAlbumCard(
                                                     album = album,
                                                     cardWidth = 136.dp,
@@ -434,7 +434,7 @@ fun MikasaSearchScreen(
                                 item(key = "search_songs_header") {
                                     MikasaSectionHeader(title = "Songs")
                                 }
-                                itemsIndexed(tracks, key = { _, t -> t.videoId }) { index, track ->
+                                itemsIndexed(tracks, key = { index, t -> "search_track_${index}_${t.videoId}" }) { index, track ->
                                     Box(modifier = Modifier.padding(horizontal = 8.dp)) {
                                         MikasaSongRow(
                                             track = track,
