@@ -41,8 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.metrolist.innertube.ui.component.IrideFolio
+import com.metrolist.innertube.ui.component.IridePageLayout
 import com.metrolist.innertube.ui.theme.FolioShape
-import com.metrolist.innertube.ui.theme.IrideFolio
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
 import com.metrolist.innertube.ui.theme.strokeCard

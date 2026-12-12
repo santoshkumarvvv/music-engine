@@ -61,9 +61,11 @@ import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.TrackItem
+import com.metrolist.innertube.ui.component.IrideFolio
+import com.metrolist.innertube.ui.component.IridePageLayout
+import com.metrolist.innertube.ui.component.SharedHomeSectionTitle
 import com.metrolist.innertube.ui.components.MikasaSongRow
 import com.metrolist.innertube.ui.theme.FolioShape
-import com.metrolist.innertube.ui.theme.IrideFolio
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.fillSelected
 import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily

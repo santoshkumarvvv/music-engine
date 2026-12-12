@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +70,14 @@ import com.metrolist.innertube.ui.navigation.MikasaNavigationBuilder
 import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
 import com.metrolist.innertube.ui.screens.MikasaHomeState
 import com.metrolist.innertube.ui.screens.MikasaPlayerScreen
+import com.metrolist.innertube.db.LocalDatabase
+import com.metrolist.innertube.db.MikasaLocalDatabase
+import com.metrolist.innertube.playback.LocalPlayerConnection
+import com.metrolist.innertube.playback.PlayerConnection
+import com.metrolist.innertube.ui.component.IrideFolio
+import com.metrolist.innertube.ui.menu.LocalMenuState
+import com.metrolist.innertube.ui.menu.MenuState
 import com.metrolist.innertube.ui.theme.FolioShape
-import com.metrolist.innertube.ui.theme.IrideFolio
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.MikasaTheme
 import com.metrolist.innertube.ui.theme.fillSelected
@@ -106,15 +113,22 @@ class MainActivity : AppCompatActivity() {
         val installedVersion = getInstalledVersionName()
 
         setContent {
-            MikasaTheme {
-                MikasaAppRoot(
-                    versionName = installedVersion,
-                    initialHistory = loadSearchHistory(),
-                    onPersistHistory = ::saveSearchHistory,
-                    onOpenArtist = ::openArtistDetail,
-                    onCheckUpdate = { checkForAppUpdateOnStart(showUpToDateToast = true) },
-                    onShowToast = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() },
-                )
+            val menuState = remember { MenuState() }
+            CompositionLocalProvider(
+                LocalDatabase provides MikasaLocalDatabase,
+                LocalPlayerConnection provides PlayerConnection,
+                LocalMenuState provides menuState,
+            ) {
+                MikasaTheme {
+                    MikasaAppRoot(
+                        versionName = installedVersion,
+                        initialHistory = loadSearchHistory(),
+                        onPersistHistory = ::saveSearchHistory,
+                        onOpenArtist = ::openArtistDetail,
+                        onCheckUpdate = { checkForAppUpdateOnStart(showUpToDateToast = true) },
+                        onShowToast = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() },
+                    )
+                }
             }
         }
     }

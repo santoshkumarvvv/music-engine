@@ -1,8 +1,5 @@
 package com.metrolist.innertube.ui.theme
 
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -11,19 +8,15 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Mikasa Pure Black + Crimson Red design tokens (harmonized with StarSound's Folio visual
- * protocol: pure black canvas, hairline card borders, crimson red active accents, bold display
- * headings paired with monospace editorial body text).
+ * Mikasa Pure Black (#000000) + Crimson Red (#E50914) design tokens harmonized with
+ * StarSound's Folio visual protocol and bundled Satoshi + Anton + Monospace typography.
  */
 object MikasaColors {
     val PureBlack = Color(0xFF000000)
@@ -34,7 +27,7 @@ object MikasaColors {
     val SurfaceActiveGold = Color(0xFF2B0A0E)
     val NavBarSurface = Color(0xF50E0D10)
 
-    // Crimson Red primary accent palette (legacy Gold aliases preserved for cross-screen compat)
+    // Crimson Red primary accent palette (legacy Gold aliases kept for full compatibility)
     val RedPrimary = Color(0xFFE50914)
     val RedBright = Color(0xFFFF2A35)
     val RedSoft = Color(0xFFFF7A82)
@@ -58,24 +51,6 @@ object MikasaColors {
 }
 
 /**
- * StarSound Folio continuous rounded corner factory adapted for Mikasa.
- * Keeps the original FolioShape name and call signature used throughout StarSound.
- */
-fun FolioShape(size: Dp): Shape = RoundedCornerShape(size)
-
-fun FolioShape(
-    topStart: Dp = 0.dp,
-    topEnd: Dp = 0.dp,
-    bottomEnd: Dp = 0.dp,
-    bottomStart: Dp = 0.dp,
-): Shape = RoundedCornerShape(
-    topStart = topStart,
-    topEnd = topEnd,
-    bottomEnd = bottomEnd,
-    bottomStart = bottomStart,
-)
-
-/**
  * StarSound semantic MaterialTheme.colorScheme tokens mapped onto Mikasa Pure Black + Crimson Red.
  */
 val ColorScheme.textPrimary: Color
@@ -96,38 +71,7 @@ val ColorScheme.strokeItemSoft: Color
 val ColorScheme.fillSelected: Color
     get() = MikasaColors.SurfaceActiveGold
 
-/**
- * StarSound editorial typewriter font role used for song rows, artist subtitles, mood chips,
- * timestamps, album captions, and MP3 click-wheel labels.
- */
-fun folioTypewriterFontFamily(): FontFamily = FontFamily.Monospace
-
-/**
- * Exact StarSound IrideFolio layout protocol metrics.
- */
-object IrideFolio {
-    val HorizontalPadding: Dp = 20.dp
-    val ShelfItemSpacing: Dp = 12.dp
-    val ShelfMosaicGap: Dp = 4.dp
-    val ShelfPagerFooterHeight: Dp = 22.dp
-    val TitleFontSize = 34.sp
-    val SectionTitleFontSize = 22.sp
-    val ShelfItemFontSize = 15.sp
-    val MiniPlayerDividerStroke: Dp = 0.5.dp
-    val DockCornerRadius: Dp = 24.dp
-}
-
-/**
- * StarSound IrideMotion timing & spring specs.
- */
-object IrideMotion {
-    const val Short: Int = 260
-    val EaseOutQuart = CubicBezierEasing(0.25f, 1f, 0.5f, 1f)
-    val PlacementSpec = spring<IntOffset>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
-    )
-}
+fun folioTypewriterFontFamily(): FontFamily = IBMPlexMonoFontFamily
 
 private val MikasaDarkColorScheme = darkColorScheme(
     primary = MikasaColors.RedPrimary,
@@ -159,24 +103,28 @@ private val MikasaDarkColorScheme = darkColorScheme(
 
 private val MikasaTypography = Typography(
     headlineLarge = TextStyle(
+        fontFamily = SatoshiFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 34.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.8).sp,
     ),
     headlineSmall = TextStyle(
+        fontFamily = SatoshiFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
+        fontFamily = SatoshiFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         letterSpacing = (-0.2).sp,
     ),
     titleMedium = TextStyle(
+        fontFamily = SatoshiFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
