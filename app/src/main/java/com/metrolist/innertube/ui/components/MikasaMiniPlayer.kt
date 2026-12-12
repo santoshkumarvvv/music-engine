@@ -372,9 +372,8 @@ fun MikasaMiniPlayer(
 }
 
 /**
- * Material 3 Now Playing modal sheet opened when tapping the floating MiniPlayer.
+ * Delegates to StarSound-styled MikasaPlayerScreen when tapping the floating MiniPlayer.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MikasaNowPlayingSheet(
     state: PlayerUiState,
@@ -387,211 +386,15 @@ fun MikasaNowPlayingSheet(
     onToggleStar: () -> Unit,
     onOpenArtist: () -> Unit,
 ) {
-    val track = state.currentTrack ?: return
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var isSeeking by remember { mutableStateOf(false) }
-    var sliderPos by remember(track.videoId) { mutableFloatStateOf(0f) }
-
-    val displayFraction = if (isSeeking) {
-        sliderPos
-    } else if (state.durationMs > 0L) {
-        (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MikasaColors.Obsidian,
-        contentColor = MikasaColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-        PlayerSheetSurface(
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = Color.White,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 8.dp, bottom = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "NOW PLAYING • MIKASA",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MikasaColors.GoldPrimary,
-                    letterSpacing = 1.4.sp,
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.82f)
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MikasaColors.SurfaceElevated)
-                        .border(1.5.dp, MikasaColors.GoldSubtleBorder, RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!track.thumbnail.isNullOrBlank()) {
-                        AsyncImage(
-                            model = track.thumbnail,
-                            contentDescription = track.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = MetrolistIcons.MusicNote,
-                            contentDescription = null,
-                            tint = MikasaColors.GoldPrimary,
-                            modifier = Modifier.size(64.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MikasaColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MikasaColors.GoldChampagne,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable {
-                                onDismiss()
-                                onOpenArtist()
-                            },
-                        )
-                    }
-                    IconButton(onClick = onToggleStar) {
-                        Icon(
-                            imageVector = if (isStarred) MetrolistIcons.Star else MetrolistIcons.StarOutline,
-                            contentDescription = "Star",
-                            tint = if (isStarred) MikasaColors.GoldBright else MikasaColors.TextSecondary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Slider(
-                    value = displayFraction,
-                    onValueChange = { frac ->
-                        isSeeking = true
-                        sliderPos = frac
-                    },
-                    onValueChangeFinished = {
-                        if (state.durationMs > 0L) {
-                            onSeekTo((sliderPos * state.durationMs).toLong())
-                        }
-                        isSeeking = false
-                    },
-                    colors = SliderDefaults.colors(
-                        thumbColor = MikasaColors.GoldBright,
-                        activeTrackColor = MikasaColors.GoldPrimary,
-                        inactiveTrackColor = Color(0x33FFFFFF),
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    val currentMs = if (isSeeking && state.durationMs > 0L) {
-                        (sliderPos * state.durationMs).toLong()
-                    } else {
-                        state.positionMs
-                    }
-                    Text(
-                        text = formatDurationMs(currentMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MikasaColors.TextSecondary,
-                    )
-                    Text(
-                        text = if (state.durationMs > 0L) formatDurationMs(state.durationMs) else track.duration,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MikasaColors.TextSecondary,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = onSkipPrevious,
-                        modifier = Modifier.size(56.dp),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.SkipPrevious,
-                            contentDescription = "Previous",
-                            tint = MikasaColors.TextPrimary,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-
-                    Surface(
-                        onClick = onTogglePlayPause,
-                        shape = CircleShape,
-                        color = MikasaColors.GoldPrimary,
-                        contentColor = Color.White,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier.size(68.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (state.isBuffering) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (state.isPlaying) MetrolistIcons.Pause else MetrolistIcons.Play,
-                                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                    modifier = Modifier.size(38.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onSkipNext,
-                        modifier = Modifier.size(56.dp),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.SkipNext,
-                            contentDescription = "Next",
-                            tint = MikasaColors.TextPrimary,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
+    com.metrolist.innertube.ui.screens.MikasaPlayerScreen(
+        state = state,
+        isStarred = isStarred,
+        onDismiss = onDismiss,
+        onTogglePlayPause = onTogglePlayPause,
+        onSkipNext = onSkipNext,
+        onSkipPrevious = onSkipPrevious,
+        onSeekTo = onSeekTo,
+        onToggleStar = onToggleStar,
+        onOpenArtist = onOpenArtist,
+    )
 }

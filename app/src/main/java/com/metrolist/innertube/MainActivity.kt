@@ -67,15 +67,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.metrolist.innertube.ui.components.MikasaMiniPlayer
-import com.metrolist.innertube.ui.components.Settings
-import com.metrolist.innertube.ui.components.MikasaNowPlayingSheet
 import com.metrolist.innertube.ui.components.MikasaSongActionSheet
-import com.metrolist.innertube.ui.screens.MikasaHomeScreen
+import com.metrolist.innertube.ui.components.Settings
+import com.metrolist.innertube.ui.navigation.MikasaNavTab
+import com.metrolist.innertube.ui.navigation.MikasaNavigationBuilder
 import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
 import com.metrolist.innertube.ui.screens.MikasaHomeState
-import com.metrolist.innertube.ui.screens.MikasaLibraryScreen
-import com.metrolist.innertube.ui.screens.MikasaSearchScreen
-import com.metrolist.innertube.ui.screens.MikasaSettingsScreen
+import com.metrolist.innertube.ui.screens.MikasaPlayerScreen
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.MikasaTheme
 import com.metrolist.innertubex.pages.BrowseLink
@@ -83,13 +81,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private enum class MikasaNavTab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Rounded.Home),
-    LIBRARY("Library", Icons.Rounded.LibraryMusic),
-    SEARCH("Search", Icons.Rounded.Search),
-    SETTINGS("Settings", Icons.Rounded.Settings),
-}
 
 class MainActivity : AppCompatActivity() {
 
@@ -380,135 +371,58 @@ private fun MikasaAppRoot(
             .background(MikasaColors.PureBlack)
             .statusBarsPadding(),
     ) {
-        // Primary Tab Content
-        AnimatedContent(
-            targetState = activeTab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "mikasa_tab",
-            modifier = Modifier.fillMaxSize(),
-        ) { tab ->
-            when (tab) {
-                MikasaNavTab.HOME -> {
-                    MikasaHomeScreen(
-                        homeState = homeState,
-                        playerState = playerState,
-                        starredVideoIds = starredVideoIds,
-                        bottomContentPadding = bottomChromeHeight,
-                        fabBottomInset = bottomChromeHeight,
-                        onRefresh = {
-                            scope.launch { fetchHome(homeState.selectedChip, isPullRefresh = true) }
-                        },
-                        onSelectChip = { chip ->
-                            scope.launch { fetchHome(chip, isPullRefresh = true) }
-                        },
-                        onPlayTracks = { tracks, idx, secIdx ->
-                            MusicPlayerController.playQueue(tracks, idx, sectionIndex = secIdx)
-                        },
-                        onShuffleTracks = { tracks ->
-                            if (tracks.isNotEmpty()) {
-                                MusicPlayerController.playQueue(tracks.shuffled(), 0)
-                                onShowToast("Shuffling ${tracks.size} tracks")
-                            }
-                        },
-                        onToggleStar = { track ->
-                            val nowStarred = MusicPlayerController.toggleStarTrack(track)
-                            onShowToast(if (nowStarred) "Added to Starred" else "Removed from Starred")
-                        },
-                        onSongMoreClick = { selectedSongMenu = it },
-                        onOpenArtist = { artist ->
-                            onOpenArtist(artist.name, artist.avatarUrl, artist.browseId)
-                        },
-                        onOpenSettings = { activeTab = MikasaNavTab.SETTINGS },
-                    )
+        // Primary Tab Content routed exclusively via NavigationBuilder.kt (home -> MikasaHomeScreen)
+        MikasaNavigationBuilder(
+            activeTab = activeTab,
+            versionName = versionName,
+            homeState = homeState,
+            playerState = playerState,
+            starredTracks = starredTracks,
+            starredArtistsCount = starredArtists.size,
+            starredVideoIds = starredVideoIds,
+            searchHistory = searchHistory,
+            bottomChromeHeight = bottomChromeHeight,
+            onRefreshHome = {
+                scope.launch { fetchHome(homeState.selectedChip, isPullRefresh = true) }
+            },
+            onSelectChip = { chip ->
+                scope.launch { fetchHome(chip, isPullRefresh = true) }
+            },
+            onPlayTracks = { tracks, idx, secIdx ->
+                MusicPlayerController.playQueue(tracks, idx, sectionIndex = secIdx)
+            },
+            onShuffleTracks = { tracks ->
+                if (tracks.isNotEmpty()) {
+                    MusicPlayerController.playQueue(tracks.shuffled(), 0)
+                    onShowToast("Shuffling ${tracks.size} tracks")
                 }
-
-                MikasaNavTab.LIBRARY -> {
-                    MikasaLibraryScreen(
-                        starredTracks = starredTracks,
-                        homeTracks = homeState.allTracks,
-                        homeArtists = homeState.allArtists,
-                        homeAlbums = homeState.allAlbums,
-                        playerState = playerState,
-                        starredVideoIds = starredVideoIds,
-                        bottomContentPadding = bottomChromeHeight,
-                        onRefresh = {
-                            scope.launch { fetchHome(homeState.selectedChip, isPullRefresh = true) }
-                            onShowToast("Refreshing library…")
-                        },
-                        onPlayTracks = { tracks, idx ->
-                            MusicPlayerController.playQueue(tracks, idx)
-                        },
-                        onShuffleTracks = { tracks ->
-                            if (tracks.isNotEmpty()) {
-                                MusicPlayerController.playQueue(tracks.shuffled(), 0)
-                            }
-                        },
-                        onToggleStar = { track ->
-                            val nowStarred = MusicPlayerController.toggleStarTrack(track)
-                            onShowToast(if (nowStarred) "Added to Starred" else "Removed from Starred")
-                        },
-                        onSongMoreClick = { selectedSongMenu = it },
-                        onOpenArtist = { artist ->
-                            onOpenArtist(artist.name, artist.avatarUrl, artist.browseId)
-                        },
-                    )
-                }
-
-                MikasaNavTab.SEARCH -> {
-                    MikasaSearchScreen(
-                        searchHistory = searchHistory,
-                        playerState = playerState,
-                        starredVideoIds = starredVideoIds,
-                        bottomContentPadding = bottomChromeHeight,
-                        onSaveHistory = { q ->
-                            val updated = (listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(15)
-                            searchHistory = updated
-                            onPersistHistory(updated)
-                        },
-                        onRemoveHistory = { q ->
-                            val updated = searchHistory.filterNot { it == q }
-                            searchHistory = updated
-                            onPersistHistory(updated)
-                        },
-                        onClearHistory = {
-                            searchHistory = emptyList()
-                            onPersistHistory(emptyList())
-                        },
-                        onPlayTracks = { tracks, idx ->
-                            MusicPlayerController.playQueue(tracks, idx)
-                        },
-                        onToggleStar = { track ->
-                            val nowStarred = MusicPlayerController.toggleStarTrack(track)
-                            onShowToast(if (nowStarred) "Added to Starred" else "Removed from Starred")
-                        },
-                        onSongMoreClick = { selectedSongMenu = it },
-                        onOpenArtist = { artist ->
-                            onOpenArtist(artist.name, artist.avatarUrl, artist.browseId)
-                        },
-                    )
-                }
-
-                MikasaNavTab.SETTINGS -> {
-                    MikasaSettingsScreen(
-                        versionName = versionName,
-                        starredTracksCount = starredTracks.size,
-                        starredArtistsCount = starredArtists.size,
-                        searchHistoryCount = searchHistory.size,
-                        bottomContentPadding = bottomChromeHeight,
-                        onCheckForUpdate = onCheckUpdate,
-                        onClearSearchHistory = {
-                            searchHistory = emptyList()
-                            onPersistHistory(emptyList())
-                            onShowToast("Search history cleared")
-                        },
-                        onRefreshFeed = {
-                            scope.launch { fetchHome(homeState.selectedChip, isPullRefresh = true) }
-                            onShowToast("Refreshing Mikasa library…")
-                        },
-                    )
-                }
-            }
-        }
+            },
+            onToggleStar = { track ->
+                val nowStarred = MusicPlayerController.toggleStarTrack(track)
+                onShowToast(if (nowStarred) "Added to Starred" else "Removed from Starred")
+            },
+            onSongMoreClick = { selectedSongMenu = it },
+            onOpenArtist = { artist ->
+                onOpenArtist(artist.name, artist.avatarUrl, artist.browseId)
+            },
+            onNavigateTab = { activeTab = it },
+            onSaveHistory = { q ->
+                val updated = (listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(15)
+                searchHistory = updated
+                onPersistHistory(updated)
+            },
+            onRemoveHistory = { q ->
+                val updated = searchHistory.filterNot { it == q }
+                searchHistory = updated
+                onPersistHistory(updated)
+            },
+            onClearHistory = {
+                searchHistory = emptyList()
+                onPersistHistory(emptyList())
+                onShowToast("Search history cleared")
+            },
+            onCheckForUpdate = onCheckUpdate,
+        )
 
         // Bottom Floating MiniPlayer + Rounded Bottom Navigation Bar
         Column(
@@ -576,7 +490,7 @@ private fun MikasaAppRoot(
     // Expanded Now Playing Sheet
     if (showNowPlayingSheet && playerState.currentTrack != null) {
         val current = playerState.currentTrack!!
-        MikasaNowPlayingSheet(
+        MikasaPlayerScreen(
             state = playerState,
             isStarred = current.videoId in starredVideoIds,
             onDismiss = { showNowPlayingSheet = false },
