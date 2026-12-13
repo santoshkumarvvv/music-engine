@@ -99,6 +99,11 @@ import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.data.remote.HomeFeedRepository
 import com.metrolist.innertube.discovery.MoodMixes
 import com.metrolist.innertube.discovery.MoodRosetteBadge
+import com.metrolist.innertube.models.CommunityPlaylistItem
+import com.metrolist.innertube.models.DailyDiscoverItem
+import com.metrolist.innertube.models.ForYouShelfItem
+import com.metrolist.innertube.models.HeroCarouselItem
+import com.metrolist.innertube.models.SimilarRecommendation
 import com.metrolist.innertube.ui.component.HomeSimilarityTitle
 import com.metrolist.innertube.ui.component.IrideFolio
 import com.metrolist.innertube.ui.component.IrideFolioMediaShelf
@@ -146,6 +151,13 @@ data class MikasaHomeState(
     val allTracks: List<TrackItem> = emptyList(),
     val allArtists: List<ArtistProfile> = emptyList(),
     val allAlbums: List<AlbumCardData> = emptyList(),
+    val heroCarouselItems: List<HeroCarouselItem.ArtistRadio> = emptyList(),
+    val forYouShelves: List<ForYouShelfItem> = emptyList(),
+    val similarRecommendations: List<SimilarRecommendation> = emptyList(),
+    val dailyDiscover: List<DailyDiscoverItem> = emptyList(),
+    val communityPlaylists: List<CommunityPlaylistItem> = emptyList(),
+    val moodMixes: List<AlbumCardData> = emptyList(),
+    val accountPlaylists: List<AlbumCardData> = emptyList(),
 )
 
 /**
@@ -220,12 +232,16 @@ fun MikasaHomeScreen(
     val similarRecommendations by viewModel.similarRecommendations.collectAsStateWithLifecycle()
     val dailyCharts by chartViewModel.charts.collectAsStateWithLifecycle()
     val reverieEdition by reverieViewModel.currentEdition.collectAsStateWithLifecycle()
+    val vmMoodMixes by viewModel.moodMixes.collectAsStateWithLifecycle()
 
-    val moodMixItems = remember(homeState.allAlbums, homeState.allTracks, homeState.selectedChip) {
-        val chipLabel = homeState.selectedChip?.title
-        if (homeState.allAlbums.isNotEmpty()) {
+    val moodMixItems = remember(vmMoodMixes, homeState.moodMixes, homeState.allAlbums, homeState.allTracks, homeState.selectedChip) {
+        val liveMixes = vmMoodMixes.ifEmpty { homeState.moodMixes }
+        if (liveMixes.isNotEmpty()) {
+            liveMixes.take(10)
+        } else if (homeState.allAlbums.isNotEmpty()) {
             homeState.allAlbums.take(10)
         } else {
+            val chipLabel = homeState.selectedChip?.title
             homeState.allTracks
                 .distinctBy { it.artist.lowercase() }
                 .take(8)

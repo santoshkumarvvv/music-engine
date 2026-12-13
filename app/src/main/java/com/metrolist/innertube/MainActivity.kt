@@ -60,8 +60,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.metrolist.innertube.viewmodels.HomeViewModel
 import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.components.Settings
 import com.metrolist.innertube.ui.navigation.MikasaNavTab
@@ -242,14 +244,14 @@ private fun MikasaAppRoot(
     onCheckUpdate: () -> Unit,
     onShowToast: (String) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
+    val homeViewModel: HomeViewModel = hiltViewModel()
+    val homeState by homeViewModel.homeState.collectAsStateWithLifecycle()
     val playerState by MusicPlayerController.playerState.collectAsStateWithLifecycle()
     val starredTracks by MusicPlayerController.starredTracks.collectAsStateWithLifecycle()
     val starredArtists by MusicPlayerController.starredArtists.collectAsStateWithLifecycle()
     val starredVideoIds = remember(starredTracks) { starredTracks.mapTo(mutableSetOf()) { it.videoId } }
 
     var activeTab by remember { mutableStateOf(MikasaNavTab.HOME) }
-    var homeState by remember { mutableStateOf(MikasaHomeState()) }
     var searchHistory by remember { mutableStateOf(initialHistory) }
     var selectedSongMenu by remember { mutableStateOf<TrackItem?>(null) }
     var showNowPlayingSheet by remember { mutableStateOf(false) }
@@ -257,131 +259,6 @@ private fun MikasaAppRoot(
     // Back press on secondary tabs returns to Home cleanly
     BackHandler(enabled = activeTab != MikasaNavTab.HOME) {
         activeTab = MikasaNavTab.HOME
-    }
-
-    suspend fun fetchHome(chip: BrowseLink?, isPullRefresh: Boolean) {
-        homeState = homeState.copy(
-            isLoading = !isPullRefresh && homeState.allTracks.isEmpty(),
-            isRefreshing = isPullRefresh,
-            selectedChip = chip,
-            error = null,
-        )
-        try {
-            val loaded = withContext(Dispatchers.IO) {
-                val tracksMap = linkedMapOf<String, TrackItem>()
-                val artistsMap = linkedMapOf<String, ArtistProfile>()
-                val albumsMap = linkedMapOf<String, AlbumCardData>()
-                val trackSections = mutableListOf<List<TrackItem>>()
-
-                val homePage = if (chip != null && chip.params.isNullOrBlank()) {
-                    // Mood chip selected (e.g. Pop, House, Deep House): fetch live songs, artists & playlists for this mood
-                    val moodRes = InnerTubeEngine.search("${chip.title} hits music")
-                    moodRes.tracks.forEach { tracksMap.putIfAbsent(it.videoId, it) }
-                    moodRes.artists.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
-                    moodRes.albums.forEach { albumsMap.putIfAbsent(it.id, it) }
-                    if (moodRes.tracks.isNotEmpty()) trackSections.add(moodRes.tracks)
-
-                    val moodSections = buildList {
-                        if (moodRes.tracks.isNotEmpty()) {
-                            add(
-                                HomeSectionData(
-                                    header = "${chip.title} Picks",
-                                    items = moodRes.items,
-                                    tracks = moodRes.tracks,
-                                    artists = emptyList(),
-                                    albums = emptyList(),
-                                )
-                            )
-                        }
-                        if (moodRes.albums.isNotEmpty()) {
-                            add(
-                                HomeSectionData(
-                                    header = "${chip.title} Albums & Mixes",
-                                    items = moodRes.items,
-                                    tracks = emptyList(),
-                                    artists = emptyList(),
-                                    albums = moodRes.albums,
-                                )
-                            )
-                        }
-                    }
-                    HomePage(
-                        title = chip.title,
-                        chips = emptyList(),
-                        sections = moodSections,
-                        continuation = null,
-                    )
-                } else {
-                    val page = InnerTubeEngine.home(params = chip?.params)
-                    page.sections.forEach { section ->
-                        if (section.tracks.isNotEmpty()) trackSections.add(section.tracks)
-                        section.tracks.forEach { tracksMap.putIfAbsent(it.videoId, it) }
-                        section.artists.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
-                        section.albums.forEach { albumsMap.putIfAbsent(it.id, it) }
-                    }
-
-                    if (tracksMap.size < 10) {
-                        val trending = runCatching {
-                            InnerTubeEngine.search("Arijit Singh The Weeknd trending songs")
-                        }.getOrNull()
-                        trending?.tracks?.forEach { tracksMap.putIfAbsent(it.videoId, it) }
-                        trending?.artists?.forEach { artistsMap.putIfAbsent(it.browseId ?: it.name.lowercase(), it) }
-                        trending?.albums?.forEach { albumsMap.putIfAbsent(it.id, it) }
-                    }
-                    page
-                }
-
-                val allTracks = tracksMap.values.toList()
-                val allArtists = if (artistsMap.isNotEmpty()) {
-                    artistsMap.values.toList()
-                } else {
-                    deriveArtistsFromTracks(allTracks)
-                }
-                val allAlbums = albumsMap.values.toList()
-
-                Triple(homePage, Triple(allTracks, allArtists, allAlbums), trackSections)
-            }
-
-            val (page, collections, trackSections) = loaded
-            val (allTracks, allArtists, allAlbums) = collections
-            val mergedChips = buildList {
-                val seen = mutableSetOf<String>()
-                page.chips.forEach { c ->
-                    if (seen.add(c.title.lowercase())) add(c)
-                }
-                DEFAULT_MIKASA_MOOD_CHIPS.forEach { c ->
-                    if (seen.add(c.title.lowercase())) add(c)
-                }
-            }
-
-            homeState = homeState.copy(
-                isLoading = false,
-                isRefreshing = false,
-                error = null,
-                chips = mergedChips,
-                homePage = page,
-                allTracks = allTracks,
-                allArtists = allArtists,
-                allAlbums = allAlbums,
-            )
-            MusicPlayerController.updateHomeCache(
-                tracks = allTracks,
-                artists = allArtists,
-                sections = trackSections,
-            )
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            Log.e("MainActivity", "fetchHome failed: ${e.message}", e)
-            homeState = homeState.copy(
-                isLoading = false,
-                isRefreshing = false,
-                error = e.message ?: "Unable to connect to YouTube Music",
-            )
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        fetchHome(chip = null, isPullRefresh = false)
     }
 
     val hasMiniPlayer = playerState.currentTrack != null
@@ -393,7 +270,7 @@ private fun MikasaAppRoot(
             .background(MikasaColors.PureBlack)
             .statusBarsPadding(),
     ) {
-        // Primary Tab Content routed exclusively via NavigationBuilder.kt (home -> MikasaHomeScreen)
+        // Primary Tab Content routed exclusively via NavigationBuilder.kt (home -> HomeScreen)
         MikasaNavigationBuilder(
             activeTab = activeTab,
             versionName = versionName,
@@ -404,12 +281,8 @@ private fun MikasaAppRoot(
             starredVideoIds = starredVideoIds,
             searchHistory = searchHistory,
             bottomChromeHeight = bottomChromeHeight,
-            onRefreshHome = {
-                scope.launch { fetchHome(homeState.selectedChip, isPullRefresh = true) }
-            },
-            onSelectChip = { chip ->
-                scope.launch { fetchHome(chip, isPullRefresh = true) }
-            },
+            onRefreshHome = { homeViewModel.refresh() },
+            onSelectChip = { chip -> homeViewModel.selectChip(chip) },
             onPlayTracks = { tracks, idx, secIdx ->
                 MusicPlayerController.playQueue(tracks, idx, sectionIndex = secIdx)
             },
@@ -598,22 +471,4 @@ private fun MikasaBottomNavBar(
             }
         }
     }
-}
-
-private fun deriveArtistsFromTracks(tracks: List<TrackItem>): List<ArtistProfile> {
-    val map = linkedMapOf<String, ArtistProfile>()
-    var shapeIdx = 0
-    tracks.forEach { track ->
-        val name = extractPrimaryArtistName(track.artist)
-        if (name != "YouTube Music" && !map.containsKey(name.lowercase())) {
-            map[name.lowercase()] = ArtistProfile(
-                name = name,
-                avatarUrl = track.thumbnail,
-                shapeType = shapeIdx % 3,
-                browseId = track.artistBrowseId,
-            )
-            shapeIdx++
-        }
-    }
-    return map.values.take(14)
 }
