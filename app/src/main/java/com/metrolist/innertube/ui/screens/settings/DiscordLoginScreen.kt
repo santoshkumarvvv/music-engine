@@ -1,0 +1,174 @@
+/** Metrolist Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors */
+package com.metrolist.innertube.ui.screens.settings
+
+import android.annotation.SuppressLint
+import android.os.Build
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import com.metrolist.innertube.LocalPlayerAwareWindowInsets
+import com.metrolist.innertube.LocalPlayerConnection
+import com.metrolist.innertube.R
+import com.metrolist.innertube.constants.DiscordTokenKey
+import com.metrolist.innertube.constants.MainTopGradientKey
+import com.metrolist.innertube.constants.PlayerBackgroundStyle
+import com.metrolist.innertube.constants.PlayerBackgroundStyleKey
+import com.metrolist.innertube.models.MediaMetadata
+import com.metrolist.innertube.ui.component.IrideFolioWebView
+import com.metrolist.innertube.ui.component.gestureNavigationEnabled
+import com.metrolist.innertube.ui.component.IridePageBackButton
+import com.metrolist.innertube.ui.component.IridePageHeaderLayout
+import com.metrolist.innertube.ui.component.TopScreenGradientBackground
+import com.metrolist.innertube.ui.component.rememberIrideFolioWebState
+import com.metrolist.innertube.ui.component.rememberScrollState
+import com.metrolist.innertube.utils.rememberEnumPreference
+import com.metrolist.innertube.utils.rememberPreference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import timber.log.Timber
+
+private const val JS_SNIPPET =
+    "javascript:(function()%7Bvar%20i%3Ddocument.createElement('iframe')%3Bdocument.body.appendChild(i)%3Balert(i.contentWindow.localStorage.token.slice(1,-1))%7D)()"
+
+private const val MOTOROLA = "motorola"
+private const val SAMSUNG_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; SM-S921U; Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36"
+
+@SuppressLint("SetJavaScriptEnabled")
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiscordLoginScreen(navController: NavController) {
+    val scope = rememberCoroutineScope()
+    var discordToken by rememberPreference(DiscordTokenKey, "")
+    var webView: WebView? = null
+
+    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
+    val playerBackgroundStyle by
+        rememberEnumPreference(
+            PlayerBackgroundStyleKey,
+            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
+        )
+    val playerConnection = LocalPlayerConnection.current
+    val mediaMetadata by
+        remember(playerConnection) {
+                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
+            }
+            .collectAsStateWithLifecycle()
+
+    val folioWebState = rememberIrideFolioWebState()
+    IridePageHeaderLayout(
+        title = stringResource(R.string.action_login),
+        scrollState = folioWebState.rememberScrollState(),
+        scrollOffset = { folioWebState.scrollOffset },
+        navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (mainTopGradient) {
+                TopScreenGradientBackground(
+                    mediaMetadata = mediaMetadata,
+                    playerBackground = playerBackgroundStyle,
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+            }
+            AndroidView(
+                modifier =
+                    Modifier.windowInsetsPadding(
+                            LocalPlayerAwareWindowInsets.current.only(
+                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                            )
+                        )
+                        .fillMaxSize(),
+                factory = { context ->
+                    IrideFolioWebView(context).apply {
+                        folioWebState.attach(this)
+                        layoutParams =
+                            ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+
+                        if (Build.MANUFACTURER.equals(MOTOROLA, ignoreCase = true)) {
+                            settings.userAgentString = SAMSUNG_USER_AGENT
+                        }
+
+                        webViewClient =
+                            object : WebViewClient() {
+                                @Deprecated("Deprecated in Java")
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    url: String,
+                                ): Boolean {
+                                    if (url.endsWith("/app")) {
+                                        view.stopLoading()
+                                        view.loadUrl(JS_SNIPPET)
+                                        view.visibility = View.GONE
+                                    }
+                                    return false
+                                }
+                            }
+
+                        webChromeClient =
+                            object : WebChromeClient() {
+                                override fun onJsAlert(
+                                    view: WebView,
+                                    url: String,
+                                    message: String,
+                                    result: JsResult,
+                                ): Boolean {
+                                    Timber.d("Discord Token received")
+                                    if (
+                                        message.isNotBlank() &&
+                                            message != "null" &&
+                                            message != "undefined"
+                                    ) {
+                                        discordToken = message
+                                        scope.launch(Dispatchers.Main) {
+                                            navController.navigateUp()
+                                        }
+                                    }
+                                    view.visibility = View.GONE
+                                    result.confirm()
+                                    return true
+                                }
+                            }
+
+                        webView = this
+                        loadUrl("https://discord.com/login")
+                    }
+                },
+            )
+        }
+    }
+
+    BackHandler(enabled = webView?.canGoBack() == true) {
+        webView?.goBack()
+    }
+}
