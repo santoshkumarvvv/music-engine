@@ -63,6 +63,8 @@ import coil.compose.AsyncImage
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.TrackItem
+import com.metrolist.innertube.ui.component.IrideFolioContextAction
+import com.metrolist.innertube.ui.component.IrideFolioContextMenu
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
@@ -588,97 +590,101 @@ fun MikasaSongActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MikasaColors.SurfaceCard,
-        contentColor = MikasaColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.textPrimary,
+        dragHandle = null,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                shape = FolioShape(18.dp),
+                color = Color(0xEB0E0D11),
+                border = BorderStroke(0.8.dp, MikasaColors.BorderSubtle),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                AsyncImage(
-                    model = track.thumbnail,
-                    contentDescription = track.title,
-                    contentScale = ContentScale.Crop,
+                Row(
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MikasaColors.SurfaceElevated),
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MikasaColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AsyncImage(
+                        model = track.thumbnail,
+                        contentDescription = track.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(FolioShape(8.dp))
+                            .background(MikasaColors.SurfaceElevated),
                     )
-                    Text(
-                        text = track.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MikasaColors.GoldChampagne,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = folioTypewriterFontFamily(),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = folioTypewriterFontFamily(),
+                            ),
+                            color = MikasaColors.RedSoft,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-            HorizontalDivider(
-                color = MikasaColors.BorderSubtle,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            val itemColors = ListItemDefaults.colors(
-                containerColor = Color.Transparent,
-                headlineColor = MikasaColors.TextPrimary,
-                leadingIconColor = MikasaColors.GoldPrimary,
-            )
-            ListItem(
-                headlineContent = { Text("Play now") },
-                leadingContent = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
-                colors = itemColors,
-                modifier = Modifier.clickable {
-                    onPlayNow()
-                    onDismiss()
-                },
-            )
-            ListItem(
-                headlineContent = { Text("Play next") },
-                leadingContent = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
-                colors = itemColors,
-                modifier = Modifier.clickable {
-                    onPlayNext()
-                    onDismiss()
-                },
-            )
-            ListItem(
-                headlineContent = { Text(if (isStarred) "Remove from Starred" else "Add to Starred") },
-                leadingContent = {
-                    Icon(
-                        if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = null,
-                    )
-                },
-                colors = itemColors,
-                modifier = Modifier.clickable {
-                    onToggleStar()
-                    onDismiss()
-                },
-            )
-            ListItem(
-                headlineContent = { Text("Go to artist") },
-                leadingContent = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                colors = itemColors,
-                modifier = Modifier.clickable {
-                    onOpenArtist()
-                    onDismiss()
-                },
+
+            IrideFolioContextMenu(
+                actions = listOf(
+                    IrideFolioContextAction(
+                        label = "Play now",
+                        icon = Icons.Rounded.PlayArrow,
+                        onClick = {
+                            onPlayNow()
+                            onDismiss()
+                        },
+                    ),
+                    IrideFolioContextAction(
+                        label = "Next",
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        onClick = {
+                            onPlayNext()
+                            onDismiss()
+                        },
+                    ),
+                    IrideFolioContextAction(
+                        label = if (isStarred) "Remove star" else "Add star",
+                        icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        highlighted = isStarred,
+                        dividerBefore = true,
+                        onClick = {
+                            onToggleStar()
+                            onDismiss()
+                        },
+                    ),
+                    IrideFolioContextAction(
+                        label = "Explore artist",
+                        icon = Icons.Rounded.Person,
+                        onClick = {
+                            onOpenArtist()
+                            onDismiss()
+                        },
+                    ),
+                ),
             )
         }
     }

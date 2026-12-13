@@ -1,11 +1,9 @@
 package com.metrolist.innertube.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -17,11 +15,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.innertube.R
+import sv.lib.squircleshape.SquircleShape
 
-/**
- * StarSound FolioShape & bundled font families (Satoshi Bold + Anton + Monospace)
- * ported directly into Mikasa's theme package.
- */
+private const val FolioCornerSmoothing = 0.6f
+
 val SatoshiFontFamily: FontFamily = FontFamily(
     Font(R.font.satoshi_variable, FontWeight.Normal),
     Font(R.font.satoshi_variable, FontWeight.Medium),
@@ -38,18 +35,21 @@ val AntonFontFamily: FontFamily = FontFamily(
 val IBMPlexMonoFontFamily: FontFamily = FontFamily.Monospace
 val IBMPlexMonoBoldFontFamily: FontFamily = FontFamily.Monospace
 
-fun FolioShape(size: Dp): Shape = RoundedCornerShape(size)
+/** Shared continuous squircle corners ported byte-for-byte from StarSound FolioShape.kt. */
+fun FolioShape(size: Dp): SquircleShape =
+    SquircleShape(radius = size, cornerSmoothing = FolioCornerSmoothing)
 
 fun FolioShape(
     topStart: Dp = 0.dp,
     topEnd: Dp = 0.dp,
     bottomEnd: Dp = 0.dp,
     bottomStart: Dp = 0.dp,
-): Shape = RoundedCornerShape(
+): SquircleShape = SquircleShape(
     topStart = topStart,
     topEnd = topEnd,
     bottomEnd = bottomEnd,
     bottomStart = bottomStart,
+    cornerSmoothing = FolioCornerSmoothing,
 )
 
 /** Canvas indicators use the same outline as composable surfaces. */

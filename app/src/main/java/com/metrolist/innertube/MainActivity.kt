@@ -62,14 +62,14 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.metrolist.innertube.ui.components.MikasaMiniPlayer
 import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.components.Settings
 import com.metrolist.innertube.ui.navigation.MikasaNavTab
 import com.metrolist.innertube.ui.navigation.MikasaNavigationBuilder
+import com.metrolist.innertube.ui.player.IrideMp3Player
+import com.metrolist.innertube.ui.player.MiniPlayer
 import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
 import com.metrolist.innertube.ui.screens.MikasaHomeState
-import com.metrolist.innertube.ui.screens.MikasaPlayerScreen
 import com.metrolist.innertube.db.LocalDatabase
 import com.metrolist.innertube.db.MikasaLocalDatabase
 import com.metrolist.innertube.playback.LocalPlayerConnection
@@ -461,7 +461,7 @@ private fun MikasaAppRoot(
                     val activeTrack = playerState.currentTrack
                     if (activeTrack != null) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            MikasaMiniPlayer(
+                            MiniPlayer(
                                 state = playerState,
                                 isStarred = activeTrack.videoId in starredVideoIds,
                                 onTogglePlayPause = { MusicPlayerController.togglePlayPause() },
@@ -516,10 +516,10 @@ private fun MikasaAppRoot(
         )
     }
 
-    // Expanded Now Playing Sheet
+    // Expanded Now Playing Sheet (StarSound IrideMp3Player)
     if (showNowPlayingSheet && playerState.currentTrack != null) {
         val current = playerState.currentTrack!!
-        MikasaPlayerScreen(
+        IrideMp3Player(
             state = playerState,
             isStarred = current.videoId in starredVideoIds,
             onDismiss = { showNowPlayingSheet = false },

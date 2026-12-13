@@ -17,11 +17,11 @@ import androidx.compose.ui.unit.Dp
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.ui.screens.MikasaHomeScreen
+import com.metrolist.innertube.ui.screens.HomeScreen
 import com.metrolist.innertube.ui.screens.MikasaHomeState
-import com.metrolist.innertube.ui.screens.MikasaLibraryScreen
 import com.metrolist.innertube.ui.screens.MikasaSearchScreen
 import com.metrolist.innertube.ui.screens.MikasaSettingsScreen
+import com.metrolist.innertube.ui.screens.library.LibraryMixScreen
 import com.metrolist.innertubex.pages.BrowseLink
 
 /**
@@ -79,7 +79,7 @@ fun MikasaNavigationBuilder(
     ) { tab ->
         when (tab.route) {
             MikasaRoutes.HOME -> {
-                MikasaHomeScreen(
+                HomeScreen(
                     homeState = homeState,
                     playerState = playerState,
                     starredVideoIds = starredVideoIds,
@@ -97,7 +97,7 @@ fun MikasaNavigationBuilder(
             }
 
             MikasaRoutes.LIBRARY -> {
-                MikasaLibraryScreen(
+                LibraryMixScreen(
                     starredTracks = starredTracks,
                     homeTracks = homeState.allTracks,
                     homeArtists = homeState.allArtists,
