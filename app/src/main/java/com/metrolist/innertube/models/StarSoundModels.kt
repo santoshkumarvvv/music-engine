@@ -44,10 +44,27 @@ data class MediaMetadata(
     val artists: List<Artist> = listOf(Artist(artistBrowseId, artist)),
     val album: AlbumRef? = albumName?.let { AlbumRef(null, it) },
     val duration: Int = -1,
+    val explicit: Boolean = false,
+    val isVideoSong: Boolean = false,
 ) {
     data class Artist(val id: String?, val name: String)
     data class AlbumRef(val id: String?, val title: String)
 }
+
+fun SongItem.toMediaMetadata(): MediaMetadata = MediaMetadata(
+    id = id,
+    title = title,
+    artist = artists.joinToString(" • ") { it.name },
+    thumbnailUrl = thumbnail,
+    durationText = duration?.let { com.metrolist.innertube.formatDurationMs(it * 1000L) } ?: "--:--",
+    albumName = album?.name,
+    artistBrowseId = artists.firstOrNull()?.id,
+    artists = artists.map { MediaMetadata.Artist(it.id, it.name) },
+    album = album?.let { MediaMetadata.AlbumRef(it.id, it.name) },
+    duration = duration ?: -1,
+    explicit = explicit,
+    isVideoSong = musicVideoType != null && musicVideoType != WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_ATV,
+)
 
 fun com.metrolist.innertube.db.entities.Song.toMediaMetadata(): MediaMetadata = MediaMetadata(
     id = id,
@@ -58,6 +75,9 @@ fun com.metrolist.innertube.db.entities.Song.toMediaMetadata(): MediaMetadata = 
     albumName = song.albumName,
     artistBrowseId = song.artistBrowseId,
 )
+
+fun com.metrolist.innertube.db.entities.SongEntity.toMediaMetadata(): MediaMetadata =
+    com.metrolist.innertube.db.entities.Song(this).toMediaMetadata()
 
 data class SimilarRecommendation(
     val title: LocalItem,

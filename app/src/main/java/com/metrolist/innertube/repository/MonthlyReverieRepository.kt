@@ -7,11 +7,14 @@ import com.metrolist.innertube.models.MonthlyReverie
 import com.metrolist.innertube.models.ReverieEdition
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.text.SimpleDateFormat
+import java.time.YearMonth
 import java.util.Calendar
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 
 /**
@@ -22,6 +25,10 @@ class MonthlyReverieRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
 ) {
+    val listeningMonths: StateFlow<List<YearMonth>> = MutableStateFlow(listOf(YearMonth.now()))
+    val archiveMonths: StateFlow<List<YearMonth>> = MutableStateFlow(listOf(YearMonth.now()))
+    val availableMonths: StateFlow<List<YearMonth>> = archiveMonths
+    val firstFullMonth: StateFlow<YearMonth?> = MutableStateFlow(YearMonth.now())
     fun currentEdition(starredCount: Int, trackCount: Int): ReverieEdition {
         val cal = Calendar.getInstance()
         return ReverieEdition(

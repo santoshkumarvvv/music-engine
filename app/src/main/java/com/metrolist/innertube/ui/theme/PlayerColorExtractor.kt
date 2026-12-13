@@ -18,4 +18,13 @@ object PlayerColorExtractor {
             ?: return fallback
         return Color(rgb)
     }
+
+    fun extractGradientColors(
+        palette: Palette,
+        fallbackColor: Int = 0xFF111114.toInt(),
+    ): List<Color> {
+        val primary = palette.darkVibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: fallbackColor
+        val secondary = palette.darkMutedSwatch?.rgb ?: fallbackColor
+        return listOf(Color(primary), Color(secondary), MikasaColors.PureBlack)
+    }
 }

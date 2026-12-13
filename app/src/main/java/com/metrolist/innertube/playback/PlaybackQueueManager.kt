@@ -5,11 +5,10 @@ import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.playback.queues.Queue
 
 /**
- * StarSound PlaybackQueueManager delegating all queue execution to untouched MusicPlayerController.
+ * StarSound PlaybackQueueManager delegating all StarSound Queue implementations to untouched MusicPlayerController.
  */
 object PlaybackQueueManager {
     fun play(queue: Queue) {
-        if (queue.tracks.isEmpty()) return
         PlayerConnection.playQueue(queue)
     }
 

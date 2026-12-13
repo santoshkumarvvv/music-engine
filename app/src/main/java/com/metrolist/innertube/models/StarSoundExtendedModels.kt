@@ -4,6 +4,14 @@ import androidx.compose.ui.graphics.Color
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.ui.theme.MikasaColors
+import java.time.YearMonth
+import java.time.ZoneId
+
+fun YearMonth.listeningBounds(zone: ZoneId = ZoneId.systemDefault()): LongRange {
+    val start = atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val end = plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+    return start..end
+}
 
 /**
  * Remaining StarSound models completing all 15 models/ types:

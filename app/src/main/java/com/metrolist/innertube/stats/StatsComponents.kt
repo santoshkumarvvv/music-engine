@@ -39,13 +39,14 @@ import com.metrolist.innertube.ui.theme.strokeCard
 import com.metrolist.innertube.ui.theme.textPrimary
 import com.metrolist.innertube.ui.theme.textSecondary
 
-/**
- * StarSound StatsComponents — Folio period selector chips & metric cards.
- */
+enum class StatPeriodFilter(val label: String) {
+    WEEK("1W"), MONTH("1M"), YEAR("1Y"), ALL("ALL")
+}
+
 @Composable
 fun StatPeriodSelector(
-    selected: StatPeriod,
-    onSelect: (StatPeriod) -> Unit,
+    selected: StatPeriodFilter,
+    onSelect: (StatPeriodFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -54,7 +55,7 @@ fun StatPeriodSelector(
             .padding(horizontal = IrideFolio.HorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        StatPeriod.entries.forEach { period ->
+        StatPeriodFilter.entries.forEach { period ->
             val active = period == selected
             Surface(
                 onClick = { onSelect(period) },

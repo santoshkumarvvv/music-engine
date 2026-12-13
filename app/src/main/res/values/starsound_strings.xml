@@ -17,4 +17,19 @@
     <string name="top_albums">Top albums</string>
     <string name="top_artists">Top artists</string>
     <string name="top_songs">Top songs</string>
+    <string name="listen_on_metrolist">Listen on Mikasa</string>
+    <string name="recognition_notification_channel_desc">Notifications for music recognition</string>
+    <string name="recognition_notification_channel_name">Music Recognition</string>
+    <string name="recognition_notification_failed">Recognition failed</string>
+    <string name="recognition_notification_listening">Listening for music…</string>
+    <string name="recognition_notification_no_match">No matching song found</string>
+    <string name="recognition_notification_processing">Identifying track…</string>
+    <string name="recognize_music">Recognize music</string>
+    <string name="widget_description">Mikasa Folio music player widget</string>
+    <string name="widget_recognizer_description">Mikasa music recognizer widget</string>
+    <string name="turntable_widget_description">Mikasa turntable widget</string>
+    <string name="weekly_most_playlist_name">Weekly Most Played</string>
+    <string name="monthly_most_playlist_name">Monthly Most Played</string>
+    <string name="error_playing">Error playing track</string>
+    <color name="widget_on_primary_container">#FFFFFFFF</color>
 </resources>

@@ -104,6 +104,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREFS_HISTORY = "mikasa_search_history_prefs"
         private const val KEY_HISTORY = "recent_queries_csv"
+        const val ACTION_RECOGNITION = "com.mikasa.music.ACTION_RECOGNITION"
+        const val EXTRA_AUTO_START_RECOGNITION = "extra_auto_start_recognition"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

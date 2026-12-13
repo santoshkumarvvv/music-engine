@@ -4,6 +4,7 @@ import com.metrolist.innertube.models.Album
 import com.metrolist.innertube.models.AlbumItem
 import com.metrolist.innertube.models.Artist
 import com.metrolist.innertube.models.ArtistItem
+import com.metrolist.innertube.models.BrowseEndpoint
 import com.metrolist.innertube.models.PlaylistItem
 import com.metrolist.innertube.models.SearchPageResult
 import com.metrolist.innertube.models.SongItem
@@ -13,7 +14,33 @@ import com.metrolist.innertube.pages.ArtistPage
 import com.metrolist.innertube.pages.HomePage as StarSoundHomePage
 
 data class NextLyricsResult(
-    val lyricsEndpoint: String? = null,
+    val title: String? = null,
+    val items: List<SongItem> = emptyList(),
+    val currentIndex: Int? = null,
+    val endpoint: WatchEndpoint = WatchEndpoint(),
+    val continuation: String? = null,
+    val lyricsEndpoint: BrowseEndpoint? = null,
+    val relatedEndpoint: BrowseEndpoint? = null,
+)
+
+data class RelatedPage(
+    val songs: List<SongItem> = emptyList(),
+)
+
+data class PlaylistPageResult(
+    val playlist: PlaylistItem,
+    val songs: List<SongItem> = emptyList(),
+    val songsContinuation: String? = null,
+)
+
+data class PlaylistContinuationResult(
+    val songs: List<SongItem> = emptyList(),
+    val continuation: String? = null,
+)
+
+data class AlbumPageResult(
+    val album: AlbumItem,
+    val songs: List<SongItem> = emptyList(),
 )
 
 /**
@@ -150,14 +177,78 @@ object YouTube {
         ArtistPage(artist = item)
     }
 
-    suspend fun next(@Suppress("UNUSED_PARAMETER") endpoint: WatchEndpoint): Result<NextLyricsResult> =
-        Result.success(NextLyricsResult(lyricsEndpoint = null))
+    suspend fun album(browseId: String, @Suppress("UNUSED_PARAMETER") withSongs: Boolean = true): Result<AlbumPageResult> =
+        runCatching {
+            val tracks = InnerTubeEngine.albumTracks(browseId)
+            AlbumPageResult(
+                album = AlbumItem(
+                    browseId = browseId,
+                    playlistId = browseId,
+                    title = tracks.firstOrNull()?.albumName ?: "Album",
+                    thumbnail = tracks.firstOrNull()?.thumbnail.orEmpty(),
+                ),
+                songs = tracks.map { it.toStarSoundSongItem() },
+            )
+        }
 
-    suspend fun lyrics(@Suppress("UNUSED_PARAMETER") endpoint: String): Result<String?> =
+    suspend fun accountInfo(): Result<com.metrolist.innertube.models.AccountInfo> =
+        Result.failure(IllegalStateException("Guest session"))
+
+    suspend fun next(
+        endpoint: WatchEndpoint,
+        @Suppress("UNUSED_PARAMETER") continuation: String? = null,
+    ): Result<NextLyricsResult> = runCatching {
+        val tracks = endpoint.playlistId?.let { plId ->
+            runCatching { InnerTubeEngine.playlistTracks(plId) }.getOrDefault(emptyList())
+        }.orEmpty()
+        val songs = tracks.map { it.toStarSoundSongItem() }
+        val idx = endpoint.videoId?.let { vid -> songs.indexOfFirst { it.id == vid }.takeIf { it >= 0 } }
+        NextLyricsResult(
+            title = null,
+            items = songs,
+            currentIndex = idx,
+            endpoint = endpoint,
+            continuation = null,
+            lyricsEndpoint = null,
+            relatedEndpoint = null,
+        )
+    }
+
+    suspend fun related(@Suppress("UNUSED_PARAMETER") endpoint: BrowseEndpoint): Result<RelatedPage> =
+        Result.success(RelatedPage())
+
+    suspend fun albumSongs(playlistId: String): Result<List<SongItem>> = runCatching {
+        InnerTubeEngine.playlistTracks(playlistId).map { it.toStarSoundSongItem() }
+    }
+
+    suspend fun playlist(playlistId: String): Result<PlaylistPageResult> = runCatching {
+        val tracks = InnerTubeEngine.playlistTracks(playlistId)
+        PlaylistPageResult(
+            playlist = PlaylistItem(id = playlistId, title = "Playlist", thumbnail = tracks.firstOrNull()?.thumbnail),
+            songs = tracks.map { it.toStarSoundSongItem() },
+            songsContinuation = null,
+        )
+    }
+
+    suspend fun playlistContinuation(@Suppress("UNUSED_PARAMETER") continuation: String): Result<PlaylistContinuationResult> =
+        Result.success(PlaylistContinuationResult())
+
+    suspend fun lyrics(@Suppress("UNUSED_PARAMETER") endpoint: BrowseEndpoint): Result<String?> =
         Result.success(null)
 
     suspend fun transcript(@Suppress("UNUSED_PARAMETER") videoId: String): Result<String> =
         Result.failure(IllegalStateException("Transcript unavailable"))
+
+    private fun TrackItem.toStarSoundSongItem(): SongItem = SongItem(
+        id = videoId,
+        title = title,
+        artists = listOf(Artist(artist, artistBrowseId)),
+        album = albumName?.let { Album(it, "") },
+        duration = parseDurationSec(duration),
+        thumbnail = thumbnail.orEmpty(),
+        explicit = false,
+        musicVideoType = WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_ATV,
+    )
 
     private fun parseDurationSec(raw: String): Int? {
         val parts = raw.split(":").mapNotNull { it.toIntOrNull() }

@@ -1,10 +1,10 @@
 package com.metrolist.innertube.db
 
 import androidx.room.TypeConverter
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
-/**
- * Room TypeConverters ported from StarSound db/Converters.kt (API 24+ safe).
- */
 class Converters {
     @TypeConverter
     fun fromStringList(value: List<String>?): String? =
@@ -13,4 +13,12 @@ class Converters {
     @TypeConverter
     fun toStringList(value: String?): List<String>? =
         value?.takeIf { it.isNotEmpty() }?.split("\u001F")
+
+    @TypeConverter
+    fun fromTimestamp(value: Long?): LocalDateTime? =
+        value?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneOffset.UTC) }
+
+    @TypeConverter
+    fun dateToTimestamp(date: LocalDateTime?): Long? =
+        date?.atZone(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
 }

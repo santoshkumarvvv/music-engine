@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -37,9 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.recognition.MusicRecognitionService
-import com.metrolist.innertube.recognition.RecognitionStatus
 import com.metrolist.innertube.ui.component.IrideFolio
-import com.metrolist.innertube.ui.component.SongListItem
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.SatoshiFontFamily
 import com.metrolist.innertube.ui.theme.fillSelected
@@ -47,18 +46,17 @@ import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
 import com.metrolist.innertube.ui.theme.strokeCard
 import com.metrolist.innertube.ui.theme.textPrimary
 import com.metrolist.innertube.ui.theme.textSecondary
+import com.metrolist.shazamkit.models.RecognitionStatus
 import kotlinx.coroutines.launch
 
-/**
- * StarSound RecognitionScreen wired to MusicRecognitionService.
- */
 @Composable
 fun RecognitionScreen(
     bottomContentPadding: Dp,
     onBack: () -> Unit,
     onPlayTrack: (TrackItem) -> Unit,
 ) {
-    val status by MusicRecognitionService.status.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val status by MusicRecognitionService.recognitionStatus.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     Column(
@@ -104,9 +102,7 @@ fun RecognitionScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             Surface(
-                onClick = {
-                    scope.launch { MusicRecognitionService.recognizeByHint("trending top hit song") }
-                },
+                onClick = { scope.launch { MusicRecognitionService.recognize(context) } },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.fillSelected,
                 border = BorderStroke(2.dp, MikasaColors.RedPrimary),
@@ -127,30 +123,34 @@ fun RecognitionScreen(
                     is RecognitionStatus.Ready -> "Tap to identify a song"
                     is RecognitionStatus.Listening -> "Listening…"
                     is RecognitionStatus.Processing -> "Matching fingerprint…"
-                    is RecognitionStatus.Success -> "Match found: ${s.track.title}"
+                    is RecognitionStatus.Success -> "Match found: ${s.result.title}"
+                    is RecognitionStatus.NoMatch -> s.message
                     is RecognitionStatus.Error -> s.message
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = folioTypewriterFontFamily()),
                 color = MaterialTheme.colorScheme.textSecondary,
                 textAlign = TextAlign.Center,
             )
-            val matched = (status as? RecognitionStatus.Success)?.track
+            val matched = (status as? RecognitionStatus.Success)?.result
             if (matched != null) {
-                Spacer(Modifier.height(18.dp))
-                SongListItem(
-                    track = matched,
-                    isActive = false,
-                    isPlaying = false,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(14.dp))
                 Surface(
-                    onClick = { onPlayTrack(matched) },
+                    onClick = {
+                        onPlayTrack(
+                            TrackItem(
+                                videoId = matched.trackId,
+                                title = matched.title,
+                                artist = matched.artist,
+                                thumbnail = matched.coverArtUrl,
+                                duration = "--:--",
+                            )
+                        )
+                    },
                     shape = CircleShape,
                     color = MikasaColors.RedPrimary,
                 ) {
                     Text(
-                        text = "Play matched track",
+                        text = "Play ${matched.title}",
                         style = MaterialTheme.typography.labelLarge.copy(fontFamily = folioTypewriterFontFamily()),
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),

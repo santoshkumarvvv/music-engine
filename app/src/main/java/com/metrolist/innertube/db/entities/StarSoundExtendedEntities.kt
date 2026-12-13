@@ -84,6 +84,8 @@ data class SongWithStats(
     val playCount: Int = 0,
     val totalTimeMs: Long = 0L,
 ) {
+    val id: String get() = song.id
+    val isVideo: Boolean get() = song.isVideo
     val timeListened: Long? get() = totalTimeMs
     val songCountListened: Int get() = playCount
 }

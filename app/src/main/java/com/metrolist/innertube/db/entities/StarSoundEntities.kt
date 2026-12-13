@@ -108,9 +108,10 @@ data class ArtistEntity(
     val thumbnailUrl: String? = null,
     val channelId: String? = null,
     val bookmarkedAt: Long? = null,
-    val lastUpdateTime: Long = System.currentTimeMillis(),
+    val lastUpdateTime: java.time.LocalDateTime = java.time.LocalDateTime.now(),
 ) {
     val isPodcastChannel: Boolean get() = false
+    val isYouTubeArtist: Boolean get() = id.startsWith("UC")
 }
 
 data class Artist(
@@ -136,12 +137,16 @@ data class PlaylistEntity(
     val name: String,
     val browseId: String? = null,
     val thumbnailUrl: String? = null,
-    val createdAt: Long = System.currentTimeMillis(),
-    val lastUpdateTime: Long = System.currentTimeMillis(),
-    val bookmarkedAt: Long? = null,
+    val createdAt: java.time.LocalDateTime = java.time.LocalDateTime.now(),
+    val lastUpdateTime: java.time.LocalDateTime = java.time.LocalDateTime.now(),
+    val bookmarkedAt: java.time.LocalDateTime? = null,
+    val isEditable: Boolean = true,
 ) {
     companion object {
         const val LIKED_PLAYLIST_ID = "LP_STARRED"
+        const val WEEKLY_MOST_PLAYLIST_ID = "LP_WEEKLY_MOST"
+        const val MONTHLY_MOST_PLAYLIST_ID = "LP_MONTHLY_MOST"
+        fun generatePlaylistId(): String = "LP_${java.util.UUID.randomUUID()}"
     }
 }
 

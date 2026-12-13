@@ -3,8 +3,12 @@ package com.metrolist.innertube.models
 import kotlinx.serialization.Serializable
 
 data class WatchEndpoint(
-    val videoId: String,
+    val videoId: String? = null,
     val playlistId: String? = null,
+    val playlistSetVideoId: String? = null,
+    val params: String? = null,
+    val index: Int? = null,
+    val watchEndpointMusicSupportedConfigs: WatchEndpointMusicSupportedConfigs? = null,
 ) {
     class WatchEndpointMusicSupportedConfigs {
         class WatchEndpointMusicConfig {
@@ -14,6 +18,11 @@ data class WatchEndpoint(
         }
     }
 }
+
+data class BrowseEndpoint(
+    val browseId: String,
+    val params: String? = null,
+)
 
 @Serializable
 sealed class YTItem {
@@ -83,4 +92,11 @@ data class PlaylistItem(
 
 data class SearchPageResult(
     val items: List<YTItem>,
+)
+
+data class AccountInfo(
+    val name: String,
+    val email: String? = null,
+    val channelHandle: String? = null,
+    val thumbnailUrl: String? = null,
 )

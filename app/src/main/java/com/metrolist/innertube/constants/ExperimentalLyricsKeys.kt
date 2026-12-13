@@ -1,7 +1,17 @@
 package com.metrolist.innertube.constants
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+
+val LastWeeklyMostPlaylistSyncKey = longPreferencesKey("last_weekly_most_playlist_sync")
+val LastMonthlyMostPlaylistSyncKey = longPreferencesKey("last_monthly_most_playlist_sync")
+
+enum class ArtistSongSortType {
+    CREATE_DATE,
+    NAME,
+    PLAY_TIME,
+}
 
 val AiSystemPromptKey = stringPreferencesKey("ai_system_prompt")
 val DeeplApiKey = stringPreferencesKey("deepl_api_key")

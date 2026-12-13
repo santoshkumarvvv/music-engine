@@ -1,13 +1,13 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.wrapped
 
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.StateFlow
 
 @HiltViewModel
-class WrappedViewModel @Inject constructor(
-    val manager: WrappedManager,
-) : ViewModel() {
-    val state: StateFlow<WrappedState> = manager.state
-}
+class WrappedViewModel @Inject constructor() : ViewModel()

@@ -1,12 +1,60 @@
 package com.metrolist.innertube.playback.queues
 
-import com.metrolist.innertube.TrackItem
+import androidx.media3.common.MediaItem
+import com.metrolist.innertube.db.MusicDatabase
+import com.metrolist.innertube.constants.StatPeriod
+import kotlinx.coroutines.flow.first
+import kotlin.math.ln
+import kotlin.random.Random
 
-data class LibraryRotationQueue(
-    override val tracks: List<TrackItem>,
-    val shuffled: Boolean = true,
-    override val startIndex: Int = 0,
-    override val title: String = "In rotation",
-) : Queue {
-    fun materialize(): List<TrackItem> = if (shuffled) tracks.shuffled() else tracks
+private const val RECENTLY_PLAYED_WINDOW_MILLIS = 24L * 60 * 60 * 1000
+
+/** Orders a source queue using a rolling month of play time and avoids yesterday's played tracks. */
+suspend fun MusicDatabase.buildRotationQueue(
+    items: List<MediaItem>,
+    now: Long = System.currentTimeMillis(),
+): List<MediaItem> {
+    val uniqueItems = items.distinctBy(MediaItem::mediaId)
+    if (uniqueItems.size < 2) return uniqueItems
+
+    val playTimes = rotationSongStats(StatPeriod.MONTH_1.toTimeMillis())
+        .first()
+        .associate { it.songId to it.playTime }
+    val recentlyPlayed = recentlyPlayedSongIds(now - RECENTLY_PLAYED_WINDOW_MILLIS)
+        .first()
+        .toSet()
+    val eligibleItems = uniqueItems.filterNot { it.mediaId in recentlyPlayed }
+        .ifEmpty { uniqueItems }
+
+    val playedThisMonth = eligibleItems.filter { (playTimes[it.mediaId] ?: 0L) > 0L }
+    val notPlayedThisMonth = eligibleItems.filterNot { (playTimes[it.mediaId] ?: 0L) > 0L }
+
+    val rankedPlayedItems = playedThisMonth
+        .map { item ->
+            val playTime = playTimes[item.mediaId] ?: 0L
+            val weight = 1.0 + ln(1.0 + playTime / 30_000.0)
+            val randomValue = Random.nextDouble().coerceAtLeast(Double.MIN_VALUE)
+            item to (-ln(randomValue) / weight)
+        }
+        .sortedBy { it.second }
+        .map { it.first }
+
+    return rankedPlayedItems + notPlayedThisMonth.shuffled()
+}
+
+fun <T> weightedRandomOrNull(
+    items: List<T>,
+    weight: (T) -> Long,
+): T? {
+    if (items.isEmpty()) return null
+    val weights = items.map { weight(it).coerceAtLeast(0L).toDouble() }
+    val totalWeight = weights.sum()
+    if (totalWeight <= 0.0) return items.randomOrNull()
+
+    var selection = Random.nextDouble(totalWeight)
+    items.forEachIndexed { index, item ->
+        selection -= weights[index]
+        if (selection < 0.0) return item
+    }
+    return items.last()
 }

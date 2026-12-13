@@ -1,9 +1,19 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.playback.queues
 
-import com.metrolist.innertube.TrackItem
+import androidx.media3.common.MediaItem
+import com.metrolist.innertube.models.MediaMetadata
 
 object EmptyQueue : Queue {
-    override val title: String? = null
-    override val tracks: List<TrackItem> = emptyList()
-    override val startIndex: Int = 0
+    override val preloadItem: MediaMetadata? = null
+
+    override suspend fun getInitialStatus() = Queue.Status(null, emptyList(), -1)
+
+    override fun hasNextPage() = false
+
+    override suspend fun nextPage() = emptyList<MediaItem>()
 }

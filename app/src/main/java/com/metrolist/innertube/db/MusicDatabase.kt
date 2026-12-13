@@ -70,7 +70,7 @@ import kotlinx.coroutines.flow.map
         SpeedDialItem::class,
         RecognitionHistory::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -149,23 +149,19 @@ class MusicDatabase(
     fun likedSongsByPlayTimeAsc(): Flow<List<Song>> =
         likedSongs().map { list -> list.map { Song(it) } }
 
-    fun mostPlayedArtists(
-        @Suppress("UNUSED_PARAMETER") fromTimeStamp: Long,
-        limit: Int = 12,
-        @Suppress("UNUSED_PARAMETER") toTimeStamp: Long = Long.MAX_VALUE,
-    ): Flow<List<Artist>> = allArtists().map { list -> list.take(limit).map { Artist(it) } }
-
-    fun mostPlayedSongs(
-        @Suppress("UNUSED_PARAMETER") fromTimeStamp: Long,
-        limit: Int = 40,
-        @Suppress("UNUSED_PARAMETER") toTimeStamp: Long = Long.MAX_VALUE,
-    ): Flow<List<Song>> = allSongs().map { list -> list.take(limit).map { Song(it) } }
-
     fun mostPlayedCategories(
         @Suppress("UNUSED_PARAMETER") fromTimeStamp: Long,
         @Suppress("UNUSED_PARAMETER") limit: Int = 8,
         @Suppress("UNUSED_PARAMETER") toTimeStamp: Long = Long.MAX_VALUE,
     ): Flow<List<CategoryStats>> = flowOf(emptyList())
+
+    data class RotationSongStat(val songId: String, val playTime: Long)
+
+    fun rotationSongStats(@Suppress("UNUSED_PARAMETER") fromTimeStamp: Long): Flow<List<RotationSongStat>> =
+        allSongs().map { list -> list.map { RotationSongStat(it.id, it.totalPlayTime) } }
+
+    fun recentlyPlayedSongIds(@Suppress("UNUSED_PARAMETER") fromTimeStamp: Long): Flow<List<String>> =
+        flowOf(emptyList())
 
     fun close() = delegate.close()
 
@@ -203,7 +199,7 @@ class MusicDatabase(
                         name = a.name,
                         thumbnailUrl = a.avatarUrl,
                         channelId = a.browseId,
-                        lastUpdateTime = now,
+                        lastUpdateTime = java.time.LocalDateTime.now(),
                     )
                 }
             )
