@@ -56,7 +56,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.metrolist.innertube.viewmodels.LibraryViewModel
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.PlayerUiState
@@ -108,24 +111,43 @@ fun MikasaLibraryScreen(
     onToggleStar: (TrackItem) -> Unit,
     onSongMoreClick: (TrackItem) -> Unit,
     onOpenArtist: (ArtistProfile) -> Unit,
+    viewModel: LibraryViewModel = hiltViewModel(),
 ) {
-    var selectedFilter by remember { mutableStateOf(MikasaLibraryFilter.STARRED) }
-    var query by remember { mutableStateOf("") }
+    val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val vmStarred by viewModel.starredTracks.collectAsStateWithLifecycle()
+    val vmDbTracks by viewModel.dbTracks.collectAsStateWithLifecycle()
+    val vmDbArtists by viewModel.dbArtists.collectAsStateWithLifecycle()
+    val vmDbAlbums by viewModel.dbAlbums.collectAsStateWithLifecycle()
+
+    val effectiveStarred = remember(vmStarred, starredTracks) {
+        vmStarred.ifEmpty { starredTracks }
+    }
+    val effectiveTracks = remember(homeTracks, vmDbTracks) {
+        (homeTracks + vmDbTracks).distinctBy { it.videoId }
+    }
+    val effectiveArtists = remember(homeArtists, vmDbArtists) {
+        (homeArtists + vmDbArtists).distinctBy { it.browseId ?: it.name.lowercase() }
+    }
+    val effectiveAlbums = remember(homeAlbums, vmDbAlbums) {
+        (homeAlbums + vmDbAlbums).distinctBy { it.id }
+    }
+
     var activeAlbumSheet by remember { mutableStateOf<AlbumCardData?>(null) }
     val listState = rememberLazyListState()
 
     val trimmedQuery = query.trim()
 
-    val filteredStarred = remember(starredTracks, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) starredTracks
-        else starredTracks.filter {
+    val filteredStarred = remember(effectiveStarred, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) effectiveStarred
+        else effectiveStarred.filter {
             it.title.contains(trimmedQuery, ignoreCase = true) ||
                 it.artist.contains(trimmedQuery, ignoreCase = true)
         }
     }
 
-    val filteredAllTracks = remember(homeTracks, starredTracks, trimmedQuery) {
-        val merged = (starredTracks + homeTracks).distinctBy { it.videoId }
+    val filteredAllTracks = remember(effectiveTracks, effectiveStarred, trimmedQuery) {
+        val merged = (effectiveStarred + effectiveTracks).distinctBy { it.videoId }
         if (trimmedQuery.isEmpty()) merged
         else merged.filter {
             it.title.contains(trimmedQuery, ignoreCase = true) ||
@@ -133,11 +155,11 @@ fun MikasaLibraryScreen(
         }
     }
 
-    val artistsList = remember(homeArtists, starredTracks, homeTracks, trimmedQuery) {
-        val base = if (homeArtists.isNotEmpty()) {
-            homeArtists
+    val artistsList = remember(effectiveArtists, effectiveStarred, effectiveTracks, trimmedQuery) {
+        val base = if (effectiveArtists.isNotEmpty()) {
+            effectiveArtists
         } else {
-            (starredTracks + homeTracks)
+            (effectiveStarred + effectiveTracks)
                 .distinctBy { it.artist.lowercase() }
                 .map { t ->
                     ArtistProfile(
@@ -151,14 +173,14 @@ fun MikasaLibraryScreen(
         else base.filter { it.name.contains(trimmedQuery, ignoreCase = true) }
     }
 
-    val albumsList = remember(homeAlbums, homeTracks, trimmedQuery) {
-        val explicitAlbums = homeAlbums.filterNot { it.isPlaylist }
+    val albumsList = remember(effectiveAlbums, effectiveTracks, trimmedQuery) {
+        val explicitAlbums = effectiveAlbums.filterNot { it.isPlaylist }
         val base = if (explicitAlbums.isNotEmpty()) {
             explicitAlbums
-        } else if (homeAlbums.isNotEmpty()) {
-            homeAlbums
+        } else if (effectiveAlbums.isNotEmpty()) {
+            effectiveAlbums
         } else {
-            homeTracks
+            effectiveTracks
                 .distinctBy { it.artist.lowercase() }
                 .take(8)
                 .mapIndexed { idx, track ->
@@ -179,12 +201,12 @@ fun MikasaLibraryScreen(
         }
     }
 
-    val playlistsList = remember(homeAlbums, homeTracks, trimmedQuery) {
-        val explicitPlaylists = homeAlbums.filter { it.isPlaylist }
+    val playlistsList = remember(effectiveAlbums, effectiveTracks, trimmedQuery) {
+        val explicitPlaylists = effectiveAlbums.filter { it.isPlaylist }
         val base = if (explicitPlaylists.isNotEmpty()) {
             explicitPlaylists
         } else {
-            homeTracks
+            effectiveTracks
                 .distinctBy { it.artist.lowercase() }
                 .take(6)
                 .mapIndexed { idx, track ->
@@ -229,7 +251,7 @@ fun MikasaLibraryScreen(
             ) {
                 LibrarySearchBox(
                     query = query,
-                    onQueryChange = { query = it },
+                    onQueryChange = { viewModel.updateQuery(it) },
                 )
 
                 Row(
@@ -275,7 +297,7 @@ fun MikasaLibraryScreen(
                             if (isStarredTab && filteredStarred.isNotEmpty()) {
                                 onPlayTracks(filteredStarred, 0)
                             } else {
-                                selectedFilter = MikasaLibraryFilter.STARRED
+                                viewModel.selectFilter(MikasaLibraryFilter.STARRED)
                             }
                         },
                         shape = FolioShape(14.dp),
@@ -320,7 +342,7 @@ fun MikasaLibraryScreen(
             IrideMoodChipsRow(
                 chips = filterPairs,
                 currentValue = selectedFilter,
-                onValueUpdate = { selectedFilter = it },
+                onValueUpdate = { viewModel.selectFilter(it) },
                 horizontalPadding = IrideFolio.HorizontalPadding,
             )
         }

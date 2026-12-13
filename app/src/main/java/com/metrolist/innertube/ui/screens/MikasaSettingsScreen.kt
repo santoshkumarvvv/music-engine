@@ -69,6 +69,9 @@ fun MikasaSettingsScreen(
     onCheckForUpdate: () -> Unit,
     onClearSearchHistory: () -> Unit,
     onRefreshFeed: () -> Unit,
+    onOpenHistory: () -> Unit = {},
+    onOpenMoodAndGenres: () -> Unit = {},
+    onOpenLocalPlaylist: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
 
@@ -174,9 +177,35 @@ fun MikasaSettingsScreen(
                     icon = Icons.Rounded.Info,
                     iconBg = Color(0xFF202B3A),
                     iconTint = Color(0xFF9AC5FF),
-                    title = "Saved Library",
+                    title = "Saved Library & Starred",
                     subtitle = "$starredTracksCount starred tracks · $starredArtistsCount artists",
-                    onClick = onRefreshFeed,
+                    onClick = onOpenLocalPlaylist,
+                    showChevron = true,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.strokeItemSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                SettingsRowItem(
+                    icon = Icons.Rounded.GraphicEq,
+                    iconBg = Color(0xFF2E1520),
+                    iconTint = MikasaColors.RedSoft,
+                    title = "Moods & Genres",
+                    subtitle = "Explore curated StarSound mood categories",
+                    onClick = onOpenMoodAndGenres,
+                    showChevron = true,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.strokeItemSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                SettingsRowItem(
+                    icon = Icons.Rounded.AutoAwesome,
+                    iconBg = Color(0xFF1F2433),
+                    iconTint = Color(0xFFAEC6FF),
+                    title = "Listening History",
+                    subtitle = "Room SQLite cached & played tracks",
+                    onClick = onOpenHistory,
                     showChevron = true,
                 )
                 HorizontalDivider(

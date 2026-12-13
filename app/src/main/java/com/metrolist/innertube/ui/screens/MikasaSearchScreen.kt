@@ -53,11 +53,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
-import com.metrolist.innertube.InnerTubeEngine
 import com.metrolist.innertube.PlayerUiState
-import com.metrolist.innertube.SearchResult
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.ui.components.MikasaAlbumCard
 import com.metrolist.innertube.ui.components.MikasaArtistCard
@@ -65,11 +65,8 @@ import com.metrolist.innertube.ui.components.MikasaChipShelf
 import com.metrolist.innertube.ui.components.MikasaSectionHeader
 import com.metrolist.innertube.ui.components.MikasaSongRow
 import com.metrolist.innertube.ui.theme.MikasaColors
+import com.metrolist.innertube.viewmodels.OnlineSearchViewModel
 import com.metrolist.innertubex.pages.SearchFilter
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 private enum class MikasaSearchTabFilter(val label: String, val filter: SearchFilter?) {
     SONGS("Songs", SearchFilter.SONGS),
@@ -95,44 +92,22 @@ fun MikasaSearchScreen(
     onToggleStar: (TrackItem) -> Unit,
     onSongMoreClick: (TrackItem) -> Unit,
     onOpenArtist: (ArtistProfile) -> Unit,
+    viewModel: OnlineSearchViewModel = hiltViewModel(),
 ) {
-    var query by remember { mutableStateOf("") }
-    var selectedFilter by remember { mutableStateOf<MikasaSearchTabFilter?>(null) }
-    var searchResult by remember { mutableStateOf<SearchResult?>(null) }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val vmFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
+    val searchResult by viewModel.searchResult.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val errorMsg by viewModel.errorMessage.collectAsStateWithLifecycle()
+    val vmHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+    val effectiveHistory = remember(vmHistory, searchHistory) {
+        (vmHistory + searchHistory).distinct().take(15)
+    }
+    val selectedFilter = MikasaSearchTabFilter.entries.firstOrNull { it.filter == vmFilter }
     var activeAlbumSheet by remember { mutableStateOf<AlbumCardData?>(null) }
-    var immediateTrigger by remember { mutableStateOf(0) }
 
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-
-    LaunchedEffect(query, selectedFilter, immediateTrigger) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            searchResult = null
-            errorMsg = null
-            isLoading = false
-            return@LaunchedEffect
-        }
-        if (immediateTrigger == 0) {
-            delay(380L)
-        }
-        isLoading = true
-        errorMsg = null
-        try {
-            val result = withContext(Dispatchers.IO) {
-                InnerTubeEngine.search(query = trimmed, filter = selectedFilter?.filter)
-            }
-            searchResult = result
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            errorMsg = e.message ?: "Search failed"
-            searchResult = null
-        } finally {
-            isLoading = false
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -186,8 +161,7 @@ fun MikasaSearchScreen(
                     BasicTextField(
                         value = query,
                         onValueChange = {
-                            query = it
-                            immediateTrigger = 0
+                            viewModel.onQueryChange(it, immediate = false)
                         },
                         singleLine = true,
                         textStyle = TextStyle(
@@ -202,7 +176,7 @@ fun MikasaSearchScreen(
                                 val trimmed = query.trim()
                                 if (trimmed.isNotEmpty()) {
                                     onSaveHistory(trimmed)
-                                    immediateTrigger++
+                                    viewModel.submitQuery(trimmed)
                                 }
                                 keyboardController?.hide()
                                 focusManager.clearFocus()
@@ -213,10 +187,7 @@ fun MikasaSearchScreen(
                 }
                 if (query.isNotEmpty()) {
                     IconButton(
-                        onClick = {
-                            query = ""
-                            searchResult = null
-                        },
+                        onClick = { viewModel.clearQuery() },
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -235,7 +206,7 @@ fun MikasaSearchScreen(
         MikasaChipShelf(
             options = MikasaSearchTabFilter.entries,
             selectedOption = selectedFilter,
-            onSelectionChange = { selectedFilter = it },
+            onSelectionChange = { viewModel.selectFilter(it?.filter) },
             label = { it.label },
             allLabel = "All",
         )
@@ -250,7 +221,7 @@ fun MikasaSearchScreen(
                         contentPadding = PaddingValues(bottom = bottomContentPadding + 24.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        if (searchHistory.isNotEmpty()) {
+                        if (effectiveHistory.isNotEmpty()) {
                             item(key = "history_header") {
                                 Row(
                                     modifier = Modifier
@@ -264,18 +235,20 @@ fun MikasaSearchScreen(
                                         color = MikasaColors.TextPrimary,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    TextButton(onClick = onClearHistory) {
+                                    TextButton(onClick = {
+                                        viewModel.clearHistory()
+                                        onClearHistory()
+                                    }) {
                                         Text("Clear", color = MikasaColors.GoldPrimary)
                                     }
                                 }
                             }
-                            itemsIndexed(searchHistory, key = { i, q -> "hist_${i}_${q}" }) { _, item ->
+                            itemsIndexed(effectiveHistory, key = { i, q -> "hist_${i}_${q}" }) { _, item ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
-                                            query = item
-                                            immediateTrigger++
+                                            viewModel.submitQuery(item)
                                             keyboardController?.hide()
                                         }
                                         .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -297,7 +270,10 @@ fun MikasaSearchScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     IconButton(
-                                        onClick = { onRemoveHistory(item) },
+                                        onClick = {
+                                            viewModel.removeQuery(item)
+                                            onRemoveHistory(item)
+                                        },
                                         modifier = Modifier.size(32.dp),
                                     ) {
                                         Icon(
@@ -308,7 +284,7 @@ fun MikasaSearchScreen(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { query = item },
+                                        onClick = { viewModel.onQueryChange(item, immediate = false) },
                                         modifier = Modifier.size(32.dp),
                                     ) {
                                         Icon(
