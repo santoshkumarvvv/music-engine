@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - output
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -33,20 +35,32 @@ jobs:
       - name: Build Release APK with gradlew
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon -PversionName=1.0.${{ github.run_number }} -PversionCode=${{ github.run_number }}
+          if [ "${{ github.ref_name }}" = "output" ]; then
+            VER_NAME="1.0.44"
+            VER_CODE="44"
+          else
+            VER_NAME="1.0.${{ github.run_number }}"
+            VER_CODE="${{ github.run_number }}"
+          fi
+          ./gradlew assembleRelease --no-daemon -PversionName="$VER_NAME" -PversionCode="$VER_CODE"
           cp app/build/outputs/apk/release/*-release*.apk app-release.apk
 
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
-          NOTES="Mikasa Release ${TAG}\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
+          if [ "${{ github.ref_name }}" = "output" ]; then
+            TAG="v1.0.44"
+          else
+            TAG="v1.0.${{ github.run_number }}"
+          fi
+          NOTES="Mikasa Release ${TAG} (branch: ${{ github.ref_name }})\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
           for attempt in 1 2 3 4 5; do
             if gh release view "$TAG" >/dev/null 2>&1; then
               gh release upload "$TAG" app-release.apk --clobber && exit 0
             else
               gh release create "$TAG" app-release.apk \
+                --target "${{ github.ref_name }}" \
                 --title "Mikasa $TAG" \
                 --notes "$(printf "$NOTES")" && exit 0
             fi
