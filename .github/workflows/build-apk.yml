@@ -43,8 +43,8 @@ jobs:
         run: |
           chmod +x ./gradlew
           if [ "${{ github.ref_name }}" = "output" ]; then
-            VER_NAME="1.0.45"
-            VER_CODE="45"
+            VER_NAME="1.0.46"
+            VER_CODE="46"
           else
             VER_NAME="1.0.${{ github.run_number }}"
             VER_CODE="${{ github.run_number }}"
@@ -64,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ "${{ github.ref_name }}" = "output" ]; then
-            TAG="v1.0.45"
+            TAG="v1.0.46"
           else
             TAG="v1.0.${{ github.run_number }}"
           fi
