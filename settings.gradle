@@ -12,8 +12,14 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url 'https://jitpack.io' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
     }
 }
 
 rootProject.name = "music-engine"
 include ':app'
+include ':betterlyrics'
+include ':kugou'
+include ':paxsenix'
+include ':lastfm'
+include ':shazamkit'

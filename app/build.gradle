@@ -60,6 +60,15 @@ configurations.configureEach {
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     implementation 'com.github.MetrolistGroup.innertubex:innertubex:v0.14.0'
+    implementation project(':betterlyrics')
+    implementation project(':kugou')
+    implementation project(':paxsenix')
+    implementation project(':lastfm')
+    implementation project(':shazamkit')
+    implementation 'org.brotli:dec:0.1.2'
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.0'
+    implementation 'com.google.protobuf:protobuf-javalite:4.34.1'
+    implementation 'com.google.protobuf:protobuf-kotlin-lite:4.34.1'
     implementation 'io.ktor:ktor-client-okhttp:3.6.2'
     implementation 'io.ktor:ktor-client-cio:3.6.2'
     implementation 'io.ktor:ktor-client-encoding:3.6.2'
