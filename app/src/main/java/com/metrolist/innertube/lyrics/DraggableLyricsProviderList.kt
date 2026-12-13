@@ -1,65 +1,112 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.lyrics
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.metrolist.innertube.ui.theme.FolioShape
-import com.metrolist.innertube.ui.theme.MikasaColors
-import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
-import com.metrolist.innertube.ui.theme.strokeCard
-import com.metrolist.innertube.ui.theme.textPrimary
-import com.metrolist.innertube.ui.theme.textSecondary
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
-/**
- * StarSound DraggableLyricsProviderList — displays & orders active lyrics providers.
- */
+data class DraggableLyricsProviderItem(
+    val id: String,
+    val name: String,
+    val icon: Painter,
+)
+
 @Composable
 fun DraggableLyricsProviderList(
-    providers: List<LyricsProvider> = LyricsProviderRegistry.defaultOrder,
+    items: MutableList<DraggableLyricsProviderItem>,
+    onItemsReordered: (List<DraggableLyricsProviderItem>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val lazyListState = rememberLazyListState()
+    var hasDragged by remember { mutableStateOf(false) }
+    val reorderableState = rememberReorderableLazyListState(
+        lazyListState = lazyListState,
+    ) { from, to ->
+        val movedItem = items.removeAt(from.index)
+        items.add(to.index, movedItem)
+        hasDragged = true
+    }
+
+    LaunchedEffect(reorderableState.isAnyItemDragging) {
+        if (!reorderableState.isAnyItemDragging && hasDragged) {
+            onItemsReordered(items.toList())
+            hasDragged = false
+        }
+    }
+
+    LazyColumn(
+        state = lazyListState,
+        modifier = modifier,
     ) {
-        providers.forEachIndexed { idx, provider ->
-            Surface(
-                shape = FolioShape(12.dp),
-                color = MikasaColors.SurfaceCard,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
-                modifier = Modifier.fillMaxWidth(),
+        itemsIndexed(
+            items,
+            key = { _, item -> item.id }
+        ) { _, item ->
+            ReorderableItem(
+                state = reorderableState,
+                key = item.id,
             ) {
-                Row(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(vertical = 4.dp),
+                    shape = FolioShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
-                    Text(
-                        text = "${idx + 1}. ${provider.name}",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = folioTypewriterFontFamily(),
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MaterialTheme.colorScheme.textPrimary,
-                    )
-                    Text(
-                        text = if (idx == 0) "PRIMARY" else "FALLBACK",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = folioTypewriterFontFamily()),
-                        color = if (idx == 0) MikasaColors.RedBright else MaterialTheme.colorScheme.textSecondary,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = { },
+                            modifier = Modifier.draggableHandle(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DragHandle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }

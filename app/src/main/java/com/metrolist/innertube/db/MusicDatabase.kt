@@ -64,7 +64,7 @@ import com.metrolist.innertube.db.entities.SpeedDialItem
         SpeedDialItem::class,
         RecognitionHistory::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -111,9 +111,17 @@ abstract class InternalDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `translatedLyrics` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `translationLanguage` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `lyrics` ADD COLUMN `translationMode` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun newInstance(context: Context): InternalDatabase =
             Room.databaseBuilder(context.applicationContext, InternalDatabase::class.java, DB_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
     }
@@ -127,6 +135,10 @@ class MusicDatabase(
 ) : DatabaseDao by delegate.dao() {
 
     val speedDial: SpeedDialDao get() = delegate.speedDialDao()
+
+    fun query(block: MusicDatabase.() -> Unit) {
+        delegate.runInTransaction { block() }
+    }
 
     fun close() = delegate.close()
 

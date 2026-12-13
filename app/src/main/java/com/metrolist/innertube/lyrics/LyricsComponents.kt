@@ -65,7 +65,8 @@ fun SyncedLyricsLine(
 ) {
     val words = entry.words
     if (isActive && !words.isNullOrEmpty()) {
-        val activeWordIdx = LyricsUtils.findCurrentWordIndex(words, positionMs)
+        val posSec = positionMs / 1000.0
+        val activeWordIdx = words.indexOfLast { posSec >= it.startTime }
         val styled = buildAnnotatedString {
             words.forEachIndexed { i, w ->
                 val color = when {
@@ -91,8 +92,10 @@ fun SyncedLyricsLine(
                 .padding(vertical = 8.dp),
         )
     } else {
+        val translated = entry.translatedTextFlow.value
+        val display = if (translated.isNullOrBlank()) entry.text else "${entry.text}\n$translated"
         Text(
-            text = LyricsTranslationHelper.formatWithTranslation(entry),
+            text = display,
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontFamily = SatoshiFontFamily,
                 fontSize = if (isActive) 26.sp else 21.sp,

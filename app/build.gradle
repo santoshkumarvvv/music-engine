@@ -31,6 +31,7 @@ android {
     }
 
     compileOptions {
+        coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
@@ -42,6 +43,8 @@ android {
                 "META-INF/DEPENDENCIES",
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
+                "META-INF/CONTRIBUTORS*",
+                "META-INF/*.md",
                 "META-INF/*.kotlin_module"
             ]
         }
@@ -55,10 +58,15 @@ configurations.configureEach {
 }
 
 dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     implementation 'com.github.MetrolistGroup.innertubex:innertubex:v0.14.0'
     implementation 'io.ktor:ktor-client-okhttp:3.6.2'
+    implementation 'io.ktor:ktor-client-cio:3.6.2'
+    implementation 'io.ktor:ktor-client-encoding:3.6.2'
     implementation 'io.ktor:ktor-client-content-negotiation:3.6.2'
     implementation 'io.ktor:ktor-serialization-kotlinx-json:3.6.2'
+    implementation 'org.json:json:20251224'
+    implementation 'com.atilika.kuromoji:kuromoji-ipadic:0.9.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 
     implementation 'androidx.core:core-ktx:1.15.0'

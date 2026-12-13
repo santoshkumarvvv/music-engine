@@ -1,23 +1,27 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.lyrics
+
+import kotlinx.coroutines.flow.MutableStateFlow
 
 data class WordTimestamp(
     val text: String,
     val startTime: Double,
     val endTime: Double,
-    val isBackground: Boolean = false,
+    val hasTrailingSpace: Boolean = true
 )
 
-/**
- * StarSound LyricsEntry — line + word-level synced lyric entry with romanization & translation.
- */
 data class LyricsEntry(
     val time: Long,
     val text: String,
     val words: List<WordTimestamp>? = null,
+    val romanizedTextFlow: MutableStateFlow<String?> = MutableStateFlow(null),
+    val translatedTextFlow: MutableStateFlow<String?> = MutableStateFlow(null),
     val agent: String? = null,
-    val isBackground: Boolean = false,
-    val romanizedText: String? = null,
-    val translatedText: String? = null,
+    val isBackground: Boolean = false
 ) : Comparable<LyricsEntry> {
     override fun compareTo(other: LyricsEntry): Int = (time - other.time).toInt()
 

@@ -55,3 +55,7 @@ fun AlbumCardData.toAlbum(): Album = Album(
 
 fun String.resize(width: Int, height: Int): String =
     replace(Regex("""=w\d+-h\d+"""), "=w$width-h$height")
+
+inline fun <reified T : Enum<T>> String?.toEnum(defaultValue: T): T =
+    if (this == null) defaultValue
+    else runCatching { enumValueOf<T>(this) }.getOrDefault(defaultValue)

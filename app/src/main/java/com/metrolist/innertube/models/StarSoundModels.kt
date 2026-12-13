@@ -41,7 +41,13 @@ data class MediaMetadata(
     val durationText: String,
     val albumName: String? = null,
     val artistBrowseId: String? = null,
-)
+    val artists: List<ArtistRef> = listOf(ArtistRef(artistBrowseId, artist)),
+    val album: AlbumRef? = albumName?.let { AlbumRef(null, it) },
+    val duration: Int = -1,
+) {
+    data class ArtistRef(val id: String?, val name: String)
+    data class AlbumRef(val id: String?, val title: String)
+}
 
 data class SimilarRecommendation(
     val title: LocalItem,

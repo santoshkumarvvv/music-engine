@@ -9,6 +9,7 @@ import androidx.room.Upsert
 import com.metrolist.innertube.db.entities.AlbumEntity
 import com.metrolist.innertube.db.entities.ArtistEntity
 import com.metrolist.innertube.db.entities.Event
+import com.metrolist.innertube.db.entities.LyricsEntity
 import com.metrolist.innertube.db.entities.PlayCountEntity
 import com.metrolist.innertube.db.entities.PlaylistEntity
 import com.metrolist.innertube.db.entities.PlaylistSongMap
@@ -52,6 +53,12 @@ interface DatabaseDao {
 
     @Query("SELECT * FROM speed_dial_item ORDER BY createDate DESC LIMIT 12")
     fun speedDialItems(): Flow<List<SpeedDialItem>>
+
+    @Query("SELECT * FROM lyrics WHERE id = :songId LIMIT 1")
+    fun lyrics(songId: String): Flow<LyricsEntity?>
+
+    @Upsert
+    fun upsert(lyrics: LyricsEntity)
 
     @Upsert
     suspend fun upsertSong(song: SongEntity)
