@@ -1,92 +1,85 @@
-package com.metrolist.innertube.lyrics
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+package com.metrolist.music.ui.component
+
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.metrolist.innertube.ui.theme.MikasaColors
-import com.metrolist.innertube.ui.theme.SatoshiFontFamily
-import com.metrolist.innertube.ui.theme.textPrimary
-import com.metrolist.innertube.ui.theme.textTertiary
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.metrolist.music.constants.ExperimentalLyricsKey
+import com.metrolist.music.LocalDatabase
+import com.metrolist.music.LocalPlayerConnection
+import com.metrolist.music.lyrics.LyricsTranslationHelper
+import com.metrolist.music.utils.rememberPreference
+import com.metrolist.music.viewmodels.LyricsViewModel
 
 @Composable
-fun LyricsLineView(
-    entry: LyricsEntry,
-    isActive: Boolean,
-    onClick: () -> Unit,
+fun Lyrics(
+    sliderPositionProvider: () -> Long?,
     modifier: Modifier = Modifier,
+    showLyrics: Boolean,
+    lyricsViewModel: LyricsViewModel = hiltViewModel(),
+    onShowOptionsMenu: () -> Unit = {},
+    isFullScreen: Boolean = false,
+    onExitFullScreen: () -> Unit = {},
+    showPills: Boolean = true,
+    pillsController: LyricsPillController? = null,
+    textScale: Float = 1f,
+    singleLineOnly: Boolean = false,
+    compactPresentation: Boolean = false,
+    fullness: () -> Float = { if (isFullScreen) 1f else 0f },
+    morphing: () -> Boolean = { false },
 ) {
-    Text(
-        text = LyricsTranslationHelper.formatWithTranslation(entry),
-        style = MaterialTheme.typography.headlineSmall.copy(
-            fontFamily = SatoshiFontFamily,
-            fontSize = if (isActive) 26.sp else 21.sp,
-            lineHeight = if (isActive) 34.sp else 28.sp,
-            fontWeight = if (isActive) FontWeight.Black else FontWeight.SemiBold,
-        ),
-        color = if (isActive) MaterialTheme.colorScheme.textPrimary else MaterialTheme.colorScheme.textTertiary,
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-    )
-}
+    val (experimentalLyrics, _) = rememberPreference(key = ExperimentalLyricsKey, defaultValue = true)
 
-@Composable
-fun ExperimentalLyrics(
-    lines: List<LyricsEntry>,
-    positionMs: Long,
-    onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LyricsView(
-        lines = lines,
-        positionMs = positionMs,
-        onSeek = onSeek,
-        modifier = modifier,
-    )
-}
-
-@Composable
-fun LyricsView(
-    lines: List<LyricsEntry>,
-    positionMs: Long,
-    onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val activeIdx = LyricsUtils.findCurrentLineIndex(lines, positionMs)
-    LazyColumn(
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier.fillMaxSize(),
-    ) {
-        if (lines.isEmpty()) {
-            item(key = "lyrics_empty") {
-                Text(
-                    text = "No synced lyrics available for this track.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MikasaColors.TextSecondary,
-                )
-            }
-        } else {
-            itemsIndexed(lines, key = { idx, e -> "lyric_${idx}_${e.time}" }) { idx, entry ->
-                LyricsLineView(
-                    entry = entry,
-                    isActive = idx == activeIdx,
-                    onClick = { if (entry.time >= 0L) onSeek(entry.time) },
-                )
+    if (experimentalLyrics) {
+        ExperimentalLyrics(
+            sliderPositionProvider = sliderPositionProvider,
+            modifier = modifier,
+            showLyrics = showLyrics,
+            lyricsViewModel = lyricsViewModel,
+            onShowOptionsMenu = onShowOptionsMenu,
+            isFullScreen = isFullScreen,
+            onExitFullScreen = onExitFullScreen,
+            showPills = showPills,
+            pillsController = pillsController,
+            textScale = textScale,
+            singleLineOnly = singleLineOnly,
+            compactPresentation = compactPresentation,
+            fullness = fullness,
+            morphing = morphing,
+        )
+    } else {
+        if (pillsController != null) {
+            val database = LocalDatabase.current
+            val connection = LocalPlayerConnection.current
+            val entity = connection?.currentLyrics?.collectAsState(initial = null)?.value
+            SideEffect {
+                pillsController.hasTranslations = !entity?.translatedLyrics.isNullOrBlank()
+                pillsController.translateAction = {
+                    if (entity != null && entity.translatedLyrics.isNotBlank()) {
+                        database.query { upsert(LyricsTranslationHelper.clearTranslations(entity)) }
+                        LyricsTranslationHelper.triggerClearTranslations()
+                    } else {
+                        LyricsTranslationHelper.triggerManualTranslation()
+                    }
+                }
             }
         }
+        OriginalLyrics(
+            sliderPositionProvider = sliderPositionProvider,
+            modifier = modifier,
+            showLyrics = showLyrics,
+            pillsController = pillsController,
+            textScale = textScale,
+            singleLineOnly = singleLineOnly,
+            compactPresentation = compactPresentation,
+            fullness = fullness,
+        )
     }
 }
