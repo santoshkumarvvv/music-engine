@@ -66,6 +66,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlaybackStats
 import androidx.media3.exoplayer.analytics.PlaybackStatsListener
@@ -298,7 +299,11 @@ class MusicService :
     private var crossfadeEnabled = false
     private var crossfadeDuration = 5000f
     private var crossfadeGapless = true
-    private var crossfadeTriggerJob: Job? = null
+    private var listenTogetherActive = false
+    private var crossfadePositionMessage: PlayerMessage? = null
+    private var preloadPositionMessage: PlayerMessage? = null
+    private var preloadedTargetIndex: Int = C.INDEX_UNSET
+    private var preloadedTargetMediaId: String? = null
     private var skipFadeEnabled = false
     private var skipFadeDuration = 3500f
     private val manualDissolveGate = ManualDissolveGate()
@@ -317,9 +322,7 @@ class MusicService :
         object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Timber.tag(TAG).e(error, "Secondary player error")
-                secondaryPlayer?.stop()
-                secondaryPlayer?.clearMediaItems()
-                secondaryPlayer = null
+                releasePreloadedSecondaryPlayer()
             }
         }
 
@@ -444,8 +447,7 @@ class MusicService :
         get() = (vocalPreparationJob != null || vocalTimeline != null) && vocalState.value.voiceLevel < 1f
 
     private fun stopConcurrentPlaybackForKaraoke() {
-        crossfadeTriggerJob?.cancel()
-        crossfadeTriggerJob = null
+        cancelCrossfadeTriggers(releasePreloaded = true)
         if (isCrossfading) {
             crossfadeJob?.cancel()
             crossfadeJob = null
@@ -1218,13 +1220,15 @@ class MusicService :
             },
             listenTogetherManager.roomState,
         ) { (enabled, duration, gapless), roomState ->
-            Triple(enabled && roomState == null, duration, gapless)
+            Pair(Triple(enabled && roomState == null, duration, gapless), roomState != null)
         }.distinctUntilChanged()
-            .collect(scope) { (enabled, duration, gapless) ->
+            .collect(scope) { (triple, inRoom) ->
+                val (enabled, duration, gapless) = triple
+                listenTogetherActive = inRoom
                 crossfadeEnabled = enabled
                 crossfadeDuration = duration * 1000f
                 crossfadeGapless = gapless
-                if (!enabled && !skipFadeEnabled) cancelActiveDissolve()
+                if (inRoom && !skipFadeEnabled) cancelActiveDissolve()
                 scheduleCrossfade()
             }
 
@@ -2715,6 +2719,14 @@ class MusicService :
         events: Player.Events,
     ) {
         if (events.containsAny(
+                Player.EVENT_TIMELINE_CHANGED,
+                Player.EVENT_REPEAT_MODE_CHANGED,
+                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+            )
+        ) {
+            scheduleCrossfade()
+        }
+        if (events.containsAny(
                 Player.EVENT_PLAYBACK_STATE_CHANGED,
                 Player.EVENT_PLAY_WHEN_READY_CHANGED,
                 Player.EVENT_IS_PLAYING_CHANGED,
@@ -3809,8 +3821,7 @@ class MusicService :
         releaseLoudnessEnhancer()
         cancelPreload()
         cancelActiveDissolve()
-        secondaryPlayer?.release()
-        secondaryPlayer = null
+        releasePreloadedSecondaryPlayer()
         mediaLibrarySessionCallback.release()
         mediaSession.release()
         player.removeListener(this)
@@ -4102,14 +4113,10 @@ class MusicService :
         val wasPlaying = player.playWhenReady
         reveriePreviewOwners++
         player.pause()
-        crossfadeTriggerJob?.cancel()
-        crossfadeTriggerJob = null
+        cancelCrossfadeTriggers(releasePreloaded = true)
         crossfadeJob?.cancel()
         crossfadeJob = null
         cancelPreload()
-        secondaryPlayer?.removeListener(secondaryPlayerListener)
-        secondaryPlayer?.release()
-        secondaryPlayer = null
         if (isCrossfading || fadingPlayer != null) cleanupCrossfade()
         player.pause()
         return ReveriePlaybackLease(player.volume) { resume ->
@@ -4121,8 +4128,7 @@ class MusicService :
     }
 
     private fun cancelActiveDissolve() {
-        crossfadeTriggerJob?.cancel()
-        crossfadeTriggerJob = null
+        cancelCrossfadeTriggers(releasePreloaded = true)
         crossfadeJob?.cancel()
         crossfadeJob = null
         if (isCrossfading || fadingPlayer != null) cleanupCrossfade()
@@ -4213,28 +4219,166 @@ class MusicService :
         applyEffectiveVolume()
     }
 
+    private fun effectiveCrossfadeDurationMs(): Long {
+        if (listenTogetherActive) return 0L
+        return if (crossfadeEnabled) {
+            crossfadeDuration.toLong().coerceAtLeast(SIMPLE_CROSSFADE_DURATION_MS)
+        } else {
+            SIMPLE_CROSSFADE_DURATION_MS
+        }
+    }
+
+    private fun releasePreloadedSecondaryPlayer() {
+        val sec = secondaryPlayer ?: return
+        secondaryPlayer = null
+        preloadedTargetIndex = C.INDEX_UNSET
+        preloadedTargetMediaId = null
+        try {
+            sec.removeListener(secondaryPlayerListener)
+            sec.stop()
+            sec.clearMediaItems()
+            sec.release()
+        } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Failed releasing preloaded secondary player")
+        } finally {
+            playerSilenceProcessors.remove(sec)
+        }
+    }
+
+    private fun cancelCrossfadeTriggers(releasePreloaded: Boolean = true) {
+        crossfadePositionMessage?.let { msg ->
+            runCatching { msg.cancel() }
+        }
+        crossfadePositionMessage = null
+        preloadPositionMessage?.let { msg ->
+            runCatching { msg.cancel() }
+        }
+        preloadPositionMessage = null
+        if (releasePreloaded) {
+            releasePreloadedSecondaryPlayer()
+        }
+    }
+
+    private fun resolveNextCrossfadeTargetIndex(): Int {
+        return if (player.repeatMode == REPEAT_MODE_ONE) {
+            player.currentMediaItemIndex
+        } else {
+            player.nextMediaItemIndex
+        }
+    }
+
+    private fun preloadSecondaryPlayer(targetIndex: Int, targetMediaId: String?) {
+        if (!::player.isInitialized || isCrossfading || targetIndex == C.INDEX_UNSET ||
+            targetIndex !in 0 until player.mediaItemCount) return
+        if (secondaryPlayer != null &&
+            preloadedTargetIndex == targetIndex &&
+            preloadedTargetMediaId == targetMediaId) {
+            return
+        }
+        releasePreloadedSecondaryPlayer()
+        // Disable hardware offload on Instance A so smooth per-frame equal-power fade-out applies.
+        player.setOffloadEnabled(false)
+        val savedRepeatMode = player.repeatMode
+        val savedShuffleEnabled = player.shuffleModeEnabled
+        val items = List(player.mediaItemCount) { idx -> player.getMediaItemAt(idx) }
+        val secPlayer = createExoPlayer()
+        secPlayer.addListener(secondaryPlayerListener)
+        secPlayer.setOffloadEnabled(false)
+        secPlayer.setMediaItems(items)
+        secPlayer.seekTo(targetIndex, 0L)
+        secPlayer.volume = 0f
+        secPlayer.playbackParameters = player.playbackParameters
+        secPlayer.repeatMode = savedRepeatMode
+        secPlayer.shuffleModeEnabled = savedShuffleEnabled
+        secPlayer.playWhenReady = false
+        secPlayer.prepare()
+        secondaryPlayer = secPlayer
+        preloadedTargetIndex = targetIndex
+        preloadedTargetMediaId = targetMediaId
+    }
+
     private fun scheduleCrossfade() {
-        crossfadeTriggerJob?.cancel()
-        crossfadeTriggerJob = null
-        if (!::player.isInitialized || !player.isPlaying || isCrossfading ||
+        cancelCrossfadeTriggers(releasePreloaded = false)
+        val fadeMs = effectiveCrossfadeDurationMs()
+        if (!::player.isInitialized || !player.isPlaying || isCrossfading || fadeMs <= 0L ||
             videoPlayback.state.value.isVideo || reveriePreviewOwners > 0 || karaokeRequested ||
-            !crossfadeEnabled || player.duration == C.TIME_UNSET || player.duration <= crossfadeDuration) return
-        if (crossfadeGapless && isNextItemGapless()) return
-        if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) return
+            castConnectionHandler?.isCasting?.value == true) {
+            releasePreloadedSecondaryPlayer()
+            return
+        }
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration <= fadeMs) {
+            releasePreloadedSecondaryPlayer()
+            return
+        }
+        if (crossfadeEnabled && crossfadeGapless && isNextItemGapless()) {
+            releasePreloadedSecondaryPlayer()
+            return
+        }
+        val targetIndex = resolveNextCrossfadeTargetIndex()
+        if (targetIndex == C.INDEX_UNSET || targetIndex !in 0 until player.mediaItemCount) {
+            releasePreloadedSecondaryPlayer()
+            return
+        }
+        val targetNextMediaId = runCatching { player.getMediaItemAt(targetIndex).mediaId }.getOrNull()
+        if (secondaryPlayer != null &&
+            (preloadedTargetIndex != targetIndex || preloadedTargetMediaId != targetNextMediaId)) {
+            releasePreloadedSecondaryPlayer()
+        }
+        val currentWindowIndex = player.currentMediaItemIndex
+        if (currentWindowIndex == C.INDEX_UNSET) return
+        val currentMediaId = player.currentMediaItem?.mediaId
+        val triggerPosMs = (duration - fadeMs).coerceAtLeast(0L)
+        val preloadPosMs = (triggerPosMs - CROSSFADE_PRELOAD_LEAD_MS).coerceAtLeast(0L)
+        val currentPosMs = player.currentPosition.coerceAtLeast(0L)
 
-        val triggerTime = player.duration - crossfadeDuration.toLong()
-        val delayMs = ((triggerTime - player.currentPosition).coerceAtLeast(0) /
-            player.playbackParameters.speed).toLong()
-
-        val targetMediaId = player.currentMediaItem?.mediaId
-
-        crossfadeTriggerJob =
-            scope.launch {
-                delay(delayMs)
-                if (isActive && player.isPlaying && player.currentMediaItem?.mediaId == targetMediaId && !sleepTimer.pauseWhenSongEnd) {
-                    startCrossfade()
+        // Preload Instance B ahead of the 300ms handoff using an ExoPlayer position listener.
+        if (currentPosMs >= preloadPosMs) {
+            preloadSecondaryPlayer(targetIndex, targetNextMediaId)
+        } else {
+            preloadPositionMessage =
+                player.createMessage { _, _ ->
+                    if (::player.isInitialized &&
+                        player.isPlaying &&
+                        player.currentMediaItem?.mediaId == currentMediaId &&
+                        !isCrossfading) {
+                        val nextIdx = resolveNextCrossfadeTargetIndex()
+                        val nextId = if (nextIdx in 0 until player.mediaItemCount) {
+                            runCatching { player.getMediaItemAt(nextIdx).mediaId }.getOrNull()
+                        } else {
+                            null
+                        }
+                        preloadSecondaryPlayer(nextIdx, nextId)
+                    }
                 }
+                    .setLooper(player.applicationLooper)
+                    .setPosition(currentWindowIndex, preloadPosMs)
+                    .setDeleteAfterDelivery(true)
+                    .send()
+        }
+
+        // Trigger dual-ExoPlayer handoff at duration - 300ms via ExoPlayer position listener (no timer).
+        if (currentPosMs >= triggerPosMs) {
+            val remainingMs = (duration - currentPosMs).coerceIn(50L, fadeMs)
+            if (!sleepTimer.pauseWhenSongEnd) {
+                startCrossfade(remainingMs)
             }
+        } else {
+            crossfadePositionMessage =
+                player.createMessage { _, _ ->
+                    if (::player.isInitialized &&
+                        player.isPlaying &&
+                        player.currentMediaItem?.mediaId == currentMediaId &&
+                        !sleepTimer.pauseWhenSongEnd &&
+                        !isCrossfading) {
+                        startCrossfade(fadeMs)
+                    }
+                }
+                    .setLooper(player.applicationLooper)
+                    .setPosition(currentWindowIndex, triggerPosMs)
+                    .setDeleteAfterDelivery(true)
+                    .send()
+        }
     }
 
     private fun isNextItemGapless(): Boolean {
@@ -4245,45 +4389,29 @@ class MusicService :
         return current.albumTitle != null && current.albumTitle == next.albumTitle
     }
 
-    private fun startCrossfade() {
-        if (!player.isPlaying || !crossfadeEnabled || reveriePreviewOwners > 0 ||
-            karaokeRequested || isCrossfading || secondaryPlayer != null) return
-
+    private fun startCrossfade(fadeDurationMs: Long = effectiveCrossfadeDurationMs()) {
+        if (!player.isPlaying || fadeDurationMs <= 0L || reveriePreviewOwners > 0 ||
+            karaokeRequested || isCrossfading || listenTogetherActive) return
         val savedRepeatMode = player.repeatMode
         val savedShuffleEnabled = player.shuffleModeEnabled
-
-        val targetIndex =
-            if (savedRepeatMode == REPEAT_MODE_ONE) {
-                player.currentMediaItemIndex
-            } else {
-                player.nextMediaItemIndex
-            }
-        if (targetIndex == C.INDEX_UNSET) return
-
-        secondaryPlayer = createExoPlayer()
-        val secPlayer = secondaryPlayer ?: return
-        secPlayer.addListener(secondaryPlayerListener)
-
-        val itemCount = player.mediaItemCount
-        val items = mutableListOf<MediaItem>()
-        for (i in 0 until itemCount) {
-            items.add(player.getMediaItemAt(i))
+        val targetIndex = resolveNextCrossfadeTargetIndex()
+        if (targetIndex == C.INDEX_UNSET || targetIndex !in 0 until player.mediaItemCount) return
+        val targetMediaId = runCatching { player.getMediaItemAt(targetIndex).mediaId }.getOrNull()
+        cancelCrossfadeTriggers(releasePreloaded = false)
+        if (secondaryPlayer == null ||
+            preloadedTargetIndex != targetIndex ||
+            preloadedTargetMediaId != targetMediaId) {
+            preloadSecondaryPlayer(targetIndex, targetMediaId)
         }
-
-        secPlayer.setMediaItems(items)
-        secPlayer.seekTo(targetIndex, 0)
+        val secPlayer = secondaryPlayer ?: return
         secPlayer.volume = 0f
+        secPlayer.setOffloadEnabled(false)
         secPlayer.playbackParameters = player.playbackParameters
-
         secPlayer.repeatMode = savedRepeatMode
         secPlayer.shuffleModeEnabled = savedShuffleEnabled
-
-        secPlayer.prepare()
         secPlayer.playWhenReady = true
-
-        performCrossfadeSwap()
+        performCrossfadeSwap(fadeDuration = fadeDurationMs.toFloat())
         onMediaItemTransition(player.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
-
         if (savedShuffleEnabled) {
             val shufflePlaylistFirst = shufflePlaylistFirst
             applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
@@ -4316,12 +4444,9 @@ class MusicService :
             incoming.seekTo(proportionalVideoPosition(outgoing.currentPosition, outgoing.duration, targetDuration))
             awaitReady()
             if (player !== outgoing || outgoing.currentMediaItem != expected) return
-            crossfadeTriggerJob?.cancel()
+            cancelCrossfadeTriggers(releasePreloaded = true)
             crossfadeJob?.cancel()
             if (isCrossfading) cleanupCrossfade()
-            secondaryPlayer?.removeListener(secondaryPlayerListener)
-            secondaryPlayer?.release()
-            secondaryPlayer = null
             cancelPreload()
             val index = outgoing.currentMediaItemIndex
             // Add around the buffered item so radio results arriving during preparation survive.
@@ -4367,6 +4492,8 @@ class MusicService :
         player = nextPlayer
         _playerFlow.value = player
         secondaryPlayer = null
+        preloadedTargetIndex = C.INDEX_UNSET
+        preloadedTargetMediaId = null
 
         fadingPlayer?.removeListener(this)
         fadingPlayer?.removeListener(sleepTimer)
@@ -4399,10 +4526,13 @@ class MusicService :
             scope.launch {
                 val duration = fadeDuration.toLong()
                 runPlaybackDissolve(duration, isPlaying = { nextPlayer.isPlaying }) { progress ->
-                    val fadeIn = playbackFadeInGain(progress)
+                    // Equal-power crossfade curve: sin²(θ) + cos²(θ) = 1 (0 dB loudness dip)
+                    val angle = progress.coerceIn(0f, 1f) * (Math.PI / 2.0)
+                    val fadeInGain = kotlin.math.sin(angle).toFloat()
+                    val fadeOutGain = kotlin.math.cos(angle).toFloat()
                     val volume = calculateEffectiveVolume()
-                    nextPlayer.volume = volume * fadeIn
-                    currentPlayer.volume = volume * (1f - fadeIn)
+                    nextPlayer.volume = volume * fadeInGain
+                    currentPlayer.volume = volume * fadeOutGain
                 }
                 if (player === nextPlayer && fadingPlayer === currentPlayer) {
                     cleanupCrossfade()
@@ -4472,6 +4602,8 @@ class MusicService :
     }
 
     companion object {
+        private const val SIMPLE_CROSSFADE_DURATION_MS = 300L
+        private const val CROSSFADE_PRELOAD_LEAD_MS = 3500L
         const val ACTION_ALARM_TRIGGER = "com.metrolist.innertube.action.ALARM_TRIGGER"
         const val EXTRA_ALARM_ID = "extra_alarm_id"
         const val EXTRA_ALARM_PLAYLIST_ID = "extra_alarm_playlist_id"
