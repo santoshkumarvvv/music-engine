@@ -44,49 +44,77 @@
 
         <service
             android:name=".widget.MusicRecognizerWidgetService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <service
             android:name=".recognition.RecognitionForegroundService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <activity
             android:name=".recognition.RecognitionLaunchActivity"
             android:exported="false"
             android:theme="@style/Theme.InnerTubeMusic" />
 
+        <!-- Receiver 1: Music Widget -->
         <receiver
             android:name=".widget.MusicWidgetReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.iride.music.widget.PLAY_PAUSE" />
+                <action android:name="com.iride.music.widget.LIKE" />
+                <action android:name="com.iride.music.widget.UPDATE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/music_widget_info" />
         </receiver>
 
+        <!-- Receiver 2: Turntable Widget -->
         <receiver
             android:name=".widget.TurntableWidgetReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.iride.music.widget.TURNTABLE_PLAY_PAUSE" />
+                <action android:name="com.iride.music.widget.TURNTABLE_LIKE" />
+                <action android:name="com.iride.music.widget.UPDATE_TURNTABLE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/turntable_widget_info" />
         </receiver>
 
+        <!-- Receiver 3: Music Recognizer Widget -->
         <receiver
             android:name=".widget.MusicRecognizerWidgetReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.iride.music.widget.recognizer.TAP_MIC" />
+                <action android:name="com.iride.music.widget.recognizer.UPDATE" />
+                <action android:name="com.iride.music.widget.recognizer.RESET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/recognizer_widget_info" />
         </receiver>
+
+        <!-- Receiver 4: Media3 MediaButtonReceiver -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Receiver 5: ListenTogether Notification Action Receiver -->
+        <receiver
+            android:name=".listentogether.ListenTogetherActionReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -97,5 +125,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
     </application>
 </manifest>
