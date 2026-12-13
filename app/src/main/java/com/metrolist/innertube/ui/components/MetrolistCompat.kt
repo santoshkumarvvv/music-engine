@@ -52,8 +52,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.crossfade
+import coil3.request.transformations
+import coil3.size.Size as Coil3Size
+import coil3.transform.Transformation as Coil3Transformation
 import com.metrolist.innertube.BlurTransformation
 import com.metrolist.innertube.ui.theme.MikasaColors
 import kotlin.math.abs
@@ -197,6 +202,17 @@ fun getGradientColors(seedColor: Color = MikasaColors.GoldPrimary): List<Color> 
     Color(0xC809090B),
 )
 
+private class Coil3BlurAdapter(
+    private val radius: Int = 18,
+    private val downscale: Int = 5,
+) : Coil3Transformation() {
+    private val delegate = BlurTransformation(radius = radius, downscale = downscale)
+    override val cacheKey: String = "Coil3Blur-$radius-$downscale"
+
+    override suspend fun transform(input: android.graphics.Bitmap, size: Coil3Size): android.graphics.Bitmap =
+        delegate.transform(input, coil.size.Size.ORIGINAL)
+}
+
 @Composable
 fun BlurredArtworkBackground(
     artworkUrl: String?,
@@ -210,7 +226,7 @@ fun BlurredArtworkBackground(
                 .data(url)
                 .allowHardware(false)
                 .crossfade(true)
-                .transformations(BlurTransformation(radius = 18, downscale = 5))
+                .transformations(Coil3BlurAdapter(radius = 18, downscale = 5))
                 .build()
         }
     }

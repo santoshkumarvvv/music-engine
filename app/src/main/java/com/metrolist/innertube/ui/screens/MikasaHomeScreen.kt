@@ -39,7 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
@@ -88,7 +87,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.HomePage
@@ -97,6 +98,7 @@ import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.data.remote.HomeFeedRepository
 import com.metrolist.innertube.discovery.MoodMixes
+import com.metrolist.innertube.discovery.MoodRosetteBadge
 import com.metrolist.innertube.ui.component.HomeSimilarityTitle
 import com.metrolist.innertube.ui.component.IrideFolio
 import com.metrolist.innertube.ui.component.IrideFolioMediaShelf
@@ -168,11 +170,20 @@ fun MikasaHomeScreen(
     onSongMoreClick: (TrackItem) -> Unit,
     onOpenArtist: (ArtistProfile) -> Unit,
     onOpenSettings: () -> Unit,
+    viewModel: HomeViewModel = hiltViewModel(),
+    chartViewModel: ChartDirectoryViewModel = hiltViewModel(),
+    reverieViewModel: MonthlyReverieViewModel = hiltViewModel(),
 ) {
     val lazyListState = rememberLazyListState()
     val homeReducedMotion = rememberReducedMotion()
     var showShuffleFab by remember { mutableStateOf(false) }
     var activeAlbumSheet by remember { mutableStateOf<AlbumCardData?>(null) }
+
+    LaunchedEffect(homeState, starredVideoIds) {
+        viewModel.bindHomeState(homeState, starredVideoIds)
+        chartViewModel.updateFromTracks(homeState.allTracks)
+        reverieViewModel.updateMetrics(starredVideoIds.size, homeState.allTracks.size)
+    }
 
     val screenProgress = if (IrideTabEntrance.wasRevealed("home")) {
         1f
@@ -200,35 +211,15 @@ fun MikasaHomeScreen(
 
     val pullToRefreshState = rememberPullToRefreshState()
 
-    val heroCarouselItems = remember(homeState.allArtists, homeState.allTracks) {
-        HomeViewModel.heroCarouselItems(homeState)
-    }
-    val pickedSongs = remember(homeState.allTracks) {
-        HomeViewModel.quickPicks(homeState)
-    }
-    val dailyDiscover = remember(homeState.allTracks, pickedSongs) {
-        HomeViewModel.dailyDiscover(homeState, pickedSongs)
-    }
-    val communityPlaylists = remember(homeState.allAlbums, homeState.allTracks) {
-        HomeViewModel.communityPlaylists(homeState)
-    }
-    val forYouShelves = remember(homeState.allTracks, homeState.allAlbums, heroCarouselItems) {
-        HomeViewModel.forYouShelves(homeState, heroCarouselItems)
-    }
-    val feedSections = remember(homeState.homePage) {
-        homeState.homePage?.sections.orEmpty().filter { sec ->
-            sec.tracks.isNotEmpty() || sec.albums.isNotEmpty() || sec.artists.isNotEmpty()
-        }
-    }
-    val similarRecommendations = remember(homeState.allTracks, homeState.allAlbums, heroCarouselItems, feedSections) {
-        HomeViewModel.similarRecommendations(homeState, heroCarouselItems, feedSections)
-    }
-    val dailyCharts = remember(homeState.allTracks) {
-        ChartDirectoryViewModel.charts(homeState)
-    }
-    val reverieEdition = remember(starredVideoIds.size, homeState.allTracks.size) {
-        MonthlyReverieViewModel.currentEdition(starredVideoIds.size, homeState.allTracks.size)
-    }
+    val heroCarouselItems by viewModel.heroCarouselItems.collectAsStateWithLifecycle()
+    val pickedSongs by viewModel.quickPicks.collectAsStateWithLifecycle()
+    val dailyDiscover by viewModel.dailyDiscover.collectAsStateWithLifecycle()
+    val communityPlaylists by viewModel.communityPlaylists.collectAsStateWithLifecycle()
+    val forYouShelves by viewModel.forYouShelves.collectAsStateWithLifecycle()
+    val feedSections by viewModel.feedSections.collectAsStateWithLifecycle()
+    val similarRecommendations by viewModel.similarRecommendations.collectAsStateWithLifecycle()
+    val dailyCharts by chartViewModel.charts.collectAsStateWithLifecycle()
+    val reverieEdition by reverieViewModel.currentEdition.collectAsStateWithLifecycle()
 
     val moodMixItems = remember(homeState.allAlbums, homeState.allTracks, homeState.selectedChip) {
         val chipLabel = homeState.selectedChip?.title
@@ -1145,22 +1136,15 @@ private fun StarSoundMoodMixCard(
                 }
             }
 
-            Box(
+            MoodRosetteBadge(
+                petals = 11,
+                sharpness = 0.85f,
+                tint = MikasaColors.RedPrimary,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(MikasaColors.RedPrimary.copy(alpha = 0.92f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
+                    .padding(7.dp)
+                    .size(30.dp),
+            )
         }
         Spacer(modifier = Modifier.height(7.dp))
         Text(

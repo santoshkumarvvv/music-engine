@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.models.DailyChart
 import com.metrolist.innertube.ui.component.IrideFolio

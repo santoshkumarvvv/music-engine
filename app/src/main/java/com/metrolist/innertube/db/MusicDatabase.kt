@@ -1,30 +1,164 @@
 package com.metrolist.innertube.db
 
-import com.metrolist.innertube.MusicPlayerController
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.metrolist.innertube.AlbumCardData
+import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.db.daos.MusicDao
-import com.metrolist.innertube.db.entities.Song
-import com.metrolist.innertube.extensions.toSong
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import com.metrolist.innertube.db.daos.DatabaseDao
+import com.metrolist.innertube.db.entities.AlbumArtistMap
+import com.metrolist.innertube.db.entities.AlbumEntity
+import com.metrolist.innertube.db.entities.ArtistEntity
+import com.metrolist.innertube.db.entities.Event
+import com.metrolist.innertube.db.entities.FormatEntity
+import com.metrolist.innertube.db.entities.LyricsEntity
+import com.metrolist.innertube.db.entities.PlayCountEntity
+import com.metrolist.innertube.db.entities.PlaylistEntity
+import com.metrolist.innertube.db.entities.PlaylistSongMap
+import com.metrolist.innertube.db.entities.PodcastEntity
+import com.metrolist.innertube.db.entities.RecognitionHistory
+import com.metrolist.innertube.db.entities.RelatedSongMap
+import com.metrolist.innertube.db.entities.SearchHistory
+import com.metrolist.innertube.db.entities.SetVideoIdEntity
+import com.metrolist.innertube.db.entities.SongAlbumMap
+import com.metrolist.innertube.db.entities.SongArtistMap
+import com.metrolist.innertube.db.entities.SongEntity
+import com.metrolist.innertube.db.entities.SpeedDialItem
 
 /**
- * StarSound MusicDatabase facade implementing MusicDao directly over MusicPlayerController.
+ * Real AndroidX Room SQLite Database ported from Fhox-dev/StarSound (db/MusicDatabase.kt)
+ * containing all 18 StarSound @Entity tables, Converters, and real SQLite migrations.
  */
-object MusicDatabase : MusicDao {
-    override fun starredSongs(): Flow<List<Song>> =
-        MusicPlayerController.starredTracks.map { tracks -> tracks.map { it.toSong() } }
+@Database(
+    entities = [
+        SongEntity::class,
+        ArtistEntity::class,
+        AlbumEntity::class,
+        PlaylistEntity::class,
+        SongArtistMap::class,
+        SongAlbumMap::class,
+        AlbumArtistMap::class,
+        PlaylistSongMap::class,
+        Event::class,
+        PlayCountEntity::class,
+        SearchHistory::class,
+        FormatEntity::class,
+        LyricsEntity::class,
+        PodcastEntity::class,
+        RelatedSongMap::class,
+        SetVideoIdEntity::class,
+        SpeedDialItem::class,
+        RecognitionHistory::class,
+    ],
+    version = 2,
+    exportSchema = false,
+)
+@TypeConverters(Converters::class)
+abstract class InternalDatabase : RoomDatabase() {
+    abstract fun dao(): DatabaseDao
 
-    override fun song(videoId: String): Flow<Song?> =
-        MusicPlayerController.starredTracks.map { tracks ->
-            tracks.firstOrNull { it.videoId == videoId }?.toSong()
+    companion object {
+        const val DB_NAME = "mikasa_starsound.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `speed_dial_item` (" +
+                        "`id` TEXT NOT NULL, `title` TEXT NOT NULL, `subtitle` TEXT, " +
+                        "`thumbnailUrl` TEXT, `type` TEXT NOT NULL, `createDate` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+            }
         }
 
-    override fun starredArtistNames(): Flow<Set<String>> = MusicPlayerController.starredArtists
+        fun newInstance(context: Context): InternalDatabase =
+            Room.databaseBuilder(context.applicationContext, InternalDatabase::class.java, DB_NAME)
+                .addMigrations(MIGRATION_1_2)
+                .fallbackToDestructiveMigration(dropAllTables = false)
+                .build()
+    }
+}
 
-    override fun isTrackStarred(videoId: String): Boolean =
-        MusicPlayerController.isTrackStarred(videoId)
+/**
+ * StarSound MusicDatabase wrapper delegating to real Room InternalDatabase & DatabaseDao.
+ */
+class MusicDatabase(
+    private val delegate: InternalDatabase,
+) : DatabaseDao by delegate.dao() {
 
-    override fun toggleStar(track: TrackItem): Boolean =
-        MusicPlayerController.toggleStarTrack(track)
+    fun close() = delegate.close()
+
+    suspend fun syncFeedSnapshot(
+        tracks: List<TrackItem>,
+        artists: List<ArtistProfile>,
+        albums: List<AlbumCardData>,
+        starredIds: Set<String>,
+    ) {
+        val now = System.currentTimeMillis()
+        if (tracks.isNotEmpty()) {
+            upsertSongs(
+                tracks.map { t ->
+                    SongEntity(
+                        id = t.videoId,
+                        title = t.title,
+                        artist = t.artist,
+                        thumbnailUrl = t.thumbnail,
+                        duration = t.duration,
+                        albumName = t.albumName,
+                        year = t.year?.toIntOrNull(),
+                        liked = t.videoId in starredIds,
+                        likedDate = if (t.videoId in starredIds) now else null,
+                        inLibrary = now,
+                        artistBrowseId = t.artistBrowseId,
+                    )
+                }
+            )
+        }
+        if (artists.isNotEmpty()) {
+            upsertArtists(
+                artists.map { a ->
+                    ArtistEntity(
+                        id = a.browseId ?: "artist_${a.name.lowercase()}",
+                        name = a.name,
+                        thumbnailUrl = a.avatarUrl,
+                        channelId = a.browseId,
+                        lastUpdateTime = now,
+                    )
+                }
+            )
+        }
+        if (albums.isNotEmpty()) {
+            upsertAlbums(
+                albums.map { al ->
+                    AlbumEntity(
+                        id = al.id,
+                        title = al.title,
+                        subtitle = al.subtitle,
+                        thumbnailUrl = al.artworkUrl,
+                        year = al.year,
+                        isPlaylist = al.isPlaylist,
+                    )
+                }
+            )
+        }
+    }
+
+    suspend fun recordPlayEvent(track: TrackItem) {
+        insertEvent(Event(songId = track.videoId, timestamp = System.currentTimeMillis(), playTime = 1L))
+    }
+
+    companion object {
+        @Volatile
+        private var instance: MusicDatabase? = null
+
+        fun getInstance(context: Context): MusicDatabase =
+            instance ?: synchronized(this) {
+                instance ?: MusicDatabase(InternalDatabase.newInstance(context)).also { instance = it }
+            }
+    }
 }

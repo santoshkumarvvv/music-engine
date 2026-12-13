@@ -71,9 +71,11 @@ import com.metrolist.innertube.ui.player.MiniPlayer
 import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
 import com.metrolist.innertube.ui.screens.MikasaHomeState
 import com.metrolist.innertube.db.LocalDatabase
-import com.metrolist.innertube.db.MikasaLocalDatabase
+import com.metrolist.innertube.db.MusicDatabase
 import com.metrolist.innertube.playback.LocalPlayerConnection
 import com.metrolist.innertube.playback.PlayerConnection
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import com.metrolist.innertube.ui.component.IrideFolio
 import com.metrolist.innertube.ui.menu.LocalMenuState
 import com.metrolist.innertube.ui.menu.MenuState
@@ -91,7 +93,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
+
+    @Inject
+    lateinit var musicDatabase: MusicDatabase
 
     companion object {
         private const val PREFS_HISTORY = "mikasa_search_history_prefs"
@@ -115,7 +121,7 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val menuState = remember { MenuState() }
             CompositionLocalProvider(
-                LocalDatabase provides MikasaLocalDatabase,
+                LocalDatabase provides musicDatabase,
                 LocalPlayerConnection provides PlayerConnection,
                 LocalMenuState provides menuState,
             ) {
