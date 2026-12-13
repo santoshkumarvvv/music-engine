@@ -1,3 +1,8 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.db
 
 import androidx.room.TypeConverter
@@ -7,16 +12,12 @@ import java.time.ZoneOffset
 
 class Converters {
     @TypeConverter
-    fun fromStringList(value: List<String>?): String? =
-        value?.joinToString(separator = "\u001F")
-
-    @TypeConverter
-    fun toStringList(value: String?): List<String>? =
-        value?.takeIf { it.isNotEmpty() }?.split("\u001F")
-
-    @TypeConverter
     fun fromTimestamp(value: Long?): LocalDateTime? =
-        value?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneOffset.UTC) }
+        if (value != null) {
+            LocalDateTime.ofInstant(Instant.ofEpochMilli(value), ZoneOffset.UTC)
+        } else {
+            null
+        }
 
     @TypeConverter
     fun dateToTimestamp(date: LocalDateTime?): Long? =
