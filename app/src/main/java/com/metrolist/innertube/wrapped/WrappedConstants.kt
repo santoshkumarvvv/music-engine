@@ -1,11 +1,7 @@
-/**
- * Metrolist Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
-package com.metrolist.music.ui.screens.wrapped
+package com.metrolist.innertube.wrapped
 
 object WrappedConstants {
-    const val YEAR = 2025
-    const val PLAYLIST_NAME = "Metrolist 2025"
+    const val YEAR = 2026
+    const val PLAYLIST_NAME = "Mikasa Wrapped 2026"
+    const val MIN_PLAYS_FOR_RECAP = 1
 }
