@@ -63,8 +63,6 @@ import coil3.compose.AsyncImage
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.ui.component.IrideFolioContextAction
-import com.metrolist.innertube.ui.component.IrideFolioContextMenu
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
@@ -648,44 +646,52 @@ fun MikasaSongActionSheet(
                 }
             }
 
-            IrideFolioContextMenu(
-                actions = listOf(
-                    IrideFolioContextAction(
-                        label = "Play now",
-                        icon = Icons.Rounded.PlayArrow,
-                        onClick = {
-                            onPlayNow()
-                            onDismiss()
-                        },
-                    ),
-                    IrideFolioContextAction(
-                        label = "Next",
-                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        onClick = {
-                            onPlayNext()
-                            onDismiss()
-                        },
-                    ),
-                    IrideFolioContextAction(
-                        label = if (isStarred) "Remove star" else "Add star",
-                        icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        highlighted = isStarred,
-                        dividerBefore = true,
-                        onClick = {
-                            onToggleStar()
-                            onDismiss()
-                        },
-                    ),
-                    IrideFolioContextAction(
-                        label = "Explore artist",
-                        icon = Icons.Rounded.Person,
-                        onClick = {
-                            onOpenArtist()
-                            onDismiss()
-                        },
-                    ),
-                ),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+            ) {
+                val actions = listOf(
+                    Triple("Play now", Icons.Rounded.PlayArrow) { onPlayNow(); onDismiss() },
+                    Triple("Next", Icons.AutoMirrored.Rounded.PlaylistAdd) { onPlayNext(); onDismiss() },
+                    Triple(
+                        if (isStarred) "Remove star" else "Add star",
+                        if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    ) { onToggleStar(); onDismiss() },
+                    Triple("Explore artist", Icons.Rounded.Person) { onOpenArtist(); onDismiss() },
+                )
+                actions.forEachIndexed { idx, (label, icon, onClick) ->
+                    if (idx == 2) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.strokeItemSoft,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(FolioShape(8.dp))
+                            .clickable(onClick = onClick)
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (idx == 2 && isStarred) MikasaColors.RedBright else MaterialTheme.colorScheme.textPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = folioTypewriterFontFamily(),
+                            ),
+                            color = if (idx == 2 && isStarred) MikasaColors.RedBright else MaterialTheme.colorScheme.textPrimary,
+                        )
+                    }
+                }
+            }
         }
     }
 }

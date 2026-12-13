@@ -63,7 +63,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.metrolist.innertube.viewmodels.HomeViewModel
+import com.metrolist.innertube.viewmodels.MikasaHomeViewModel
 import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.components.Settings
 import com.metrolist.innertube.ui.navigation.MikasaNavTab
@@ -123,7 +123,7 @@ class MainActivity : AppCompatActivity() {
             val menuState = remember { MenuState() }
             CompositionLocalProvider(
                 LocalDatabase provides musicDatabase,
-                LocalPlayerConnection provides PlayerConnection,
+                LocalPlayerConnection provides null,
                 LocalMenuState provides menuState,
             ) {
                 MikasaTheme {
@@ -243,7 +243,7 @@ private fun MikasaAppRoot(
     onCheckUpdate: () -> Unit,
     onShowToast: (String) -> Unit,
 ) {
-    val homeViewModel: HomeViewModel = hiltViewModel()
+    val homeViewModel: MikasaHomeViewModel = hiltViewModel()
     val homeState by homeViewModel.homeState.collectAsStateWithLifecycle()
     val playerState by MusicPlayerController.playerState.collectAsStateWithLifecycle()
     val starredTracks by MusicPlayerController.starredTracks.collectAsStateWithLifecycle()
@@ -320,7 +320,7 @@ private fun MikasaAppRoot(
 
         // Unified StarSound Floating Dock (Persistent MiniPlayer + Compact 4-Tab Navigation)
         Surface(
-            shape = FolioShape(IrideFolio.DockCornerRadius),
+            shape = FolioShape(18.dp),
             color = MikasaColors.NavBarSurface,
             border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
             shadowElevation = 12.dp,
@@ -353,7 +353,7 @@ private fun MikasaAppRoot(
                                 inUnifiedDock = true,
                             )
                             HorizontalDivider(
-                                thickness = IrideFolio.MiniPlayerDividerStroke,
+                                thickness = 0.6.dp,
                                 color = MaterialTheme.colorScheme.strokeItemSoft,
                             )
                         }

@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import com.metrolist.innertube.viewmodels.LibraryViewModel
+import com.metrolist.innertube.viewmodels.MikasaLibraryViewModel
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.PlayerUiState
@@ -111,7 +111,7 @@ fun MikasaLibraryScreen(
     onToggleStar: (TrackItem) -> Unit,
     onSongMoreClick: (TrackItem) -> Unit,
     onOpenArtist: (ArtistProfile) -> Unit,
-    viewModel: LibraryViewModel = hiltViewModel(),
+    viewModel: MikasaLibraryViewModel = hiltViewModel(),
 ) {
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -339,7 +339,7 @@ fun MikasaLibraryScreen(
 
         // 2. Gliding Crimson Red Filter Chips (reusing StarSound IrideMoodChipsRow)
         item(key = "library_filter_chips") {
-            IrideMoodChipsRow(
+            MikasaMoodChipsRow(
                 chips = filterPairs,
                 currentValue = selectedFilter,
                 onValueUpdate = { viewModel.selectFilter(it) },

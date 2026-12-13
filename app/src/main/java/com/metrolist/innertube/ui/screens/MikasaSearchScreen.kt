@@ -65,7 +65,7 @@ import com.metrolist.innertube.ui.components.MikasaChipShelf
 import com.metrolist.innertube.ui.components.MikasaSectionHeader
 import com.metrolist.innertube.ui.components.MikasaSongRow
 import com.metrolist.innertube.ui.theme.MikasaColors
-import com.metrolist.innertube.viewmodels.OnlineSearchViewModel
+import com.metrolist.innertube.viewmodels.MikasaSearchViewModel
 import com.metrolist.innertubex.pages.SearchFilter
 
 private enum class MikasaSearchTabFilter(val label: String, val filter: SearchFilter?) {
@@ -92,7 +92,7 @@ fun MikasaSearchScreen(
     onToggleStar: (TrackItem) -> Unit,
     onSongMoreClick: (TrackItem) -> Unit,
     onOpenArtist: (ArtistProfile) -> Unit,
-    viewModel: OnlineSearchViewModel = hiltViewModel(),
+    viewModel: MikasaSearchViewModel = hiltViewModel(),
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val vmFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()

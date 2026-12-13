@@ -66,7 +66,7 @@ import java.net.Proxy
 import java.util.Locale
 import javax.inject.Inject
 
-open open class App :
+open class App :
     Application(),
     SingletonImageLoader.Factory {
     @Inject

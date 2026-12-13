@@ -86,22 +86,23 @@ fun MikasaNavigationBuilder(
                     onRefresh = onRefreshHome,
                     onSelectChip = onSelectChip,
                     onPlayTracks = onPlayTracks,
+                    onShuffleTracks = onShuffleTracks,
                     onToggleStar = onToggleStar,
                     onSongMoreClick = onSongMoreClick,
                     onOpenArtist = onOpenArtist,
-                    onOpenSearch = { onNavigateTab(MikasaNavTab.SEARCH) },
-                    onOpenLibrary = { onNavigateTab(MikasaNavTab.LIBRARY) },
+                    onOpenSettings = { onNavigateTab(MikasaNavTab.SETTINGS) },
                 )
             }
             MikasaRoutes.LIBRARY -> {
                 MikasaLibraryScreen(
                     starredTracks = starredTracks,
-                    allHomeTracks = homeState.allTracks,
-                    albums = homeState.albums,
-                    artists = homeState.artists,
+                    homeTracks = homeState.allTracks,
+                    homeArtists = homeState.allArtists,
+                    homeAlbums = homeState.allAlbums,
                     playerState = playerState,
                     starredVideoIds = starredVideoIds,
                     bottomContentPadding = bottomChromeHeight,
+                    onRefresh = onRefreshHome,
                     onPlayTracks = { tracks, idx -> onPlayTracks(tracks, idx, -1) },
                     onShuffleTracks = onShuffleTracks,
                     onToggleStar = onToggleStar,

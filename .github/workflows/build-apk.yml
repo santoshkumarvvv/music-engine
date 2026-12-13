@@ -32,6 +32,13 @@ jobs:
             yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
           fi
 
+      - name: Setup and Generate Protobuf
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          cd app
+          bash generate_proto.sh
+
       - name: Build Release APK with gradlew
         run: |
           chmod +x ./gradlew

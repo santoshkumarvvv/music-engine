@@ -1,7 +1,6 @@
 package com.metrolist.innertube.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -49,33 +48,6 @@ object MikasaColors {
     val SkeletonBase = Color(0xFF16161B)
     val SkeletonHighlight = Color(0xFF26171A)
 }
-
-/**
- * StarSound semantic MaterialTheme.colorScheme tokens mapped onto Mikasa Pure Black + Crimson Red.
- */
-val ColorScheme.textPrimary: Color
-    get() = MikasaColors.TextPrimary
-
-val ColorScheme.textSecondary: Color
-    get() = MikasaColors.TextSecondary
-
-val ColorScheme.textTertiary: Color
-    get() = MikasaColors.TextMuted
-
-val ColorScheme.strokeCard: Color
-    get() = MikasaColors.BorderSubtle
-
-val ColorScheme.strokeItemSoft: Color
-    get() = MikasaColors.BorderItemSoft
-
-val ColorScheme.fillSelected: Color
-    get() = MikasaColors.SurfaceActiveGold
-
-val ColorScheme.fillSubtle: Color
-    get() = MikasaColors.SurfaceCard
-
-val ColorScheme.strokeHairline: Color
-    get() = MikasaColors.BorderItemSoft
 
 fun folioTypewriterFontFamily(): FontFamily = IBMPlexMonoFontFamily
 
