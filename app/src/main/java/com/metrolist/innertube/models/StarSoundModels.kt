@@ -36,18 +36,28 @@ data class ForYouShelfItem(
 data class MediaMetadata(
     val id: String,
     val title: String,
-    val artist: String,
-    val thumbnailUrl: String?,
-    val durationText: String,
+    val artist: String = "",
+    val thumbnailUrl: String? = null,
+    val durationText: String = "--:--",
     val albumName: String? = null,
     val artistBrowseId: String? = null,
-    val artists: List<ArtistRef> = listOf(ArtistRef(artistBrowseId, artist)),
+    val artists: List<Artist> = listOf(Artist(artistBrowseId, artist)),
     val album: AlbumRef? = albumName?.let { AlbumRef(null, it) },
     val duration: Int = -1,
 ) {
-    data class ArtistRef(val id: String?, val name: String)
+    data class Artist(val id: String?, val name: String)
     data class AlbumRef(val id: String?, val title: String)
 }
+
+fun com.metrolist.innertube.db.entities.Song.toMediaMetadata(): MediaMetadata = MediaMetadata(
+    id = id,
+    title = title,
+    artist = song.artist,
+    thumbnailUrl = thumbnailUrl,
+    durationText = song.duration,
+    albumName = song.albumName,
+    artistBrowseId = song.artistBrowseId,
+)
 
 data class SimilarRecommendation(
     val title: LocalItem,

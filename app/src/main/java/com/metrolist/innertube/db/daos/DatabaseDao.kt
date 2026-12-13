@@ -60,6 +60,9 @@ interface DatabaseDao {
     @Upsert
     fun upsert(lyrics: LyricsEntity)
 
+    @Delete
+    fun delete(lyrics: LyricsEntity)
+
     @Upsert
     suspend fun upsertSong(song: SongEntity)
 

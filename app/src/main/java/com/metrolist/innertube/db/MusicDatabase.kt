@@ -14,7 +14,9 @@ import com.metrolist.innertube.db.daos.DatabaseDao
 import com.metrolist.innertube.db.daos.SpeedDialDao
 import com.metrolist.innertube.db.entities.AlbumArtistMap
 import com.metrolist.innertube.db.entities.AlbumEntity
+import com.metrolist.innertube.db.entities.Artist
 import com.metrolist.innertube.db.entities.ArtistEntity
+import com.metrolist.innertube.db.entities.CategoryStats
 import com.metrolist.innertube.db.entities.Event
 import com.metrolist.innertube.db.entities.FormatEntity
 import com.metrolist.innertube.db.entities.LyricsEntity
@@ -28,12 +30,16 @@ import com.metrolist.innertube.db.entities.RecognitionHistory
 import com.metrolist.innertube.db.entities.RelatedSongMap
 import com.metrolist.innertube.db.entities.SearchHistory
 import com.metrolist.innertube.db.entities.SetVideoIdEntity
+import com.metrolist.innertube.db.entities.Song
 import com.metrolist.innertube.db.entities.SongAlbumMap
 import com.metrolist.innertube.db.entities.SongArtistMap
 import com.metrolist.innertube.db.entities.SongEntity
 import com.metrolist.innertube.db.entities.SortedSongAlbumMap
 import com.metrolist.innertube.db.entities.SortedSongArtistMap
 import com.metrolist.innertube.db.entities.SpeedDialItem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
  * Real AndroidX Room SQLite Database ported from Fhox-dev/StarSound (db/MusicDatabase.kt)
@@ -127,9 +133,6 @@ abstract class InternalDatabase : RoomDatabase() {
     }
 }
 
-/**
- * StarSound MusicDatabase wrapper delegating to real Room InternalDatabase, DatabaseDao & SpeedDialDao.
- */
 class MusicDatabase(
     private val delegate: InternalDatabase,
 ) : DatabaseDao by delegate.dao() {
@@ -139,6 +142,30 @@ class MusicDatabase(
     fun query(block: MusicDatabase.() -> Unit) {
         delegate.runInTransaction { block() }
     }
+
+    fun artistsBookmarkedByNameAsc(): Flow<List<Artist>> =
+        allArtists().map { list -> list.map { Artist(it) } }
+
+    fun likedSongsByPlayTimeAsc(): Flow<List<Song>> =
+        likedSongs().map { list -> list.map { Song(it) } }
+
+    fun mostPlayedArtists(
+        @Suppress("UNUSED_PARAMETER") fromTimeStamp: Long,
+        limit: Int = 12,
+        @Suppress("UNUSED_PARAMETER") toTimeStamp: Long = Long.MAX_VALUE,
+    ): Flow<List<Artist>> = allArtists().map { list -> list.take(limit).map { Artist(it) } }
+
+    fun mostPlayedSongs(
+        @Suppress("UNUSED_PARAMETER") fromTimeStamp: Long,
+        limit: Int = 40,
+        @Suppress("UNUSED_PARAMETER") toTimeStamp: Long = Long.MAX_VALUE,
+    ): Flow<List<Song>> = allSongs().map { list -> list.take(limit).map { Song(it) } }
+
+    fun mostPlayedCategories(
+        @Suppress("UNUSED_PARAMETER") fromTimeStamp: Long,
+        @Suppress("UNUSED_PARAMETER") limit: Int = 8,
+        @Suppress("UNUSED_PARAMETER") toTimeStamp: Long = Long.MAX_VALUE,
+    ): Flow<List<CategoryStats>> = flowOf(emptyList())
 
     fun close() = delegate.close()
 

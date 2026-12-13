@@ -1,22 +1,35 @@
 package com.metrolist.innertube.stats
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.metrolist.innertube.db.entities.AlbumEntity
+import com.metrolist.innertube.db.entities.ArtistEntity
+import com.metrolist.innertube.db.entities.SongEntity
 import com.metrolist.innertube.ui.component.IrideFolio
+import com.metrolist.innertube.ui.component.ItemThumbnail
+import com.metrolist.innertube.ui.component.SharedHomeSectionTitle
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.SatoshiFontFamily
@@ -104,5 +117,120 @@ fun StatSummaryCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun SectionHeader(title: String) {
+    SharedHomeSectionTitle(title = title)
+}
+
+@Composable
+fun <T> TopItemsCarousel(
+    items: List<T>,
+    itemContent: @Composable (Int, T) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        itemsIndexed(items) { index, item ->
+            itemContent(index, item)
+        }
+    }
+}
+
+@Composable
+fun TopArtistCard(
+    rank: Int,
+    artist: ArtistEntity,
+    onClick: () -> Unit,
+) {
+    Column(modifier = Modifier.width(120.dp).clickable(onClick = onClick)) {
+        ItemThumbnail(
+            thumbnailUrl = artist.thumbnailUrl,
+            isActive = false,
+            isPlaying = false,
+            shape = CircleShape,
+            artistArtwork = true,
+            modifier = Modifier.size(120.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "#$rank ${artist.name}",
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = folioTypewriterFontFamily(), fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun TopAlbumCard(
+    rank: Int,
+    album: AlbumEntity,
+    @Suppress("UNUSED_PARAMETER") artists: List<ArtistEntity>,
+    onClick: () -> Unit,
+) {
+    Column(modifier = Modifier.width(136.dp).clickable(onClick = onClick)) {
+        ItemThumbnail(
+            thumbnailUrl = album.thumbnailUrl,
+            isActive = false,
+            isPlaying = false,
+            shape = FolioShape(8.dp),
+            modifier = Modifier.size(136.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "#$rank ${album.title}",
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = folioTypewriterFontFamily(), fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun TopSongCard(
+    rank: Int,
+    song: SongEntity,
+    @Suppress("UNUSED_PARAMETER") artists: List<ArtistEntity>,
+    onClick: () -> Unit,
+) {
+    Column(modifier = Modifier.width(136.dp).clickable(onClick = onClick)) {
+        ItemThumbnail(
+            thumbnailUrl = song.thumbnailUrl,
+            isActive = false,
+            isPlaying = false,
+            shape = FolioShape(8.dp),
+            modifier = Modifier.size(136.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "#$rank ${song.title}",
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = folioTypewriterFontFamily(), fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun StatsDataBox(
+    totalMinutes: Long,
+    totalSongs: Int,
+    totalArtists: Int,
+    totalAlbums: Int,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = IrideFolio.HorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        StatSummaryCard("Minutes", totalMinutes.toString(), null, Modifier.weight(1f))
+        StatSummaryCard("Songs", totalSongs.toString(), "$totalArtists artists · $totalAlbums albums", Modifier.weight(1f))
     }
 }

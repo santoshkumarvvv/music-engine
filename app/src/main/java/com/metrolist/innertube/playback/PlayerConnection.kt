@@ -4,17 +4,38 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.metrolist.innertube.MusicPlayerController
 import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.TrackItem
+import com.metrolist.innertube.db.entities.LyricsEntity
+import com.metrolist.innertube.db.entities.Song
+import com.metrolist.innertube.extensions.toMediaMetadata
+import com.metrolist.innertube.extensions.toSong
+import com.metrolist.innertube.models.MediaMetadata
 import com.metrolist.innertube.playback.queues.Queue
 import com.metrolist.innertube.playback.queues.YouTubeQueue
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
-/**
- * StarSound PlayerConnection bridge wired directly onto Mikasa's existing MusicPlayerController
- * (dual ExoPlayer 3-second crossfade + SABR MediaPlaybackService).
- */
 object PlayerConnection {
     val playerState: StateFlow<PlayerUiState>
         get() = MusicPlayerController.playerState
+
+    val mediaMetadata: StateFlow<MediaMetadata?>
+        get() = MutableStateFlow(MusicPlayerController.playerState.value.currentTrack?.toMediaMetadata())
+
+    val currentLyrics: Flow<LyricsEntity?> = flowOf(null)
+
+    val currentSong: Flow<Song?>
+        get() = MusicPlayerController.playerState.map { it.currentTrack?.toSong() }
+
+    val player: PlayerFacade = PlayerFacade
+
+    object PlayerFacade {
+        val duration: Long get() = MusicPlayerController.playerState.value.durationMs
+        val currentPosition: Long get() = MusicPlayerController.playerState.value.positionMs
+        val isPlaying: Boolean get() = MusicPlayerController.playerState.value.isPlaying
+    }
 
     fun playQueue(queue: Queue) {
         if (queue.tracks.isEmpty()) return

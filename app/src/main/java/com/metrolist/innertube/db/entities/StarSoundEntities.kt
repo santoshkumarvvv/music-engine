@@ -20,6 +20,8 @@ sealed class LocalItem {
     abstract val thumbnailUrl: String?
 }
 
+const val LYRICS_OFFSET_BIAS_MS: Long = 0L
+
 @Entity(tableName = "song")
 data class SongEntity(
     @PrimaryKey val id: String,
@@ -37,17 +39,21 @@ data class SongEntity(
     val isVideo: Boolean = false,
     val isEpisode: Boolean = false,
     val artistBrowseId: String? = null,
-)
+) {
+    val effectiveLyricsOffset: Long get() = LYRICS_OFFSET_BIAS_MS
+}
 
 data class Song(
     @Embedded val song: SongEntity,
     @Ignore val sourceTrack: TrackItem? = null,
+    @Ignore val artists: List<ArtistEntity> = emptyList(),
 ) : LocalItem() {
-    constructor(song: SongEntity) : this(song, null)
+    constructor(song: SongEntity) : this(song, null, emptyList())
 
     override val id: String get() = song.id
     override val title: String get() = song.title
     override val thumbnailUrl: String? get() = song.thumbnailUrl
+    val romanizeLyrics: Boolean get() = true
 
     fun toTrackItem(): TrackItem = sourceTrack ?: TrackItem(
         videoId = song.id,
@@ -77,8 +83,9 @@ data class AlbumEntity(
 data class Album(
     @Embedded val album: AlbumEntity,
     @Ignore val sourceCard: AlbumCardData? = null,
+    @Ignore val artists: List<ArtistEntity> = emptyList(),
 ) : LocalItem() {
-    constructor(album: AlbumEntity) : this(album, null)
+    constructor(album: AlbumEntity) : this(album, null, emptyList())
 
     override val id: String get() = album.id
     override val title: String get() = album.title
@@ -102,7 +109,9 @@ data class ArtistEntity(
     val channelId: String? = null,
     val bookmarkedAt: Long? = null,
     val lastUpdateTime: Long = System.currentTimeMillis(),
-)
+) {
+    val isPodcastChannel: Boolean get() = false
+}
 
 data class Artist(
     @Embedded val artist: ArtistEntity,

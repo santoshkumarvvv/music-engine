@@ -71,6 +71,12 @@ val ColorScheme.strokeItemSoft: Color
 val ColorScheme.fillSelected: Color
     get() = MikasaColors.SurfaceActiveGold
 
+val ColorScheme.fillSubtle: Color
+    get() = MikasaColors.SurfaceCard
+
+val ColorScheme.strokeHairline: Color
+    get() = MikasaColors.BorderItemSoft
+
 fun folioTypewriterFontFamily(): FontFamily = IBMPlexMonoFontFamily
 
 private val MikasaDarkColorScheme = darkColorScheme(

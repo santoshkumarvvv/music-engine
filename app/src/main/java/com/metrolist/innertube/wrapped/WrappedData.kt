@@ -13,6 +13,6 @@ object WrappedRepository {
         MessagePair(601L..Long.MAX_VALUE, "Non-stop rotation…", "Music was the soundtrack to your year."),
     )
 
-    fun messageForMinutes(minutes: Long): MessagePair =
+    fun getMessage(minutes: Long): MessagePair =
         minutesMessages.firstOrNull { minutes in it.range } ?: minutesMessages.last()
 }

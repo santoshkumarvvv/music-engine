@@ -43,6 +43,9 @@ object IrideFolio {
     val ShelfItemFontSize = 15.sp
     val ShelfDetailFontSize = 12.5.sp
     val ShelfLabelFontSize = 13.sp
+    val DialogTitleFontSize = 20.sp
+    val DialogCornerRadius: Dp = 20.dp
+    val DialogContentPadding: Dp = 20.dp
 
     const val TopScrimOpacity = 1f
 

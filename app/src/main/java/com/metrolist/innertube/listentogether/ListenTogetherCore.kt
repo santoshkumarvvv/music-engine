@@ -51,7 +51,8 @@ object ListenTogetherManager {
     val roomCode: StateFlow<String?> = _roomCode.asStateFlow()
 
     private val _isHost = MutableStateFlow(false)
-    val isHost: StateFlow<Boolean> = _isHost.asStateFlow()
+    val isHostFlow: StateFlow<Boolean> = _isHost.asStateFlow()
+    val isHost: Boolean get() = _isHost.value
 
     val isInRoom: Boolean get() = _roomCode.value != null
 

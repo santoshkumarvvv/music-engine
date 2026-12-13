@@ -16,6 +16,14 @@ data class WatchEndpoint(
 }
 
 @Serializable
+sealed class YTItem {
+    abstract val id: String
+    abstract val title: String
+    abstract val thumbnail: String?
+    abstract val explicit: Boolean
+}
+
+@Serializable
 data class Artist(
     val name: String,
     val id: String? = null,
@@ -29,17 +37,50 @@ data class Album(
 
 @Serializable
 data class SongItem(
-    val id: String,
-    val title: String,
+    override val id: String,
+    override val title: String,
     val artists: List<Artist>,
     val album: Album? = null,
     val duration: Int? = null,
-    val thumbnail: String = "",
-    val explicit: Boolean = false,
+    override val thumbnail: String = "",
+    override val explicit: Boolean = false,
     val isEpisode: Boolean = false,
     val musicVideoType: String? = null,
-)
+) : YTItem()
+
+@Serializable
+data class AlbumItem(
+    val browseId: String,
+    val playlistId: String = "",
+    override val id: String = browseId,
+    override val title: String,
+    val artists: List<Artist>? = null,
+    val year: Int? = null,
+    override val thumbnail: String = "",
+    override val explicit: Boolean = false,
+    val albumType: String? = null,
+) : YTItem()
+
+@Serializable
+data class ArtistItem(
+    override val id: String,
+    override val title: String,
+    override val thumbnail: String? = null,
+    override val explicit: Boolean = false,
+    val isProfile: Boolean = false,
+) : YTItem()
+
+@Serializable
+data class PlaylistItem(
+    override val id: String,
+    override val title: String,
+    val author: Artist? = null,
+    val songCountText: String? = null,
+    override val thumbnail: String? = null,
+    override val explicit: Boolean = false,
+    val isPodcast: Boolean = false,
+) : YTItem()
 
 data class SearchPageResult(
-    val items: List<SongItem>,
+    val items: List<YTItem>,
 )

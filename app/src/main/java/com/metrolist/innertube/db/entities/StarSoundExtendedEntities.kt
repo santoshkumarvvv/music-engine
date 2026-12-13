@@ -83,10 +83,15 @@ data class SongWithStats(
     @Embedded val song: SongEntity,
     val playCount: Int = 0,
     val totalTimeMs: Long = 0L,
-)
+) {
+    val timeListened: Long? get() = totalTimeMs
+    val songCountListened: Int get() = playCount
+}
 
 data class CategoryStats(
     val categoryName: String,
     val songCount: Int,
     val totalPlayTimeMs: Long,
-)
+) {
+    val name: String get() = categoryName
+}

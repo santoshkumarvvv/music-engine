@@ -17,7 +17,8 @@ enum class MixMood(
     WORKOUT("Workout", Color(0xFFFF3B45)),
     PARTY("Party", Color(0xFFE50914)),
     CHILL("Chill", Color(0xFFD91624)),
-    ENERGIZE("Energize", Color(0xFFFF2A35));
+    ENERGY("Energy", Color(0xFFFF2A35)),
+    FEEL_GOOD("Feel good", Color(0xFFFF4D57));
 
     companion object {
         fun fromMixTitle(title: String): MixMood? {
