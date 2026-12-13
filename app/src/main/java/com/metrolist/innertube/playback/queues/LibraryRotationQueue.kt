@@ -1,4 +1,4 @@
-package com.metrolist.innertube.playback.queues
+﻿package com.metrolist.innertube.playback.queues
 
 import androidx.media3.common.MediaItem
 import com.metrolist.innertube.db.MusicDatabase

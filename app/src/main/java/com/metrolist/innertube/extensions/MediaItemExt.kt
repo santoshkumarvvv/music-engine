@@ -1,47 +1,90 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.extensions
 
-import android.net.Uri
+import android.os.Bundle
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
-import com.metrolist.innertube.TrackItem
+import androidx.media3.common.MediaMetadata.MEDIA_TYPE_MUSIC
+import com.metrolist.innertube.innertube.models.SongItem
 import com.metrolist.innertube.db.entities.Song
-import com.metrolist.innertube.db.entities.SongEntity
 import com.metrolist.innertube.models.MediaMetadata
-import com.metrolist.innertube.models.SongItem
 import com.metrolist.innertube.models.toMediaMetadata
 
 val MediaItem.metadata: MediaMetadata?
     get() = localConfiguration?.tag as? MediaMetadata
 
-fun MediaMetadata.toMediaItem(): MediaItem =
-    MediaItem.Builder()
-        .setMediaId(id)
-        .setUri(Uri.parse("https://music.youtube.com/watch?v=$id"))
-        .setTag(this)
-        .setMediaMetadata(
-            androidx.media3.common.MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artists.joinToString { it.name }.ifBlank { artist })
-                .setAlbumTitle(album?.title ?: albumName)
-                .build()
-        )
-        .build()
-
-fun SongItem.toMediaItem(): MediaItem = toMediaMetadata().toMediaItem()
-
-fun Song.toMediaItem(): MediaItem = toMediaMetadata().toMediaItem()
-
-fun SongEntity.toMediaItem(): MediaItem = Song(this).toMediaItem()
-
-fun MediaItem.toTrackItem(): TrackItem {
-    val meta = metadata
-    return TrackItem(
-        videoId = meta?.id ?: mediaId,
-        title = meta?.title ?: mediaMetadata.title?.toString().orEmpty().ifBlank { "Track" },
-        artist = meta?.artists?.joinToString(" • ") { it.name }?.ifBlank { meta.artist }
-            ?: mediaMetadata.artist?.toString().orEmpty().ifBlank { "YouTube Music" },
-        thumbnail = meta?.thumbnailUrl,
-        duration = meta?.durationText ?: "--:--",
-        albumName = meta?.album?.title ?: meta?.albumName,
-        artistBrowseId = meta?.artistBrowseId,
+fun Song.toMediaItem() = MediaItem.Builder()
+    .setMediaId(song.id)
+    .setUri(song.id)
+    .setCustomCacheKey(song.id)
+    .setTag(toMediaMetadata())
+    .setMediaMetadata(
+        androidx.media3.common.MediaMetadata.Builder()
+            .setTitle(song.title)
+            .setSubtitle(orderedArtists.joinToString { it.name })
+            .setArtist(orderedArtists.joinToString { it.name })
+            .setArtworkUri(song.thumbnailUrl?.toUri())
+            .setAlbumTitle(song.albumName)
+            .setAlbumArtist(orderedArtists.firstOrNull()?.name)
+            .setDisplayTitle(song.title)
+            .setMediaType(MEDIA_TYPE_MUSIC)
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(Bundle().apply {
+                putString("artwork_uri", song.thumbnailUrl)
+            })
+            .build()
     )
-}
+    .build()
+
+fun SongItem.toMediaItem() = MediaItem.Builder()
+    .setMediaId(id)
+    .setUri(id)
+    .setCustomCacheKey(id)
+    .setTag(toMediaMetadata())
+    .setMediaMetadata(
+        androidx.media3.common.MediaMetadata.Builder()
+            .setTitle(title)
+            .setSubtitle(artists.joinToString { it.name })
+            .setArtist(artists.joinToString { it.name })
+            .setArtworkUri(thumbnail.toUri())
+            .setAlbumTitle(album?.name)
+            .setAlbumArtist(artists.firstOrNull()?.name)
+            .setDisplayTitle(title)
+            .setMediaType(MEDIA_TYPE_MUSIC)
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(Bundle().apply {
+                putString("artwork_uri", thumbnail)
+            })
+            .build()
+    )
+    .build()
+
+fun MediaMetadata.toMediaItem() = MediaItem.Builder()
+    .setMediaId(id)
+    .setUri(id)
+    .setCustomCacheKey(id)
+    .setTag(this)
+    .setMediaMetadata(
+        androidx.media3.common.MediaMetadata.Builder()
+            .setTitle(title)
+            .setSubtitle(artists.joinToString { it.name })
+            .setArtist(artists.joinToString { it.name })
+            .setArtworkUri(thumbnailUrl?.toUri())
+            .setAlbumTitle(album?.title)
+            .setAlbumArtist(artists.firstOrNull()?.name)
+            .setDisplayTitle(title)
+            .setMediaType(MEDIA_TYPE_MUSIC)
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(Bundle().apply {
+                thumbnailUrl?.let { putString("artwork_uri", it) }
+            })
+            .build()
+    )
+    .build()

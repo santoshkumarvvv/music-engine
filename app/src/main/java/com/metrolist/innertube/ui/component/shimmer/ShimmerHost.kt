@@ -1,37 +1,75 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.ui.component.shimmer
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.metrolist.innertube.ui.theme.FolioShape
-import com.metrolist.innertube.ui.theme.MikasaColors
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import com.valentinilk.shimmer.defaultShimmerTheme
+import com.valentinilk.shimmer.shimmer
+import com.metrolist.innertube.ui.utils.rememberReducedMotion
 
 @Composable
 fun ShimmerHost(
     modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    showGradient: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier = modifier, content = content)
-}
+    val baseModifier = if (rememberReducedMotion()) modifier else modifier
+        .shimmer()
+        .graphicsLayer(alpha = 0.99f)
 
-@Composable
-fun TextPlaceholder(
-    modifier: Modifier = Modifier,
-    height: Dp = 20.dp,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth(0.75f)
-            .height(height)
-            .clip(FolioShape(6.dp))
-            .background(MikasaColors.SkeletonBase),
+    Column(
+        horizontalAlignment = horizontalAlignment,
+        verticalArrangement = verticalArrangement,
+        modifier = if (showGradient) {
+            baseModifier.drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent)),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+        } else {
+            baseModifier
+        },
+        content = content,
     )
 }
+
+val ShimmerTheme =
+    defaultShimmerTheme.copy(
+        animationSpec =
+        infiniteRepeatable(
+            animation =
+            tween(
+                durationMillis = 800,
+                easing = LinearEasing,
+                delayMillis = 250,
+            ),
+            repeatMode = RepeatMode.Restart,
+        ),
+        shaderColors =
+        listOf(
+            Color.Unspecified.copy(alpha = 0.25f),
+            Color.Unspecified.copy(alpha = 0.50f),
+            Color.Unspecified.copy(alpha = 0.25f),
+        ),
+    )

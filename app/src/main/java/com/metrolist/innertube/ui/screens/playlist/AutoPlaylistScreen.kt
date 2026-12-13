@@ -75,7 +75,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
-import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.innertube.YouTube
 import com.metrolist.innertube.LocalDownloadUtil
 import com.metrolist.innertube.LocalListenTogetherManager
 import com.metrolist.innertube.LocalPlayerAwareWindowInsets

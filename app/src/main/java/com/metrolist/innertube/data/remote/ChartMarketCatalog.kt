@@ -5,21 +5,7 @@ import org.jsoup.Jsoup
 import java.util.Locale
 
 @Serializable
-data class ChartMarketCatalog(val codes: List<String>, val checkedAt: Long) {
-    companion object {
-        val markets: List<com.metrolist.innertube.models.ChartMarket> = listOf(
-            com.metrolist.innertube.models.ChartMarket("global", "Top 100 · Global", "Worldwide chart"),
-            com.metrolist.innertube.models.ChartMarket("in", "Top 100 · India", "Trending in India"),
-            com.metrolist.innertube.models.ChartMarket("us", "Top 100 · United States", "US chart"),
-            com.metrolist.innertube.models.ChartMarket("gb", "Top 100 · United Kingdom", "UK chart"),
-            com.metrolist.innertube.models.ChartMarket("jp", "Top 100 · Japan", "Japan chart"),
-            com.metrolist.innertube.models.ChartMarket("br", "Top 100 · Brazil", "Brazil chart"),
-            com.metrolist.innertube.models.ChartMarket("de", "Top 100 · Germany", "Germany chart"),
-            com.metrolist.innertube.models.ChartMarket("fr", "Top 100 · France", "France chart"),
-        )
-        fun byCode(code: String) = markets.firstOrNull { it.code.equals(code, ignoreCase = true) }
-    }
-}
+data class ChartMarketCatalog(val codes: List<String>, val checkedAt: Long)
 
 object ChartMarkets {
     const val INDEX_URL = "https://kworb.net/spotify/"

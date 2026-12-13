@@ -22,11 +22,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.metrolist.innertube.LocalDatabase
-import com.metrolist.innertube.models.YTItem
-import com.metrolist.innertube.models.AlbumItem
-import com.metrolist.innertube.models.ArtistItem
-import com.metrolist.innertube.models.SongItem
-import com.metrolist.innertube.models.PlaylistItem
+import com.metrolist.innertube.innertube.models.YTItem
+import com.metrolist.innertube.innertube.models.AlbumItem
+import com.metrolist.innertube.innertube.models.ArtistItem
+import com.metrolist.innertube.innertube.models.SongItem
+import com.metrolist.innertube.innertube.models.PlaylistItem
 import com.metrolist.innertube.R
 import com.metrolist.innertube.ui.component.IrideFolioScrollbar
 import com.metrolist.innertube.ui.component.IrideFolioSecondaryButton

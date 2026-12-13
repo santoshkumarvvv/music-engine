@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.metrolist.innertube.utils.parseCookieString
+import com.metrolist.innertube.innertube.utils.parseCookieString
 import com.metrolist.innertube.BuildConfig
 import com.metrolist.innertube.LocalPlayerAwareWindowInsets
 import com.metrolist.innertube.R

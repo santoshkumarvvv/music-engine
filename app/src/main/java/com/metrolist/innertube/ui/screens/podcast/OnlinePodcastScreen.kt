@@ -58,7 +58,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import com.metrolist.innertube.models.PodcastItem
+import com.metrolist.innertube.innertube.models.PodcastItem
 import com.metrolist.innertube.LocalDatabase
 import com.metrolist.innertube.LocalPlayerAwareWindowInsets
 import com.metrolist.innertube.LocalPlayerConnection

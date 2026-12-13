@@ -108,7 +108,7 @@ import com.metrolist.innertube.ui.component.iridePageTitleTextStyle
 import com.metrolist.innertube.ui.component.rememberRubberBandPull
 import com.metrolist.innertube.ui.component.rememberArtistArtworkLoader
 import com.metrolist.innertube.ui.component.ArtistArtworkRequest
-import com.metrolist.innertube.models.ArtistItem
+import com.metrolist.innertube.innertube.models.ArtistItem
 import com.metrolist.innertube.ui.utils.resize
 import com.metrolist.innertube.ui.theme.IBMPlexMonoFontFamily
 import com.metrolist.innertube.ui.theme.fillSubtle

@@ -1,7 +1,7 @@
 package com.metrolist.innertube.data.remote
 
-import com.metrolist.innertube.models.SongItem
-import com.metrolist.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
+import com.metrolist.innertube.innertube.models.SongItem
+import com.metrolist.innertube.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
 import kotlinx.serialization.Serializable
 import org.jsoup.Jsoup
 import java.text.Normalizer

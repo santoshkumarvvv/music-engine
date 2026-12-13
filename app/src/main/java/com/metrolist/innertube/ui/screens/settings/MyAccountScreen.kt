@@ -54,8 +54,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.utils.parseCookieString
+import com.metrolist.innertube.innertube.YouTube
+import com.metrolist.innertube.innertube.utils.parseCookieString
 import com.metrolist.innertube.LocalPlayerAwareWindowInsets
 import com.metrolist.innertube.LocalPlayerConnection
 import com.metrolist.innertube.R

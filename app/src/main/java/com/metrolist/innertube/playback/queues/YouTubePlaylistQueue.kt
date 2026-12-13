@@ -6,8 +6,8 @@
 package com.metrolist.innertube.playback.queues
 
 import androidx.media3.common.MediaItem
-import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.innertube.YouTube
+import com.metrolist.innertube.innertube.models.SongItem
 import com.metrolist.innertube.extensions.toMediaItem
 import com.metrolist.innertube.models.MediaMetadata
 import kotlinx.coroutines.Dispatchers.IO

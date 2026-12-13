@@ -51,10 +51,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavController
-import com.metrolist.innertube.models.WatchEndpoint
-import com.metrolist.innertube.models.ArtistItem
-import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.utils.YouTubeUrlParser
+import com.metrolist.innertube.innertube.models.WatchEndpoint
+import com.metrolist.innertube.innertube.models.ArtistItem
+import com.metrolist.innertube.innertube.YouTube
+import com.metrolist.innertube.innertube.utils.YouTubeUrlParser
 import com.metrolist.innertube.LocalDatabase
 import com.metrolist.innertube.LocalIsPlayerExpanded
 import com.metrolist.innertube.LocalPlayerConnection

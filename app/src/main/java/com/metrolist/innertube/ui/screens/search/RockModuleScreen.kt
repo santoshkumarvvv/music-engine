@@ -15,9 +15,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import com.metrolist.innertube.models.PlaylistItem
-import com.metrolist.innertube.models.SongItem
-import com.metrolist.innertube.models.WatchEndpoint
+import com.metrolist.innertube.innertube.models.PlaylistItem
+import com.metrolist.innertube.innertube.models.SongItem
+import com.metrolist.innertube.innertube.models.WatchEndpoint
 import com.metrolist.innertube.LocalPlayerAwareWindowInsets
 import com.metrolist.innertube.LocalPlayerConnection
 import com.metrolist.innertube.R

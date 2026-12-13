@@ -1,246 +1,331 @@
+/** Metrolist Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors */
 package com.metrolist.innertube.ui.screens.wrapped
 
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import com.metrolist.innertube.MusicPlayerController
-import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.db.MusicDatabase
-import com.metrolist.innertube.ui.component.CarouselPageIndicator
-import com.metrolist.innertube.ui.component.IrideFolioPrimaryButton
-import com.metrolist.innertube.ui.theme.AntonFontFamily
-import com.metrolist.innertube.ui.theme.FolioShape
-import com.metrolist.innertube.ui.theme.MikasaColors
-import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
-import com.metrolist.innertube.ui.theme.textPrimary
-import com.metrolist.innertube.ui.theme.textSecondary
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavController
+import com.metrolist.innertube.R
+import com.metrolist.innertube.ui.component.gestureNavigationEnabled
+import com.metrolist.innertube.ui.component.IridePageHeaderLayout
+import com.metrolist.innertube.ui.screens.wrapped.pages.ConclusionPage
+import com.metrolist.innertube.ui.screens.wrapped.pages.PlaylistPage
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedIntro
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedMinutesScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedMinutesTease
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTop5AlbumsScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTop5ArtistsScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTop5SongsScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTopAlbumScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTopArtistScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTopSongScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTotalAlbumsScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTotalArtistsScreen
+import com.metrolist.innertube.ui.screens.wrapped.pages.WrappedTotalSongsScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
-/**
- * StarSound Wrapped suite: WrappedConstants, WrappedData, WrappedState, WrappedManager,
- * WrappedAudioService, WrappedViewModel (@HiltViewModel), and interactive WrappedScreen pager.
- */
-object WrappedConstants {
-    const val YEAR = 2026
-    const val PAGE_COUNT = 4
-}
+sealed class WrappedScreenType {
+    object Welcome : WrappedScreenType()
 
-data class WrappedState(
-    val totalPlays: Int = 0,
-    val starredCount: Int = 0,
-    val topTrack: TrackItem? = null,
-    val topArtist: String = "Mikasa",
-)
+    object MinutesTease : WrappedScreenType()
 
-object WrappedManager {
-    fun summarize(plays: Int, starred: List<TrackItem>): WrappedState {
-        val topArtist = starred
-            .groupingBy { it.artist.substringBefore("•").trim() }
-            .eachCount()
-            .maxByOrNull { it.value }
-            ?.key
-            ?: "Mikasa"
-        return WrappedState(
-            totalPlays = plays,
-            starredCount = starred.size,
-            topTrack = starred.firstOrNull(),
-            topArtist = topArtist,
-        )
-    }
-}
+    object MinutesReveal : WrappedScreenType()
 
-object WrappedAudioService {
-    fun previewTrack(track: TrackItem?) {
-        if (track != null) MusicPlayerController.playQueue(listOf(track), 0)
-    }
-}
+    object TotalSongs : WrappedScreenType()
 
-@HiltViewModel
-class WrappedViewModel @Inject constructor(
-    database: MusicDatabase,
-) : ViewModel() {
+    object TopSongReveal : WrappedScreenType()
 
-    val state: StateFlow<WrappedState> = combine(
-        database.playEventCountSince(0L),
-        MusicPlayerController.starredTracks,
-    ) { plays, starred ->
-        WrappedManager.summarize(plays, starred)
-    }.stateIn(viewModelScope, SharingStarted.Lazily, WrappedState())
+    object Top5Songs : WrappedScreenType()
+
+    object TotalAlbums : WrappedScreenType()
+
+    object TopAlbumReveal : WrappedScreenType()
+
+    object Top5Albums : WrappedScreenType()
+
+    object TotalArtists : WrappedScreenType()
+
+    object TopArtistReveal : WrappedScreenType()
+
+    object Top5Artists : WrappedScreenType()
+
+    object Playlist : WrappedScreenType()
+
+    object Conclusion : WrappedScreenType()
 }
 
 @Composable
-fun WrappedScreen(
-    bottomContentPadding: Dp,
-    onClose: () -> Unit,
-    viewModel: WrappedViewModel = hiltViewModel(),
-) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    val pagerState = rememberPagerState(pageCount = { WrappedConstants.PAGE_COUNT })
+fun WrappedScreen(navController: NavController) {
+    val context = LocalContext.current
+    val manager = remember { provideWrappedManager(context) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFF28060B), MikasaColors.PureBlack, Color(0xFF140407)))
-            )
-            .padding(bottom = bottomContentPadding + 20.dp),
+    CompositionLocalProvider(LocalWrappedManager provides manager) {
+        WrappedScreenContent(navController = navController)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun WrappedScreenContent(navController: NavController) {
+    val onClose: () -> Unit = {
+        navController.previousBackStackEntry?.savedStateHandle?.set("wrapped_seen", true)
+        navController.popBackStack()
+    }
+    BackHandler(onBack = onClose)
+
+    val messagePairSaver =
+        Saver<MessagePair, List<Any>>(
+            save = { listOf(it.range.first, it.range.last, it.tease, it.reveal) },
+            restore = {
+                MessagePair(
+                    range = (it[0] as Long)..(it[1] as Long),
+                    tease = it[2] as String,
+                    reveal = it[3] as String,
+                )
+            },
+        )
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val manager = LocalWrappedManager.current
+    val audioService = remember { WrappedAudioService(view.context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(Unit) {
+        val window = (view.context as android.app.Activity).window
+        val insetsController = WindowCompat.getInsetsController(window, view)
+        insetsController.hide(WindowInsetsCompat.Type.systemBars())
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    audioService.pause()
+                }
+
+                Lifecycle.Event.ON_RESUME -> {
+                    audioService.resume()
+                }
+
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            insetsController.show(WindowInsetsCompat.Type.systemBars())
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            audioService.release()
+        }
+    }
+
+    val screens = remember {
+        listOf(
+            WrappedScreenType.Welcome,
+            WrappedScreenType.MinutesTease,
+            WrappedScreenType.MinutesReveal,
+            WrappedScreenType.TotalSongs,
+            WrappedScreenType.TopSongReveal,
+            WrappedScreenType.Top5Songs,
+            WrappedScreenType.TotalAlbums,
+            WrappedScreenType.TopAlbumReveal,
+            WrappedScreenType.Top5Albums,
+            WrappedScreenType.TotalArtists,
+            WrappedScreenType.TopArtistReveal,
+            WrappedScreenType.Top5Artists,
+            WrappedScreenType.Playlist,
+            WrappedScreenType.Conclusion,
+        )
+    }
+    val pagerState = rememberPagerState(pageCount = { screens.size })
+    val state by manager.state.collectAsState()
+    val isMuted by audioService.isMuted.collectAsState()
+    val messagePair =
+        rememberSaveable(state.totalMinutes, saver = messagePairSaver) {
+            WrappedRepository.getMessage(state.totalMinutes)
+        }
+
+    LaunchedEffect(Unit) {
+        manager.prepare()
+    }
+
+    LaunchedEffect(pagerState, state.trackMap) {
+        if (state.trackMap.isEmpty()) return@LaunchedEffect
+
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                val screen = screens.getOrNull(page)
+                audioService.playTrack(state.trackMap[screen])
+            }
+    }
+
+    IridePageHeaderLayout(
+        title = "Wrapped",
+        scrollState = pagerState,
+        scrollOffset = {
+            ((pagerState.currentPage + pagerState.currentPageOffsetFraction) *
+                    (pagerState.layoutInfo.pageSize + pagerState.layoutInfo.pageSpacing))
+                .toInt()
+        },
+        navigationIcon = if (gestureNavigationEnabled() && !(false)) null else ({
+            IconButton(onClick = onClose) {
+                Icon(
+                    painterResource(R.drawable.arrow_back),
+                    stringResource(R.string.back_button_desc),
+                    tint = Color.White,
+                )
+            }
+        }),
+        actions = {
+            IconButton(onClick = { audioService.toggleMute() }) {
+                val icon = if (isMuted) R.drawable.volume_off else R.drawable.volume_up
+                Icon(painterResource(icon), "Mute", tint = Color.White)
+            }
+        },
+        modifier = Modifier.fillMaxSize().background(Color.Black),
     ) {
-        HorizontalPager(
+        VerticalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                when (page) {
-                    0 -> {
-                        Text(
-                            text = "EDITION ${WrappedConstants.YEAR}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = folioTypewriterFontFamily(),
-                                letterSpacing = 1.6.sp,
-                            ),
-                            color = MikasaColors.RedBright,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "WRAPPED",
-                            fontFamily = AntonFontFamily,
-                            fontSize = 62.sp,
-                            color = MaterialTheme.colorScheme.textPrimary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = "Your Mikasa listening recap · Swipe to explore",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = folioTypewriterFontFamily()),
-                            color = MaterialTheme.colorScheme.textSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    1 -> {
-                        Text(
-                            text = "TOP ARTIST",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = folioTypewriterFontFamily(),
-                                letterSpacing = 1.4.sp,
-                            ),
-                            color = MikasaColors.RedBright,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = state.topArtist,
-                            fontFamily = AntonFontFamily,
-                            fontSize = 46.sp,
-                            color = Color.White,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    2 -> {
-                        Text(
-                            text = "YOUR NUMBERS",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = folioTypewriterFontFamily(),
-                                letterSpacing = 1.4.sp,
-                            ),
-                            color = MikasaColors.RedBright,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Surface(
-                            shape = FolioShape(18.dp),
-                            color = Color(0xCC0D0A0C),
-                            border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(22.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("${state.totalPlays}", fontFamily = AntonFontFamily, fontSize = 40.sp, color = Color.White)
-                                    Text("PLAYS", style = MaterialTheme.typography.labelSmall.copy(fontFamily = folioTypewriterFontFamily()), color = MikasaColors.RedSoft)
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("${state.starredCount}", fontFamily = AntonFontFamily, fontSize = 40.sp, color = Color.White)
-                                    Text("STARRED", style = MaterialTheme.typography.labelSmall.copy(fontFamily = folioTypewriterFontFamily()), color = MikasaColors.RedSoft)
-                                }
-                            }
-                        }
-                    }
-                    else -> {
-                        Text(
-                            text = "THAT'S A WRAP",
-                            fontFamily = AntonFontFamily,
-                            fontSize = 48.sp,
-                            color = Color.White,
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        IrideFolioPrimaryButton(onClick = onClose) {
-                            Text("Back to Mikasa", fontFamily = folioTypewriterFontFamily(), fontWeight = FontWeight.Bold)
-                        }
-                    }
+            when (screens[page]) {
+                is WrappedScreenType.Welcome -> {
+                    WrappedIntro { scope.launch { pagerState.animateScrollToPage(page = 1) } }
                 }
-            }
-        }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            CarouselPageIndicator(pageCount = WrappedConstants.PAGE_COUNT, currentPage = pagerState.currentPage)
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                onClick = onClose,
-                shape = CircleShape,
-                color = Color(0x88000000),
-                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f)),
-            ) {
-                Text(
-                    text = "Close",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = folioTypewriterFontFamily()),
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                )
+                is WrappedScreenType.MinutesTease -> {
+                    WrappedMinutesTease(
+                        messagePair = messagePair,
+                        onNavigateForward = {
+                            scope.launch { pagerState.animateScrollToPage(page = 2) }
+                        },
+                        isDataReady = state.isDataReady,
+                    )
+                }
+
+                is WrappedScreenType.MinutesReveal -> {
+                    WrappedMinutesScreen(
+                        messagePair = messagePair,
+                        totalMinutes = state.totalMinutes,
+                        isVisible =
+                            pagerState.currentPage ==
+                                screens.indexOf(WrappedScreenType.MinutesReveal),
+                    )
+                }
+
+                is WrappedScreenType.TotalSongs -> {
+                    WrappedTotalSongsScreen(
+                        uniqueSongCount = state.uniqueSongCount,
+                        isVisible =
+                            pagerState.currentPage == screens.indexOf(WrappedScreenType.TotalSongs),
+                    )
+                }
+
+                is WrappedScreenType.TopSongReveal -> {
+                    WrappedTopSongScreen(
+                        topSong = state.topSongs.firstOrNull(),
+                        isVisible =
+                            pagerState.currentPage ==
+                                screens.indexOf(WrappedScreenType.TopSongReveal),
+                    )
+                }
+
+                is WrappedScreenType.Top5Songs -> {
+                    WrappedTop5SongsScreen(
+                        topSongs = state.topSongs.take(5),
+                        isVisible =
+                            pagerState.currentPage == screens.indexOf(WrappedScreenType.Top5Songs),
+                    )
+                }
+
+                is WrappedScreenType.TotalAlbums -> {
+                    WrappedTotalAlbumsScreen(
+                        uniqueAlbumCount = state.totalAlbums,
+                        isVisible =
+                            pagerState.currentPage ==
+                                screens.indexOf(WrappedScreenType.TotalAlbums),
+                    )
+                }
+
+                is WrappedScreenType.TopAlbumReveal -> {
+                    WrappedTopAlbumScreen(
+                        topAlbum = state.topAlbum,
+                        isVisible =
+                            pagerState.currentPage ==
+                                screens.indexOf(WrappedScreenType.TopAlbumReveal),
+                    )
+                }
+
+                is WrappedScreenType.Top5Albums -> {
+                    WrappedTop5AlbumsScreen(
+                        topAlbums = state.top5Albums,
+                        isVisible =
+                            pagerState.currentPage == screens.indexOf(WrappedScreenType.Top5Albums),
+                    )
+                }
+
+                is WrappedScreenType.TotalArtists -> {
+                    WrappedTotalArtistsScreen(
+                        uniqueArtistCount = state.uniqueArtistCount,
+                        isVisible =
+                            pagerState.currentPage ==
+                                screens.indexOf(WrappedScreenType.TotalArtists),
+                    )
+                }
+
+                is WrappedScreenType.TopArtistReveal -> {
+                    WrappedTopArtistScreen(
+                        topArtist = state.topArtists.firstOrNull(),
+                        isVisible =
+                            pagerState.currentPage ==
+                                screens.indexOf(WrappedScreenType.TopArtistReveal),
+                    )
+                }
+
+                is WrappedScreenType.Top5Artists -> {
+                    WrappedTop5ArtistsScreen(
+                        topArtists = state.topArtists,
+                        isVisible =
+                            pagerState.currentPage ==
+                                screens.indexOf(WrappedScreenType.Top5Artists),
+                    )
+                }
+
+                is WrappedScreenType.Playlist -> {
+                    PlaylistPage()
+                }
+
+                is WrappedScreenType.Conclusion -> {
+                    ConclusionPage(onClose = onClose)
+                }
             }
         }
     }

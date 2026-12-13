@@ -2,8 +2,8 @@ package com.metrolist.innertube.repository
 
 import android.content.Context
 import android.util.AtomicFile
-import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.innertube.YouTube
+import com.metrolist.innertube.innertube.models.SongItem
 import com.metrolist.innertube.data.remote.ChartMarket
 import com.metrolist.innertube.data.remote.ChartTrack
 import com.metrolist.innertube.data.remote.ChartTrackMatcher

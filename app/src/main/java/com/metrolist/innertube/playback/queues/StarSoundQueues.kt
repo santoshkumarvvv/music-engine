@@ -1,42 +1,34 @@
 package com.metrolist.innertube.playback.queues
 
 import com.metrolist.innertube.TrackItem
+import com.metrolist.innertube.extensions.toMediaItem
 import com.metrolist.innertube.models.MediaMetadata
-import com.metrolist.innertube.models.WatchEndpoint
 
-sealed interface Queue {
-    val title: String?
-    val tracks: List<TrackItem>
-    val startIndex: Int
-}
-
-data class YouTubeQueue(
-    override val tracks: List<TrackItem>,
-    override val startIndex: Int = 0,
-    val sectionIndex: Int = 0,
-    override val title: String? = null,
-) : Queue {
-    constructor(endpoint: WatchEndpoint, preloadItem: MediaMetadata? = null) : this(
-        tracks = listOfNotNull(
-            preloadItem?.let {
-                TrackItem(
-                    videoId = endpoint.videoId,
-                    title = it.title,
-                    artist = it.artist,
-                    thumbnail = it.thumbnailUrl,
-                    duration = it.durationText,
-                    albumName = it.albumName,
-                    artistBrowseId = it.artistBrowseId,
-                )
-            }
-        ),
-        startIndex = 0,
-        title = preloadItem?.title,
+/**
+ * Non-conflicting bridge adapter mapping Mikasa TrackItem lists onto StarSound's real ListQueue.
+ */
+object StarSoundQueues {
+    fun fromTracks(
+        tracks: List<TrackItem>,
+        title: String? = null,
+        startIndex: Int = 0,
+    ): ListQueue = ListQueue(
+        title = title,
+        items = tracks.map { track ->
+            MediaMetadata(
+                id = track.videoId,
+                title = track.title,
+                artists = listOf(
+                    MediaMetadata.Artist(
+                        id = track.artistBrowseId,
+                        name = track.artist,
+                    )
+                ),
+                duration = -1,
+                thumbnailUrl = track.thumbnail,
+                album = track.albumName?.let { MediaMetadata.Album(id = "", title = it) },
+            ).toMediaItem()
+        },
+        startIndex = startIndex.coerceIn(0, (tracks.size - 1).coerceAtLeast(0)),
     )
 }
-
-data class ListQueue(
-    override val title: String?,
-    override val tracks: List<TrackItem>,
-    override val startIndex: Int = 0,
-) : Queue
