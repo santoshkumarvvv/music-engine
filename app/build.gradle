@@ -22,7 +22,7 @@ android {
         buildConfigField "String", "LASTFM_API_KEY", "\"${lastFmKey}\""
         buildConfigField "String", "LASTFM_SECRET", "\"${lastFmSecret}\""
         buildConfigField "String", "ARCHITECTURE", "\"universal\""
-        buildConfigField "Boolean", "CAST_AVAILABLE", "false"
+        buildConfigField "Boolean", "CAST_AVAILABLE", "true"
         buildConfigField "Boolean", "UPDATER_AVAILABLE", "true"
     }
 
@@ -190,6 +190,10 @@ dependencies {
     implementation 'androidx.media3:media3-ui:1.7.1'
     implementation 'androidx.media3:media3-datasource:1.7.1'
     implementation 'androidx.media3:media3-datasource-okhttp:1.7.1'
+    implementation 'androidx.media3:media3-cast:1.7.1'
+    implementation 'androidx.mediarouter:mediarouter:1.8.1'
+    implementation 'com.google.android.gms:play-services-cast-framework:22.3.0'
+
     implementation 'androidx.media3:media3-session:1.7.1'
 
     // Coil 3 (StarSound UI) + Coil 2 (retained for untouched MusicPlaybackService.kt)
