@@ -3,7 +3,7 @@
  * Licensed under GPL-3.0 | See git history for contributors
  */
 
-package com.metrolist.innertube.wrapped
+package com.metrolist.innertube.ui.screens.wrapped
 
 object WrappedConstants {
     const val YEAR = 2025
