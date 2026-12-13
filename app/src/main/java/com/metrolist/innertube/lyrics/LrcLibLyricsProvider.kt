@@ -1,37 +1,39 @@
-package com.metrolist.innertube.lyrics
-
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.request.get
-import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-
 /**
- * Real LRCLIB live lyrics provider calling https://lrclib.net/api/get via Ktor OkHttp.
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
  */
-object LrcLibLyricsProvider : LyricsProvider {
-    override val name: String = "LrcLib"
 
-    private val client by lazy { HttpClient(OkHttp) }
-    private val json = Json { ignoreUnknownKeys = true }
+package com.metrolist.music.lyrics
+
+import android.content.Context
+import com.metrolist.lrclib.LrcLib
+import com.metrolist.music.constants.EnableLrcLibKey
+import com.metrolist.music.utils.dataStore
+import com.metrolist.music.utils.get
+
+object LrcLibLyricsProvider : LyricsProvider {
+    override val name = "LrcLib"
+
+    override fun isEnabled(context: Context): Boolean = context.dataStore[EnableLrcLibKey] ?: true
 
     override suspend fun getLyrics(
+        context: Context,
         id: String,
         title: String,
         artist: String,
         duration: Int,
-    ): Result<String> = runCatching {
-        val responseText = client.get("https://lrclib.net/api/get") {
-            parameter("track_name", title)
-            parameter("artist_name", artist.substringBefore("•").trim())
-            if (duration > 0) parameter("duration", duration)
-        }.bodyAsText()
-        val obj = json.parseToJsonElement(responseText).jsonObject
-        val synced = obj["syncedLyrics"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-        val plain = obj["plainLyrics"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-        synced ?: plain ?: error("Lyrics unavailable on LrcLib")
+        album: String?,
+    ): Result<String> = LrcLib.getLyrics(title, artist, duration, album)
+
+    override suspend fun getAllLyrics(
+        context: Context,
+        id: String,
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String?,
+        callback: (String) -> Unit,
+    ) {
+        LrcLib.getAllLyrics(title, artist, duration, album, callback)
     }
 }
