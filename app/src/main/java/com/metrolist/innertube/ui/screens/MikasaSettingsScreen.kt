@@ -72,6 +72,12 @@ fun MikasaSettingsScreen(
     onOpenHistory: () -> Unit = {},
     onOpenMoodAndGenres: () -> Unit = {},
     onOpenLocalPlaylist: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {},
+    onOpenRecognition: () -> Unit = {},
+    onOpenStats: () -> Unit = {},
+    onOpenWrapped: () -> Unit = {},
+    onOpenDailyCharts: () -> Unit = {},
+    onOpenSettingsSub: (String) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
 
@@ -142,8 +148,10 @@ fun MikasaSettingsScreen(
                     icon = Icons.Rounded.GraphicEq,
                     iconBg = Color(0xFF3A161B),
                     iconTint = MikasaColors.RedBright,
-                    title = "Playback & Engine",
-                    subtitle = "InnerTubeX v0.14.0 · SABR streaming & QuackJS",
+                    title = "Equalizer & Audio",
+                    subtitle = "5-band Parametric Curve · InnerTubeX SABR",
+                    onClick = onOpenEqualizer,
+                    showChevron = true,
                 )
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.strokeItemSoft,
@@ -153,8 +161,10 @@ fun MikasaSettingsScreen(
                     icon = Icons.Rounded.AutoAwesome,
                     iconBg = Color(0xFF2B1C2E),
                     iconTint = Color(0xFFD6A8FF),
-                    title = "3-Second Crossfade",
-                    subtitle = "Dual ExoPlayer automatic smooth volume ramp",
+                    title = "Music Recognition",
+                    subtitle = "Identify tracks & jump straight to playback",
+                    onClick = onOpenRecognition,
+                    showChevron = true,
                 )
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.strokeItemSoft,
@@ -164,8 +174,36 @@ fun MikasaSettingsScreen(
                     icon = Icons.Rounded.Headphones,
                     iconBg = Color(0xFF1A2D28),
                     iconTint = Color(0xFF7BE0C3),
-                    title = "Background MediaSession",
-                    subtitle = "Foreground playback service + Network WakeLock",
+                    title = "Statistics & Wrapped",
+                    subtitle = "Listening insights, top songs & Reverie recap",
+                    onClick = onOpenStats,
+                    showChevron = true,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.strokeItemSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                SettingsRowItem(
+                    icon = Icons.Rounded.MusicNote,
+                    iconBg = Color(0xFF2A181B),
+                    iconTint = MikasaColors.RedSoft,
+                    title = "World Daily Charts",
+                    subtitle = "Global, India, US, UK, Japan & more",
+                    onClick = onOpenDailyCharts,
+                    showChevron = true,
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.strokeItemSoft,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                SettingsRowItem(
+                    icon = Icons.Rounded.Info,
+                    iconBg = Color(0xFF1B2430),
+                    iconTint = Color(0xFF9AC5FF),
+                    title = "Interface, Player & Privacy",
+                    subtitle = "Theme, playback, backup, Discord & Last.fm",
+                    onClick = { onOpenSettingsSub("interface") },
+                    showChevron = true,
                 )
             }
         }

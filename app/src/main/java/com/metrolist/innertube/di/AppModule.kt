@@ -3,6 +3,7 @@ package com.metrolist.innertube.di
 import android.content.Context
 import com.metrolist.innertube.db.MusicDatabase
 import com.metrolist.innertube.db.daos.DatabaseDao
+import com.metrolist.innertube.db.daos.SpeedDialDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -25,4 +26,8 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabaseDao(database: MusicDatabase): DatabaseDao = database
+
+    @Provides
+    @Singleton
+    fun provideSpeedDialDao(database: MusicDatabase): SpeedDialDao = database.speedDial
 }

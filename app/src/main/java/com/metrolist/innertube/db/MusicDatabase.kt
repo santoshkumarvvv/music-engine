@@ -11,6 +11,7 @@ import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.db.daos.DatabaseDao
+import com.metrolist.innertube.db.daos.SpeedDialDao
 import com.metrolist.innertube.db.entities.AlbumArtistMap
 import com.metrolist.innertube.db.entities.AlbumEntity
 import com.metrolist.innertube.db.entities.ArtistEntity
@@ -18,6 +19,8 @@ import com.metrolist.innertube.db.entities.Event
 import com.metrolist.innertube.db.entities.FormatEntity
 import com.metrolist.innertube.db.entities.LyricsEntity
 import com.metrolist.innertube.db.entities.PlayCountEntity
+import com.metrolist.innertube.db.entities.PlaylistCategoryEntity
+import com.metrolist.innertube.db.entities.PlaylistCategorySongMap
 import com.metrolist.innertube.db.entities.PlaylistEntity
 import com.metrolist.innertube.db.entities.PlaylistSongMap
 import com.metrolist.innertube.db.entities.PodcastEntity
@@ -28,11 +31,13 @@ import com.metrolist.innertube.db.entities.SetVideoIdEntity
 import com.metrolist.innertube.db.entities.SongAlbumMap
 import com.metrolist.innertube.db.entities.SongArtistMap
 import com.metrolist.innertube.db.entities.SongEntity
+import com.metrolist.innertube.db.entities.SortedSongAlbumMap
+import com.metrolist.innertube.db.entities.SortedSongArtistMap
 import com.metrolist.innertube.db.entities.SpeedDialItem
 
 /**
  * Real AndroidX Room SQLite Database ported from Fhox-dev/StarSound (db/MusicDatabase.kt)
- * containing all 18 StarSound @Entity tables, Converters, and real SQLite migrations.
+ * containing all 22 StarSound @Entity tables, Converters, SpeedDialDao, and SQLite migrations.
  */
 @Database(
     entities = [
@@ -44,6 +49,10 @@ import com.metrolist.innertube.db.entities.SpeedDialItem
         SongAlbumMap::class,
         AlbumArtistMap::class,
         PlaylistSongMap::class,
+        PlaylistCategoryEntity::class,
+        PlaylistCategorySongMap::class,
+        SortedSongAlbumMap::class,
+        SortedSongArtistMap::class,
         Event::class,
         PlayCountEntity::class,
         SearchHistory::class,
@@ -55,12 +64,13 @@ import com.metrolist.innertube.db.entities.SpeedDialItem
         SpeedDialItem::class,
         RecognitionHistory::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
 abstract class InternalDatabase : RoomDatabase() {
     abstract fun dao(): DatabaseDao
+    abstract fun speedDialDao(): SpeedDialDao
 
     companion object {
         const val DB_NAME = "mikasa_starsound.db"
@@ -76,20 +86,47 @@ abstract class InternalDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlist_category` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`colorArgb` INTEGER NOT NULL, `position` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlist_category_song_map` (" +
+                        "`categoryId` INTEGER NOT NULL, `songId` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`categoryId`, `songId`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sorted_song_album_map` (" +
+                        "`songId` TEXT NOT NULL, `albumId` TEXT NOT NULL, `index` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`songId`, `albumId`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sorted_song_artist_map` (" +
+                        "`songId` TEXT NOT NULL, `artistId` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`songId`, `artistId`))"
+                )
+            }
+        }
+
         fun newInstance(context: Context): InternalDatabase =
             Room.databaseBuilder(context.applicationContext, InternalDatabase::class.java, DB_NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
     }
 }
 
 /**
- * StarSound MusicDatabase wrapper delegating to real Room InternalDatabase & DatabaseDao.
+ * StarSound MusicDatabase wrapper delegating to real Room InternalDatabase, DatabaseDao & SpeedDialDao.
  */
 class MusicDatabase(
     private val delegate: InternalDatabase,
 ) : DatabaseDao by delegate.dao() {
+
+    val speedDial: SpeedDialDao get() = delegate.speedDialDao()
 
     fun close() = delegate.close()
 
