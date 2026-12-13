@@ -18,7 +18,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21 (targeting Java 17 bytecode)
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -45,6 +45,13 @@ jobs:
           ./gradlew assembleRelease --no-daemon -PversionName="$VER_NAME" -PversionCode="$VER_CODE"
           cp app/build/outputs/apk/release/*-release*.apk app-release.apk
 
+      - name: Verify APK with aapt2 and apksigner
+        run: |
+          BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
+          echo "Using build-tools: $BUILD_TOOLS"
+          "$BUILD_TOOLS/aapt2" dump badging app-release.apk | head -n 20
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app-release.apk
+
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -54,7 +61,7 @@ jobs:
           else
             TAG="v1.0.${{ github.run_number }}"
           fi
-          NOTES="Mikasa Release ${TAG} (branch: ${{ github.ref_name }})\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
+          NOTES="Mikasa Release ${TAG} (branch: ${{ github.ref_name }})\n\nVerified with aapt2 & apksigner.\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
           for attempt in 1 2 3 4 5; do
             if gh release view "$TAG" >/dev/null 2>&1; then
               gh release upload "$TAG" app-release.apk --clobber && exit 0

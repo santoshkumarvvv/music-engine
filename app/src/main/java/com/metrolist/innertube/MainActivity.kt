@@ -68,19 +68,16 @@ import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.components.Settings
 import com.metrolist.innertube.ui.navigation.MikasaNavTab
 import com.metrolist.innertube.ui.navigation.MikasaNavigationBuilder
-import com.metrolist.innertube.ui.player.IrideMp3Player
-import com.metrolist.innertube.ui.player.MiniPlayer
+import com.metrolist.innertube.ui.screens.MikasaPlayerScreen
+import com.metrolist.innertube.ui.components.MikasaMiniPlayer
 import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
 import com.metrolist.innertube.ui.screens.MikasaHomeState
-import com.metrolist.innertube.db.LocalDatabase
 import com.metrolist.innertube.db.MusicDatabase
-import com.metrolist.innertube.playback.LocalPlayerConnection
 import com.metrolist.innertube.playback.PlayerConnection
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
-import com.metrolist.innertube.ui.component.IrideFolio
-import com.metrolist.innertube.ui.menu.LocalMenuState
-import com.metrolist.innertube.ui.menu.MenuState
+import com.metrolist.innertube.ui.component.LocalMenuState
+import com.metrolist.innertube.ui.component.MenuState
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.MikasaTheme
@@ -342,7 +339,7 @@ private fun MikasaAppRoot(
                     val activeTrack = playerState.currentTrack
                     if (activeTrack != null) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            MiniPlayer(
+                            MikasaMiniPlayer(
                                 state = playerState,
                                 isStarred = activeTrack.videoId in starredVideoIds,
                                 onTogglePlayPause = { MusicPlayerController.togglePlayPause() },
@@ -400,7 +397,7 @@ private fun MikasaAppRoot(
     // Expanded Now Playing Sheet (StarSound IrideMp3Player)
     if (showNowPlayingSheet && playerState.currentTrack != null) {
         val current = playerState.currentTrack!!
-        IrideMp3Player(
+        MikasaPlayerScreen(
             state = playerState,
             isStarred = current.videoId in starredVideoIds,
             onDismiss = { showNowPlayingSheet = false },
