@@ -7,42 +7,49 @@ import com.metrolist.innertube.HomePage
 import com.metrolist.innertube.InnerTubeEngine
 import com.metrolist.innertube.SearchResult
 import com.metrolist.innertube.TrackItem
+import com.metrolist.innertube.innertube.models.BrowseEndpoint
+import com.metrolist.innertube.innertube.models.WatchEndpoint
 import com.metrolist.innertubex.pages.SearchFilter
+import java.net.Proxy
 
 /**
- * StarSound :innertube submodule bridge (`YouTube` facade + endpoint & page models)
- * mapping StarSound calls directly onto Mikasa's untouched InnerTubeEngine.kt.
+ * Bridge wiring Mikasa's untouched InnerTubeEngine.kt with the full byte-copied
+ * StarSound InnerTube module (`YouTube`, `InnerTube`, cookie/account/retry/pool/proxy).
  */
-data class WatchEndpoint(
-    val videoId: String,
-    val playlistId: String? = null,
-)
+object InnerTubeModelsBridge {
+    val starSoundClient: YouTube = YouTube
 
-data class BrowseEndpoint(
-    val browseId: String,
-    val params: String? = null,
-)
+    fun configureAccount(
+        cookie: String?,
+        visitorData: String? = null,
+        dataSyncId: String? = null,
+        proxy: Proxy? = null,
+    ) {
+        YouTube.cookie = cookie
+        if (visitorData != null) YouTube.visitorData = visitorData
+        if (dataSyncId != null) YouTube.dataSyncId = dataSyncId
+        YouTube.proxy = proxy
+    }
 
-object YouTube {
-    suspend fun home(params: String? = null): Result<HomePage> =
+    suspend fun mikasaHome(params: String? = null): Result<HomePage> =
         runCatching { InnerTubeEngine.home(params) }
 
-    suspend fun search(query: String, filter: SearchFilter? = null): Result<SearchResult> =
+    suspend fun mikasaSearch(query: String, filter: SearchFilter? = null): Result<SearchResult> =
         runCatching { InnerTubeEngine.search(query, filter) }
 
-    suspend fun artist(browseId: String): Result<ArtistPageData?> =
+    suspend fun mikasaArtist(browseId: String): Result<ArtistPageData?> =
         runCatching { InnerTubeEngine.artist(browseId) }
 
-    suspend fun albumTracks(browseId: String): Result<List<TrackItem>> =
+    suspend fun mikasaAlbumTracks(browseId: String): Result<List<TrackItem>> =
         runCatching { InnerTubeEngine.albumTracks(browseId) }
 
-    suspend fun playlistTracks(playlistId: String): Result<List<TrackItem>> =
+    suspend fun mikasaPlaylistTracks(playlistId: String): Result<List<TrackItem>> =
         runCatching { InnerTubeEngine.playlistTracks(playlistId) }
 
-    suspend fun browseTracks(browseId: String): Result<List<TrackItem>> =
+    suspend fun mikasaBrowseTracks(browseId: String): Result<List<TrackItem>> =
         runCatching { InnerTubeEngine.browseTracks(browseId) }
 }
 
 fun TrackItem.asWatchEndpoint(): WatchEndpoint = WatchEndpoint(videoId = videoId)
-fun ArtistProfile.asBrowseEndpoint(): BrowseEndpoint? = browseId?.let { BrowseEndpoint(it) }
+fun ArtistProfile.asBrowseEndpoint(): BrowseEndpoint? = browseId?.let { BrowseEndpoint(browseId = it) }
 fun AlbumCardData.asBrowseEndpoint(): BrowseEndpoint = BrowseEndpoint(browseId = id)
