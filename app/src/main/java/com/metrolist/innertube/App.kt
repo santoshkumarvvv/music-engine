@@ -99,6 +99,7 @@ open class App :
 
         playerAnchorCache = persistablePlayerAnchor(dataStore.get(PlayerAnchorKey, dismissedAnchor))
         MiniPlayerSnapshotStore.initialize(this)
+        UpdateChecker.schedulePeriodicCheck(this)
         if (!dataStore.get(PersistentQueueKey, true)) MiniPlayerSnapshotStore.update(null)
 
         if (BuildConfig.DEBUG) {

@@ -14,8 +14,8 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 44
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.44"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 48
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.48"
 
         def lastFmKey = System.getenv("LASTFM_API_KEY") ?: ""
         def lastFmSecret = System.getenv("LASTFM_SECRET") ?: ""
@@ -143,6 +143,7 @@ dependencies {
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.media:media:1.7.0'
     implementation 'androidx.datastore:datastore-preferences:1.2.1'
+    implementation 'androidx.work:work-runtime-ktx:2.10.0'
     implementation 'androidx.security:security-crypto:1.1.0-alpha06'
 
     // Real Room SQLite Database (38-50 Migrations)

@@ -163,7 +163,6 @@ import com.metrolist.innertube.constants.DataSyncIdKey
 import com.metrolist.innertube.constants.InnerTubeCookieKey
 import com.metrolist.innertube.constants.OnboardingCompletedKey
 import com.metrolist.innertube.constants.LastUpdateCheckKey
-import com.metrolist.innertube.constants.   PendingUpdateNotesKey
 import com.metrolist.innertube.constants.PendingUpdateTagKey
 import com.metrolist.innertube.constants.PendingUpdateVersionNameKey
 import com.metrolist.innertube.constants.PlayerAnchorKey
@@ -225,6 +224,7 @@ import com.metrolist.innertube.ui.component.LocalScreenFrostBackground
 import com.metrolist.innertube.ui.component.IrideMiniPlayerHeight
 import com.metrolist.innertube.ui.component.IrideMiniPlayerNavigationSpacing
 import com.metrolist.innertube.ui.component.UpdateInterstitialScreen
+import com.metrolist.innertube.ui.component.InAppUpdatePopup
 import com.metrolist.innertube.ui.component.BottomSheetMenu
 import com.metrolist.innertube.ui.component.BottomSheetPage
 import com.metrolist.innertube.ui.component.LocalBottomSheetPageState
@@ -255,7 +255,6 @@ import com.metrolist.innertube.ui.utils.IrideMotion
 import com.metrolist.innertube.ui.utils.rememberReducedMotion
 import com.metrolist.innertube.ui.utils.resetHeightOffset
 import com.metrolist.innertube.utils.SyncUtils
-import com.metrolist.innertube.utils.UpdateDownloadState
 import com.metrolist.innertube.utils.UpdateDownloader
 import com.metrolist.innertube.utils.Updater
 import com.metrolist.innertube.utils.dataStore
@@ -298,7 +297,6 @@ class MainActivity : ComponentActivity() {
         private const val COLD_SESSION_GAP_MS = 8L * 60 * 60 * 1000
 
         /** Cap on the changelog excerpt persisted for the update announcement screen. */
-        private const val MAX_PENDING_UPDATE_NOTES_LENGTH = 2500
     }
 
     @Inject
@@ -421,8 +419,14 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onPause() {
+        UpdateChecker.detachActivity(this)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        UpdateChecker.attachActivity(this)
         lifecycleScope.launch {
             val prefs = dataStore.data.first()
             val cookie = prefs[InnerTubeCookieKey]
@@ -625,90 +629,22 @@ class MainActivity : ComponentActivity() {
                     onLatestVersionNameChange(BuildConfig.VERSION_NAME)
                     return@LaunchedEffect
                 }
-
-                delay(20_000)
-
-                val lastCheckAt = withContext(Dispatchers.IO) { dataStore.get(LastUpdateCheckKey, 0L) }
-                if (System.currentTimeMillis() - lastCheckAt <= Updater.CHECK_INTERVAL_MILLIS) {
-                    onLatestVersionNameChange(BuildConfig.VERSION_NAME)
-                    return@LaunchedEffect
-                }
-
+                UpdateChecker.checkOnAppStart(applicationContext)
                 withContext(Dispatchers.IO) {
-                    Updater.checkForAnyUpdate(forceRefresh = false)
-                        .onSuccess { result ->
-                            val (releaseInfo, hasUpdate) = result
-                            dataStore.edit { prefs ->
-                                prefs[LastUpdateCheckKey] = System.currentTimeMillis()
-                            }
-                            val info = releaseInfo
-                            if (info == null) {
-                                onLatestVersionNameChange(BuildConfig.VERSION_NAME)
-                                return@onSuccess
-                            }
-                            onLatestVersionNameChange(info.versionName)
-
-                            val tag = info.tagName
-                            val forceTest = Updater.FORCE_UPDATE_ANNOUNCEMENT_FOR_TESTING
-                            // The test flag runs BEFORE the version comparison: while it is on
-                            // the announcement fires against the real latest release even when
-                            // this build is already current (that comparison would otherwise
-                            // bail first and nothing could ever be exercised).
-                            if (!forceTest && Updater.compareVersions(BuildConfig.VERSION_NAME, tag) >= 0) {
-                                // Genuinely up to date: clear any leftover announcement state
-                                // from an install that already happened.
-                                dataStore.edit { prefs ->
-                                    prefs.remove(PendingUpdateTagKey)
-                                    prefs.remove(PendingUpdateVersionNameKey)
-                                    prefs.remove(PendingUpdateNotesKey)
-                                }
-                                return@onSuccess
-                            }
-
-                            val effectiveHasUpdate = hasUpdate || forceTest
-                            if (!effectiveHasUpdate) return@onSuccess
-
-                            val downloadUrl =
-                                Updater.getDownloadUrlForCurrentVariant(info)
-                            if (downloadUrl == null) {
-                                Timber.tag("UpdateAnnouncement")
-                                    .w("Release %s has no APK asset for arch/variant", tag)
-                                return@onSuccess
-                            }
-                            if (!(dataStore[OnboardingCompletedKey] ?: false)) return@onSuccess
-
-                            val pendingTag = dataStore[PendingUpdateTagKey]
-                            if (pendingTag != tag) {
-                                Timber.tag("UpdateAnnouncement")
-                                    .i("Pending update %s (%s), starting silent download", info.versionName, tag)
-                                dataStore.edit { prefs ->
-                                    prefs[PendingUpdateTagKey] = tag
-                                    prefs[PendingUpdateVersionNameKey] = info.versionName
-                                    prefs[PendingUpdateNotesKey] = info.description.take(MAX_PENDING_UPDATE_NOTES_LENGTH)
-                                }
-                                UpdateDownloader.enqueueUpdate(
-                                    applicationContext,
-                                    downloadUrl,
-                                    info.versionName,
-                                )
-                            } else when (UpdateDownloader.queryDownloadState(applicationContext)) {
-                                // Same version already announced: only re-kick a download that
-                                // failed on a previous launch; a completed or running one is left alone.
-                                is UpdateDownloadState.Failed -> {
-                                    Timber.tag("UpdateAnnouncement")
-                                        .w("Previous download of %s failed, retrying", tag)
-                                    UpdateDownloader.enqueueUpdate(
-                                        applicationContext,
-                                        downloadUrl,
-                                        info.versionName,
-                                    )
-                                }
-                                else -> Unit
-                            }
+                    runCatching {
+                        UpdateChecker.checkForUpdate(
+                            owner = UpdateChecker.REPO_OWNER,
+                            repo = UpdateChecker.REPO_NAME,
+                            currentSavedVersion = BuildConfig.VERSION_NAME,
+                        )
+                    }.onSuccess { info ->
+                        onLatestVersionNameChange(info?.latestVersion ?: BuildConfig.VERSION_NAME)
+                        dataStore.edit { prefs ->
+                            prefs[LastUpdateCheckKey] = System.currentTimeMillis()
                         }
-                        .onFailure {
-                            Timber.tag("UpdateAnnouncement").w(it, "Silent update check failed")
-                        }
+                    }.onFailure {
+                        Timber.tag("UpdateAnnouncement").w(it, "In-app update check failed")
+                    }
                 }
             }
         }
@@ -1638,6 +1574,8 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+
+                    InAppUpdatePopup()
 
                     DebugBubble()
                     if (artistTransitionTouchLocked) {

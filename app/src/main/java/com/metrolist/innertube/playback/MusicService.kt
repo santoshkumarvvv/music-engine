@@ -1404,6 +1404,7 @@ class MusicService :
             if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0) {
                 setAudioSessionId(sessionId)
             }
+            setPreloadConfiguration(ExoPlayer.PreloadConfiguration(CROSSFADE_PRELOAD_LEAD_MS * 1_000L))
             runBlocking {
                 val offload = dataStore.get(AudioOffload, false)
                 // Always keep offload off when simple 300ms crossfade or skip-fade is active so volume curves apply cleanly.
@@ -4318,6 +4319,22 @@ class MusicService :
         preloadedTargetMediaId = targetMediaId
     }
 
+    private fun isNextTrackTooShortForCrossfade(targetIndex: Int): Boolean {
+        if (targetIndex == C.INDEX_UNSET || targetIndex !in 0 until player.mediaItemCount) return false
+        val metaDurationSec = runCatching { player.getMediaItemAt(targetIndex).metadata?.duration }.getOrNull()
+        if (metaDurationSec != null && metaDurationSec > 0 && metaDurationSec * 1_000L < MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS) {
+            return true
+        }
+        val sec = secondaryPlayer
+        if (sec != null && preloadedTargetIndex == targetIndex) {
+            val secDurationMs = sec.duration
+            if (secDurationMs != C.TIME_UNSET && secDurationMs > 0L && secDurationMs < MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun scheduleCrossfade(preloadImmediately: Boolean = false) {
         cancelCrossfadeTriggers(releasePreloaded = false)
         val fadeMs = effectiveCrossfadeDurationMs()
@@ -4336,6 +4353,11 @@ class MusicService :
             releasePreloadedSecondaryPlayer()
             return
         }
+        // Skip crossfade and hard-switch cleanly when the next track is under 8 seconds
+        if (isNextTrackTooShortForCrossfade(targetIndex)) {
+            releasePreloadedSecondaryPlayer()
+            return
+        }
         val targetNextMediaId = runCatching { player.getMediaItemAt(targetIndex).mediaId }.getOrNull()
         if (secondaryPlayer != null &&
             (preloadedTargetIndex != targetIndex || preloadedTargetMediaId != targetNextMediaId)) {
@@ -4345,6 +4367,7 @@ class MusicService :
         if (duration == C.TIME_UNSET || duration <= fadeMs) {
             // Even before duration settles after B promotion, warm Track C into the freed instance immediately.
             if (preloadImmediately) {
+                targetNextMediaId?.let { prefetchStreamUrls(listOf(it)) }
                 preloadSecondaryPlayer(targetIndex, targetNextMediaId)
             }
             return
@@ -4353,11 +4376,12 @@ class MusicService :
         if (currentWindowIndex == C.INDEX_UNSET) return
         val currentMediaId = player.currentMediaItem?.mediaId
         val triggerPosMs = (duration - fadeMs).coerceAtLeast(0L)
-        val preloadPosMs = (triggerPosMs - CROSSFADE_PRELOAD_LEAD_MS).coerceAtLeast(0L)
+        val preloadPosMs = (duration - CROSSFADE_PRELOAD_LEAD_MS).coerceAtLeast(0L)
         val currentPosMs = player.currentPosition.coerceAtLeast(0L)
 
-        // Preload next track into the freed second ExoPlayer instance (immediately on promotion or ahead of handoff).
+        // Preload next track's stream URL and prepare second ExoPlayer 5 seconds before current track ends.
         if (preloadImmediately || currentPosMs >= preloadPosMs) {
+            targetNextMediaId?.let { prefetchStreamUrls(listOf(it)) }
             preloadSecondaryPlayer(targetIndex, targetNextMediaId)
         } else {
             preloadPositionMessage =
@@ -4367,12 +4391,15 @@ class MusicService :
                         player.currentMediaItem?.mediaId == currentMediaId &&
                         !isCrossfading) {
                         val nextIdx = resolveNextCrossfadeTargetIndex()
-                        val nextId = if (nextIdx in 0 until player.mediaItemCount) {
-                            runCatching { player.getMediaItemAt(nextIdx).mediaId }.getOrNull()
-                        } else {
-                            null
+                        if (!isNextTrackTooShortForCrossfade(nextIdx)) {
+                            val nextId = if (nextIdx in 0 until player.mediaItemCount) {
+                                runCatching { player.getMediaItemAt(nextIdx).mediaId }.getOrNull()
+                            } else {
+                                null
+                            }
+                            nextId?.let { prefetchStreamUrls(listOf(it)) }
+                            preloadSecondaryPlayer(nextIdx, nextId)
                         }
-                        preloadSecondaryPlayer(nextIdx, nextId)
                     }
                 }
                     .setLooper(player.applicationLooper)
@@ -4420,6 +4447,10 @@ class MusicService :
         val savedShuffleEnabled = player.shuffleModeEnabled
         val targetIndex = resolveNextCrossfadeTargetIndex()
         if (targetIndex == C.INDEX_UNSET || targetIndex !in 0 until player.mediaItemCount) return
+        if (isNextTrackTooShortForCrossfade(targetIndex)) {
+            cancelCrossfadeTriggers(releasePreloaded = true)
+            return
+        }
         val targetMediaId = runCatching { player.getMediaItemAt(targetIndex).mediaId }.getOrNull()
         cancelCrossfadeTriggers(releasePreloaded = false)
         if (secondaryPlayer == null ||
@@ -4427,14 +4458,21 @@ class MusicService :
             preloadedTargetMediaId != targetMediaId) {
             preloadSecondaryPlayer(targetIndex, targetMediaId)
         }
+        if (isNextTrackTooShortForCrossfade(targetIndex)) {
+            releasePreloadedSecondaryPlayer()
+            return
+        }
         val secPlayer = secondaryPlayer ?: return
         secPlayer.volume = 0f
         secPlayer.setOffloadEnabled(false)
         secPlayer.playbackParameters = player.playbackParameters
         secPlayer.repeatMode = savedRepeatMode
         secPlayer.shuffleModeEnabled = savedShuffleEnabled
-        secPlayer.playWhenReady = true
-        performCrossfadeSwap(fadeDuration = fadeDurationMs.toFloat())
+        secPlayer.playWhenReady = false
+        performCrossfadeSwap(
+            fadeDuration = fadeDurationMs.toFloat(),
+            fadeInStaggerMs = FADE_IN_STAGGER_MS,
+        )
         onMediaItemTransition(player.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
         if (savedShuffleEnabled) {
             val shufflePlaylistFirst = shufflePlaylistFirst
@@ -4506,6 +4544,7 @@ class MusicService :
 
     private fun performCrossfadeSwap(
         fadeDuration: Float = crossfadeDuration,
+        fadeInStaggerMs: Long = 0L,
         onComplete: (() -> Unit)? = null,
     ) {
         val nextPlayer = secondaryPlayer ?: return
@@ -4542,6 +4581,7 @@ class MusicService :
         }
 
         if (fadeDuration <= 0f) {
+            nextPlayer.playWhenReady = true
             player.volume = currentPlayer.volume
             cleanupCrossfade()
             onComplete?.invoke()
@@ -4549,18 +4589,60 @@ class MusicService :
         }
         crossfadeJob =
             scope.launch {
-                val duration = fadeDuration.toLong()
-                runPlaybackDissolve(duration, isPlaying = { nextPlayer.isPlaying }) { progress ->
-                    // Equal-power crossfade curve over 300ms (t in [0, 1]):
-                    // Acoustic power: P_A(t) = 1 - t², P_B(t) = t²  =>  P_A + P_B = 1.0 (0 dB loudness dip)
-                    // ExoPlayer linear amplitude gains: A = sqrt(1 - t²), B = sqrt(t²) = t
-                    val t = progress.coerceIn(0f, 1f)
-                    val tSquared = t * t
-                    val fadeOutGain = kotlin.math.sqrt((1f - tSquared).coerceAtLeast(0f))
-                    val fadeInGain = t
-                    val volume = calculateEffectiveVolume()
-                    currentPlayer.volume = volume * fadeOutGain
-                    nextPlayer.volume = volume * fadeInGain
+                val duration = fadeDuration.toLong().coerceAtLeast(1L)
+                if (fadeInStaggerMs > 0L) {
+                    // Dismiss-feel staggered equal-power crossfade:
+                    // Outgoing A fades out over 0..300ms: P_A = 1 - t_A², gain = sqrt(1 - t_A²).
+                    // Incoming B begins 100ms later and fades in over 300ms (100..400ms): P_B = t_B², gain = t_B.
+                    val totalEnvelopeMs = duration + fadeInStaggerMs
+                    val startRealtimeMs = android.os.SystemClock.elapsedRealtime()
+                    var incomingStarted = false
+                    var outgoingStopped = false
+                    nextPlayer.volume = 0f
+                    while (isActive) {
+                        val elapsedMs = (android.os.SystemClock.elapsedRealtime() - startRealtimeMs).coerceAtLeast(0L)
+                        val volume = calculateEffectiveVolume()
+                        if (!outgoingStopped) {
+                            val tA = (elapsedMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                            val fadeOutGain = kotlin.math.sqrt((1f - tA * tA).coerceAtLeast(0f))
+                            currentPlayer.volume = volume * fadeOutGain
+                            if (elapsedMs >= duration) {
+                                currentPlayer.volume = 0f
+                                currentPlayer.pause()
+                                outgoingStopped = true
+                            }
+                        }
+                        if (elapsedMs >= fadeInStaggerMs) {
+                            if (!incomingStarted) {
+                                nextPlayer.volume = 0f
+                                nextPlayer.playWhenReady = true
+                                nextPlayer.play()
+                                incomingStarted = true
+                            }
+                            val tB = ((elapsedMs - fadeInStaggerMs).toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                            nextPlayer.volume = volume * tB
+                        }
+                        if (elapsedMs >= totalEnvelopeMs) break
+                        delay(16L)
+                    }
+                    if (!incomingStarted) {
+                        nextPlayer.playWhenReady = true
+                        nextPlayer.play()
+                    }
+                    nextPlayer.volume = calculateEffectiveVolume()
+                } else {
+                    runPlaybackDissolve(duration, isPlaying = { nextPlayer.isPlaying }) { progress ->
+                        // Equal-power crossfade curve over 300ms (t in [0, 1]):
+                        // Acoustic power: P_A(t) = 1 - t², P_B(t) = t²  =>  P_A + P_B = 1.0 (0 dB loudness dip)
+                        // ExoPlayer linear amplitude gains: A = sqrt(1 - t²), B = sqrt(t²) = t
+                        val t = progress.coerceIn(0f, 1f)
+                        val tSquared = t * t
+                        val fadeOutGain = kotlin.math.sqrt((1f - tSquared).coerceAtLeast(0f))
+                        val fadeInGain = t
+                        val volume = calculateEffectiveVolume()
+                        currentPlayer.volume = volume * fadeOutGain
+                        nextPlayer.volume = volume * fadeInGain
+                    }
                 }
                 if (player === nextPlayer && fadingPlayer === currentPlayer) {
                     // B reached full volume: release Instance A, B is primary, immediately preload C into freed slot.
@@ -4632,7 +4714,9 @@ class MusicService :
 
     companion object {
         private const val SIMPLE_CROSSFADE_DURATION_MS = 300L
-        private const val CROSSFADE_PRELOAD_LEAD_MS = 3500L
+        private const val FADE_IN_STAGGER_MS = 100L
+        private const val CROSSFADE_PRELOAD_LEAD_MS = 5_000L
+        private const val MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS = 8_000L
         const val ACTION_ALARM_TRIGGER = "com.metrolist.innertube.action.ALARM_TRIGGER"
         const val EXTRA_ALARM_ID = "extra_alarm_id"
         const val EXTRA_ALARM_PLAYLIST_ID = "extra_alarm_playlist_id"
