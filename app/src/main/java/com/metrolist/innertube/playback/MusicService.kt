@@ -4268,11 +4268,11 @@ class MusicService :
 
     private fun cancelCrossfadeTriggers(releasePreloaded: Boolean = true) {
         crossfadePositionMessage?.let { msg ->
-            runCatching { msg.cancel() }
+            try { msg.cancel() } catch (_: Exception) {}
         }
         crossfadePositionMessage = null
         preloadPositionMessage?.let { msg ->
-            runCatching { msg.cancel() }
+            try { msg.cancel() } catch (_: Exception) {}
         }
         preloadPositionMessage = null
         if (releasePreloaded) {

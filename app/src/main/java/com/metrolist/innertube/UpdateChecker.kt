@@ -485,7 +485,7 @@ object UpdateChecker {
                 break
             }
 
-            val activeConn = connection ?: throw IllegalStateException("Connection failed.")
+            val activeConn = connection
             val headerLength = activeConn.contentLengthLong
             val totalBytes = when {
                 headerLength > 0L -> headerLength
@@ -616,10 +616,10 @@ object UpdateChecker {
             )
             session.commit(pendingIntent.intentSender)
         } catch (e: Exception) {
-            runCatching { session?.abandon() }
+            try { session?.abandon() } catch (_: Exception) {}
             throw e
         } finally {
-            runCatching { session?.close() }
+            try { session?.close() } catch (_: Exception) {}
         }
     }
 
@@ -713,7 +713,7 @@ object UpdateChecker {
                 Intent.FLAG_ACTIVITY_CLEAR_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP,
         )
-        runCatching { appCtx.startActivity(launchIntent) }
+        try { appCtx.startActivity(launchIntent) } catch (_: Exception) {}
     }
 
     private fun getUpdateDirectory(appCtx: Context): File =

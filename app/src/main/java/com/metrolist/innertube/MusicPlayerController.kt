@@ -375,9 +375,9 @@ object MusicPlayerController {
     }
 
     private fun cancelPositionMessages() {
-        preloadPositionMessage?.let { runCatching { it.cancel() } }
+        preloadPositionMessage?.let { try { it.cancel() } catch (_: Exception) {} }
         preloadPositionMessage = null
-        crossfadePositionMessage?.let { runCatching { it.cancel() } }
+        crossfadePositionMessage?.let { try { it.cancel() } catch (_: Exception) {} }
         crossfadePositionMessage = null
     }
 
@@ -980,8 +980,9 @@ object MusicPlayerController {
     private fun loadPersistedFavorites() {
         val rawTracks = prefs?.getString(KEY_STARRED_TRACKS, null)
         if (!rawTracks.isNullOrBlank()) {
-            runCatching {
+            try {
                 _starredTracks.value = json.decodeFromString<List<TrackItem>>(rawTracks)
+            } catch (_: Exception) {
             }
         }
         val savedArtists = prefs?.getStringSet(KEY_STARRED_ARTISTS, emptySet()).orEmpty()
@@ -989,9 +990,10 @@ object MusicPlayerController {
     }
 
     private fun persistStarredTracks(tracks: List<TrackItem>) {
-        runCatching {
+        try {
             val serialized = json.encodeToString(tracks)
             prefs?.edit()?.putString(KEY_STARRED_TRACKS, serialized)?.apply()
+        } catch (_: Exception) {
         }
     }
 }
