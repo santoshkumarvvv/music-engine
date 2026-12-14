@@ -14,8 +14,8 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 49
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.49"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 50
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.50"
 
         def lastFmKey = System.getenv("LASTFM_API_KEY") ?: ""
         def lastFmSecret = System.getenv("LASTFM_SECRET") ?: ""
@@ -26,10 +26,59 @@ android {
         buildConfigField "Boolean", "UPDATER_AVAILABLE", "true"
     }
 
+    signingConfigs {
+        release {
+            def ksBase64 = System.getenv("KEYSTORE_BASE64")
+            def ksFilePath = System.getenv("KEYSTORE_FILE")
+            def ksPass = System.getenv("KEYSTORE_PASSWORD")
+            def kAlias = System.getenv("KEY_ALIAS")
+            def kPass = System.getenv("KEY_PASSWORD")
+
+            if ((!ksBase64 && !ksFilePath) || !ksPass || !kAlias || !kPass) {
+                throw new GradleException(
+                    "Missing required upload signing secrets (KEYSTORE_BASE64/KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Debug fallback is forbidden."
+                )
+            }
+
+            File resolvedKeystore
+            if (ksFilePath) {
+                resolvedKeystore = file(ksFilePath)
+            } else {
+                resolvedKeystore = new File(project.layout.buildDirectory.asFile.get(), "tmp/mikasa-upload.keystore")
+                resolvedKeystore.parentFile.mkdirs()
+                resolvedKeystore.bytes = java.util.Base64.decoder.decode(ksBase64.replaceAll("\\s+", ""))
+            }
+            if (!resolvedKeystore.exists() || resolvedKeystore.length() == 0L) {
+                throw new GradleException("Resolved upload keystore file is missing or empty: ${resolvedKeystore}")
+            }
+
+            storeFile resolvedKeystore
+            storeType "PKCS12"
+            storePassword ksPass
+            keyAlias kAlias
+            keyPassword kPass
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
+
+    splits {
+        abi {
+            enable true
+            reset()
+            include "armeabi-v7a", "arm64-v8a"
+            universalApk true
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.release
+        }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

@@ -58,6 +58,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.metrolist.innertube.db.MusicDatabase
+import com.metrolist.innertube.ui.component.FirstLaunchTrustCard
+import com.metrolist.innertube.ui.component.FirstLaunchTrustPrefs
 import com.metrolist.innertube.ui.component.InAppUpdatePopup
 import com.metrolist.innertube.ui.component.LocalMenuState
 import com.metrolist.innertube.ui.component.MenuState
@@ -96,7 +98,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        UpdateChecker.attachActivity(this)
+        UpdateChecker.onHostActivityResumed(this)
     }
 
     override fun onPause() {
@@ -129,9 +131,17 @@ class MainActivity : AppCompatActivity() {
                 LocalMenuState provides menuState,
             ) {
                 MikasaTheme {
+                    var showFirstLaunchTrust by remember {
+                        mutableStateOf(FirstLaunchTrustPrefs.shouldShow(this@MainActivity))
+                    }
                     MikasaAppRoot(
                         versionName = installedVersion,
                         initialHistory = loadSearchHistory(),
+                        showFirstLaunchTrust = showFirstLaunchTrust,
+                        onAcknowledgeTrust = {
+                            FirstLaunchTrustPrefs.markAcknowledged(this@MainActivity)
+                            showFirstLaunchTrust = false
+                        },
                         onPersistHistory = ::saveSearchHistory,
                         onOpenArtist = ::openArtistDetail,
                         onCheckUpdate = { checkForAppUpdateManually() },
@@ -215,6 +225,8 @@ class MainActivity : AppCompatActivity() {
 private fun MikasaAppRoot(
     versionName: String,
     initialHistory: List<String>,
+    showFirstLaunchTrust: Boolean,
+    onAcknowledgeTrust: () -> Unit,
     onPersistHistory: (List<String>) -> Unit,
     onOpenArtist: (artistName: String, avatarUrl: String?, browseId: String?) -> Unit,
     onCheckUpdate: () -> Unit,
@@ -341,6 +353,11 @@ private fun MikasaAppRoot(
                     onSelectTab = { activeTab = it },
                 )
             }
+        }
+
+        // First-launch open-source trust card (shown once, Play Protect mitigation)
+        if (showFirstLaunchTrust) {
+            FirstLaunchTrustCard(onContinue = onAcknowledgeTrust)
         }
 
         // In-app Update Popup (only visible when a newer release exists; never hides v1.0.44 UI)

@@ -47,11 +47,11 @@ import java.util.Locale
 
 /**
  * In-app Mikasa update popup card aligned strictly with v1.0.44's MikasaTheme + Folio design tokens:
- * - Zero composition overhead when Hidden so it never overrides or blocks any v1.0.44 UI element
+ * - Zero composition overhead when Hidden so it never overrides or hides any v1.0.44 UI element
  * - Dark glass surface (MikasaColors.SurfaceGlass), FolioShape(18.dp), crimson accent border
  * - Top: version number + APK size in megabytes
- * - Middle: slim progress bar filling smoothly as the APK streams inside the app
- * - Bottom: one button ("Install" when ready, or "Retry" on failure)
+ * - Middle: slim progress bar filling smoothly as the APK streams inside the app (or permission guidance)
+ * - Bottom: one button ("Install", "Allow Installs" deep-linking to unknown-sources toggle, or "Retry")
  */
 @Composable
 fun InAppUpdatePopup(
@@ -65,6 +65,7 @@ fun InAppUpdatePopup(
     val info = when (currentState) {
         is InAppUpdateState.Downloading -> currentState.info
         is InAppUpdateState.ReadyToInstall -> currentState.info
+        is InAppUpdateState.PermissionRequired -> currentState.info
         is InAppUpdateState.Installing -> currentState.info
         is InAppUpdateState.Error -> currentState.info
         InAppUpdateState.Hidden -> return
@@ -73,6 +74,7 @@ fun InAppUpdatePopup(
     val targetProgress = when (currentState) {
         is InAppUpdateState.Downloading -> currentState.progress.coerceIn(0f, 1f)
         is InAppUpdateState.ReadyToInstall -> 1f
+        is InAppUpdateState.PermissionRequired -> 1f
         is InAppUpdateState.Installing -> 1f
         is InAppUpdateState.Error -> 0f
         InAppUpdateState.Hidden -> 0f
@@ -138,7 +140,11 @@ fun InAppUpdatePopup(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "MIKASA UPDATE",
+                            text = if (currentState is InAppUpdateState.PermissionRequired) {
+                                "ALLOW INSTALLS"
+                            } else {
+                                "MIKASA UPDATE"
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = folioTypewriterFontFamily(),
                                 letterSpacing = 1.4.sp,
@@ -218,7 +224,9 @@ fun InAppUpdatePopup(
                         }
                     }
                     is InAppUpdateState.ReadyToInstall -> "Ready to install"
-                    is InAppUpdateState.Installing -> "Installing update…"
+                    is InAppUpdateState.PermissionRequired ->
+                        "Enable 'Allow from this source' for Mikasa. Installation resumes automatically when you return."
+                    is InAppUpdateState.Installing -> "Opening installer…"
                     is InAppUpdateState.Error -> currentState.message
                     InAppUpdateState.Hidden -> ""
                 }
@@ -232,17 +240,19 @@ fun InAppUpdatePopup(
                     } else {
                         MikasaColors.TextSecondary
                     },
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
 
                 Spacer(Modifier.height(18.dp))
 
-                // Bottom: one button ("Install" or "Retry" on failure)
+                // Bottom: one button ("Install", "Allow Installs", or "Retry")
                 val isError = currentState is InAppUpdateState.Error
                 val isReady = currentState is InAppUpdateState.ReadyToInstall
-                val buttonEnabled = isReady || isError
+                val isPermNeeded = currentState is InAppUpdateState.PermissionRequired
+                val buttonEnabled = isReady || isPermNeeded || isError
                 val buttonLabel = when (currentState) {
+                    is InAppUpdateState.PermissionRequired -> "Allow Installs"
                     is InAppUpdateState.Error -> "Retry"
                     is InAppUpdateState.Installing -> "Installing…"
                     else -> "Install"
@@ -251,6 +261,7 @@ fun InAppUpdatePopup(
                     onClick = {
                         when (currentState) {
                             is InAppUpdateState.ReadyToInstall -> UpdateChecker.installDownloadedApk(context)
+                            is InAppUpdateState.PermissionRequired -> UpdateChecker.openUnknownSourcesToggle(context)
                             is InAppUpdateState.Error -> UpdateChecker.retryDownload(context)
                             else -> Unit
                         }

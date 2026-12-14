@@ -1,11 +1,9 @@
 package com.metrolist.innertube
 
 import android.app.Activity
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -40,7 +38,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
@@ -89,6 +86,11 @@ sealed interface InAppUpdateState {
         val apkFile: File,
     ) : InAppUpdateState
 
+    data class PermissionRequired(
+        val info: UpdateInfo,
+        val apkFile: File,
+    ) : InAppUpdateState
+
     data class Installing(
         val info: UpdateInfo,
     ) : InAppUpdateState
@@ -101,8 +103,8 @@ sealed interface InAppUpdateState {
 
 /**
  * Periodic WorkManager worker that checks GitHub latest release every 6 hours in the background
- * and persists any newer version so the in-app popup card displays immediately without
- * DownloadManager, notification shade, browser, or external file manager.
+ * and persists any newer ABI-matched release so the in-app popup displays immediately without
+ * DownloadManager, notification shade, browser redirects, or external file managers.
  */
 class UpdateCheckWorker(
     appContext: Context,
@@ -122,50 +124,13 @@ class UpdateCheckWorker(
 }
 
 /**
- * Handles in-app PackageInstaller session callbacks (launching the confirmation sheet directly
- * from the active app context) and cleanly restarts Mikasa on the new version upon
- * ACTION_MY_PACKAGE_REPLACED.
+ * Listens for ACTION_MY_PACKAGE_REPLACED after sideload installation completes, cleans up the
+ * temporary update APK, and restarts Mikasa cleanly on the new version with all user data intact.
  */
 class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        val action = intent?.action ?: return
-        when (action) {
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                UpdateChecker.onPackageReplaced(context.applicationContext)
-            }
-            UpdateChecker.ACTION_INSTALL_STATUS -> {
-                val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-                when (status) {
-                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                        val confirmIntent = extractConfirmIntent(intent)
-                        if (confirmIntent != null) {
-                            UpdateChecker.launchConfirmationInApp(context, confirmIntent)
-                        } else {
-                            UpdateChecker.onInstallFailed("Unable to launch in-app installer confirmation.")
-                        }
-                    }
-                    PackageInstaller.STATUS_SUCCESS -> {
-                        UpdateChecker.onInstallSucceeded(context.applicationContext)
-                    }
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                        UpdateChecker.onInstallAborted(context.applicationContext)
-                    }
-                    else -> {
-                        val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                            ?: "Installation failed (code $status)."
-                        UpdateChecker.onInstallFailed(msg)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun extractConfirmIntent(intent: Intent): Intent? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(Intent.EXTRA_INTENT)
+        if (intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            UpdateChecker.onPackageReplaced(context.applicationContext)
         }
     }
 }
@@ -205,6 +170,8 @@ object UpdateChecker {
 
     @Volatile
     private var foregroundActivityRef: WeakReference<Activity>? = null
+    @Volatile
+    private var pendingInstallAfterPermission: Boolean = false
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
     private var activeUpdateInfo: UpdateInfo? = null
@@ -213,10 +180,48 @@ object UpdateChecker {
         foregroundActivityRef = WeakReference(activity)
     }
 
+    /**
+     * Called from MainActivity.onResume(): attaches the foreground activity and auto-resumes
+     * APK installation immediately when the user returns after toggling unknown-sources permission.
+     */
+    fun onHostActivityResumed(activity: Activity) {
+        attachActivity(activity)
+        val current = _updateState.value
+        if (pendingInstallAfterPermission && canRequestPackageInstalls(activity)) {
+            pendingInstallAfterPermission = false
+            val targetApk = when (current) {
+                is InAppUpdateState.PermissionRequired -> current.apkFile
+                is InAppUpdateState.ReadyToInstall -> current.apkFile
+                else -> null
+            }
+            val info = when (current) {
+                is InAppUpdateState.PermissionRequired -> current.info
+                is InAppUpdateState.ReadyToInstall -> current.info
+                else -> activeUpdateInfo
+            }
+            if (targetApk != null && info != null && targetApk.exists() && targetApk.length() > 0L) {
+                _updateState.value = InAppUpdateState.ReadyToInstall(info, targetApk)
+                launchFileProviderInstall(activity, info, targetApk)
+            }
+        } else if (current is InAppUpdateState.Installing) {
+            // User returned without completing install (e.g., pressed Back on package installer)
+            val info = current.info
+            val apk = getTargetApkFile(activity.applicationContext, info.latestVersion)
+            if (apk.exists() && apk.length() > 0L) {
+                _updateState.value = InAppUpdateState.ReadyToInstall(info, apk)
+            }
+        }
+    }
+
     fun detachActivity(activity: Activity) {
         if (foregroundActivityRef?.get() === activity) {
             foregroundActivityRef = null
         }
+    }
+
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
     }
 
     fun schedulePeriodicCheck(context: Context) {
@@ -246,7 +251,6 @@ object UpdateChecker {
         schedulePeriodicCheck(appCtx)
         cleanupOutdatedApks(appCtx, currentVersion)
 
-        // Immediately surface any update already discovered by the 6-hour WorkManager background check
         val persisted = readPersistedUpdate(appCtx)
         if (persisted != null) {
             if (isNewerVersion(persisted.latestVersion, currentVersion)) {
@@ -311,16 +315,29 @@ object UpdateChecker {
             return@withContext null
         }
 
-        val apkAsset = release.assets.firstOrNull {
-            it.name.equals("app-release.apk", ignoreCase = true) ||
-                it.name.endsWith(".apk", ignoreCase = true)
-        } ?: return@withContext null
-
+        val apkAsset = selectBestAbiAsset(release.assets) ?: return@withContext null
         UpdateInfo(
             latestVersion = normalizedLatest,
             downloadUrl = apkAsset.browserDownloadUrl,
             sizeBytes = apkAsset.size,
         )
+    }
+
+    /**
+     * Picks the smallest ABI-matching APK for this phone (arm64-v8a / armeabi-v7a) and falls
+     * back cleanly to universal or app-release.apk so updates work seamlessly across versions.
+     */
+    private fun selectBestAbiAsset(assets: List<GitHubReleaseAsset>): GitHubReleaseAsset? {
+        val apkAssets = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+        if (apkAssets.isEmpty()) return null
+
+        for (abi in Build.SUPPORTED_ABIS) {
+            val matched = apkAssets.firstOrNull { it.name.contains(abi, ignoreCase = true) }
+            if (matched != null) return matched
+        }
+        return apkAssets.firstOrNull { it.name.contains("universal", ignoreCase = true) }
+            ?: apkAssets.firstOrNull { it.name.equals("app-release.apk", ignoreCase = true) }
+            ?: apkAssets.first()
     }
 
     fun retryDownload(context: Context) {
@@ -330,6 +347,7 @@ object UpdateChecker {
 
     fun dismissPopup() {
         if (_updateState.value is InAppUpdateState.Installing) return
+        pendingInstallAfterPermission = false
         downloadJob?.cancel()
         downloadJob = null
         _updateState.value = InAppUpdateState.Hidden
@@ -520,114 +538,62 @@ object UpdateChecker {
     }
 
     /**
-     * Launches the Android PackageInstaller session directly from within Mikasa's app context
-     * (no DownloadManager, no notification shade, no browser, no external file manager).
-     * After installation completes, ACTION_MY_PACKAGE_REPLACED cleanly restarts Mikasa on the new version.
+     * Checks REQUEST_INSTALL_PACKAGES permission first. If missing, surfaces one clear in-app
+     * permission prompt with a deep link to Mikasa's unknown-sources toggle and arms auto-resume
+     * for when the user returns. Once granted, launches installation strictly via FileProvider.
      */
     fun installDownloadedApk(context: Context) {
-        val state = _updateState.value as? InAppUpdateState.ReadyToInstall ?: return
-        val apkFile = state.apkFile
+        val current = _updateState.value
+        val (info, apkFile) = when (current) {
+            is InAppUpdateState.ReadyToInstall -> current.info to current.apkFile
+            is InAppUpdateState.PermissionRequired -> current.info to current.apkFile
+            else -> return
+        }
         if (!apkFile.exists() || apkFile.length() <= 0L) {
-            _updateState.value = InAppUpdateState.Error(state.info, "Downloaded file missing. Tap Retry.")
+            _updateState.value = InAppUpdateState.Error(info, "Downloaded file missing. Tap Retry.")
             return
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()
-        ) {
-            val permissionIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}"),
-            )
-            val hostActivity = (context as? Activity) ?: foregroundActivityRef?.get()
-            if (hostActivity != null && !hostActivity.isFinishing) {
-                hostActivity.startActivity(permissionIntent)
-            } else {
-                permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(permissionIntent)
-            }
+        if (!canRequestPackageInstalls(context)) {
+            _updateState.value = InAppUpdateState.PermissionRequired(info, apkFile)
             return
         }
 
+        launchFileProviderInstall(context, info, apkFile)
+    }
+
+    /**
+     * Deep-links straight to this app's "Install unknown apps" toggle and arms auto-resume so
+     * installation triggers automatically the instant the user returns to Mikasa.
+     */
+    fun openUnknownSourcesToggle(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            installDownloadedApk(context)
+            return
+        }
+        pendingInstallAfterPermission = true
+        val permissionIntent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}"),
+        )
+        val hostActivity = (context as? Activity) ?: foregroundActivityRef?.get()
+        if (hostActivity != null && !hostActivity.isFinishing) {
+            hostActivity.startActivity(permissionIntent)
+        } else {
+            permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(permissionIntent)
+        }
+    }
+
+    private fun launchFileProviderInstall(context: Context, info: UpdateInfo, apkFile: File) {
         val appCtx = context.applicationContext
         markRestartPending(appCtx, true)
-        _updateState.value = InAppUpdateState.Installing(state.info)
+        _updateState.value = InAppUpdateState.Installing(info)
 
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    commitPackageInstallerSession(appCtx, apkFile)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "PackageInstaller session failed, falling back to in-context installer: ${e.message}")
-                val fallbackLaunched = launchInContextFileProviderInstall(context, apkFile)
-                if (!fallbackLaunched) {
-                    markRestartPending(appCtx, false)
-                    _updateState.value = InAppUpdateState.Error(
-                        info = state.info,
-                        message = e.message?.takeIf { it.isNotBlank() } ?: "Could not launch installer.",
-                    )
-                }
-            }
-        }
-    }
-
-    private fun commitPackageInstallerSession(appCtx: Context, apkFile: File) {
-        val packageInstaller = appCtx.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(appCtx.packageName)
-            setSize(apkFile.length())
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            }
-        }
-        val sessionId = packageInstaller.createSession(params)
-        var session: PackageInstaller.Session? = null
-        try {
-            session = packageInstaller.openSession(sessionId)
-            FileInputStream(apkFile).use { input ->
-                session.openWrite("mikasa_update.apk", 0L, apkFile.length()).use { output ->
-                    val buffer = ByteArray(BUFFER_SIZE_BYTES)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                    }
-                    session.fsync(output)
-                }
-            }
-
-            val callbackIntent = Intent(appCtx, UpdateInstallReceiver::class.java).apply {
-                action = ACTION_INSTALL_STATUS
-            }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    PendingIntent.FLAG_MUTABLE
-                } else {
-                    0
-                }
-            val pendingIntent = PendingIntent.getBroadcast(
-                appCtx,
-                sessionId,
-                callbackIntent,
-                flags,
-            )
-            session.commit(pendingIntent.intentSender)
-        } catch (e: Exception) {
-            try { session?.abandon() } catch (_: Exception) {}
-            throw e
-        } finally {
-            try { session?.close() } catch (_: Exception) {}
-        }
-    }
-
-    private fun launchInContextFileProviderInstall(context: Context, apkFile: File): Boolean {
-        return runCatching {
+        val launched = runCatching {
             val apkUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.FileProvider",
+                appCtx,
+                "${appCtx.packageName}.FileProvider",
                 apkFile,
             )
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -635,63 +601,21 @@ object UpdateChecker {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val hostActivity = (context as? Activity) ?: foregroundActivityRef?.get()
-            if (hostActivity != null && !hostActivity.isFinishing) {
+            if (hostActivity != null && !hostActivity.isFinishing && !hostActivity.isDestroyed) {
                 hostActivity.startActivity(installIntent)
             } else {
                 installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(installIntent)
+                appCtx.startActivity(installIntent)
             }
             true
         }.getOrDefault(false)
-    }
 
-    internal fun launchConfirmationInApp(context: Context, confirmIntent: Intent) {
-        val hostActivity = foregroundActivityRef?.get()
-        if (hostActivity != null && !hostActivity.isFinishing && !hostActivity.isDestroyed) {
-            hostActivity.runOnUiThread {
-                runCatching {
-                    hostActivity.startActivity(confirmIntent)
-                }.onFailure { err ->
-                    onInstallFailed(err.message ?: "Failed to open installer confirmation.")
-                }
-            }
-        } else {
-            runCatching {
-                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(confirmIntent)
-            }.onFailure { err ->
-                onInstallFailed(err.message ?: "Failed to open installer confirmation.")
-            }
-        }
-    }
-
-    internal fun onInstallSucceeded(appCtx: Context) {
-        clearPersistedUpdate(appCtx)
-        markRestartPending(appCtx, false)
-        getUpdateDirectory(appCtx).listFiles()?.forEach { it.delete() }
-        _updateState.value = InAppUpdateState.Hidden
-        relaunchAppClean(appCtx)
-    }
-
-    internal fun onInstallAborted(appCtx: Context) {
-        markRestartPending(appCtx, false)
-        val info = activeUpdateInfo ?: readPersistedUpdate(appCtx)
-        if (info != null) {
-            val apk = getTargetApkFile(appCtx, info.latestVersion)
-            if (apk.exists() && apk.length() > 0L) {
-                _updateState.value = InAppUpdateState.ReadyToInstall(info, apk)
-                return
-            }
-        }
-        _updateState.value = InAppUpdateState.Hidden
-    }
-
-    internal fun onInstallFailed(message: String) {
-        val info = activeUpdateInfo
-        if (info != null) {
-            _updateState.value = InAppUpdateState.Error(info, message)
-        } else {
-            _updateState.value = InAppUpdateState.Hidden
+        if (!launched) {
+            markRestartPending(appCtx, false)
+            _updateState.value = InAppUpdateState.Error(
+                info = info,
+                message = "Could not open package installer. Tap Retry.",
+            )
         }
     }
 
@@ -713,7 +637,10 @@ object UpdateChecker {
                 Intent.FLAG_ACTIVITY_CLEAR_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP,
         )
-        try { appCtx.startActivity(launchIntent) } catch (_: Exception) {}
+        try {
+            appCtx.startActivity(launchIntent)
+        } catch (_: Exception) {
+        }
     }
 
     private fun getUpdateDirectory(appCtx: Context): File =
