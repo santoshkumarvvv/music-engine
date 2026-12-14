@@ -6,7 +6,6 @@ import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
-import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.OptIn
@@ -18,7 +17,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +32,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlin.math.sqrt
 
 data class PlayerUiState(
     val currentTrack: TrackItem? = null,
@@ -64,10 +61,9 @@ private data class PreloadedTrackEntry(
 /**
  * Application-wide playback controller with:
  * - Two ExoPlayer instances sharing one persistent audioSessionId
- * - Media3 PreloadConfiguration (5s target) + 5-second-early InnerTubeEngine.player stream URL preload
- * - Media3 PlayerMessage position listener triggering 300ms equal-power crossfade at (duration - 300ms)
- *   with 100ms fade-in stagger ("dismiss feel": outgoing melts at 0..300ms, incoming rises at 100..400ms)
- * - Automatic hard-switch bypass when the next track duration is under 8 seconds
+ * - 6-second-early InnerTubeEngine.player preload onto standbyPlayer at volume 0f inside startProgressTicker
+ * - 3-second (3000ms) 45-step equal-power crossfade (outgoing = 1 - t^2, incoming = t^2) with zero resolve inside startCrossfadeToNext
+ * - 8-second minimum track duration check and untouched queue, skip, pause, and seek logic
  */
 object MusicPlayerController {
     private const val TAG = "MusicPlayerController"
@@ -75,12 +71,11 @@ object MusicPlayerController {
     private const val KEY_STARRED_TRACKS = "starred_tracks_json"
     private const val KEY_STARRED_ARTISTS = "starred_artists_set"
 
-    private const val PRELOAD_LEAD_MS = 5_000L
-    private const val PRELOAD_TARGET_DURATION_US = 5_000_000L
-    private const val CROSSFADE_DURATION_MS = 300L
-    private const val FADE_IN_STAGGER_MS = 100L
-    private const val FADE_FRAME_MS = 16L
-    private const val MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS = 8_000L
+    private const val PRELOAD_LEAD_MS = 6_000L
+    private const val PRELOAD_TARGET_DURATION_US = 6_000_000L
+    private const val CROSSFADE_DURATION_MS = 3_000L
+    private const val CROSSFADE_STEPS = 45
+    private const val MIN_TRACK_DURATION_FOR_CROSSFADE_MS = 8_000L
     private const val MAX_CONSECUTIVE_FAILURES = 3
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -115,8 +110,6 @@ object MusicPlayerController {
     private var crossfadeJob: Job? = null
     private var progressTickerJob: Job? = null
 
-    private var preloadPositionMessage: PlayerMessage? = null
-    private var crossfadePositionMessage: PlayerMessage? = null
     private var preloadedEntry: PreloadedTrackEntry? = null
     private var preloadingVideoId: String? = null
 
@@ -167,7 +160,7 @@ object MusicPlayerController {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        // Strictly two ExoPlayer instances sharing one persistent audio session ID and Media3 5s preload config
+        // Strictly two ExoPlayer instances sharing one persistent audio session ID and Media3 6s preload config
         playerA = buildExoPlayer(appCtx, dataSourceFactory, audioAttributes, sessionId)
         playerB = buildExoPlayer(appCtx, dataSourceFactory, audioAttributes, sessionId)
         activePlayer = playerA
@@ -216,8 +209,7 @@ object MusicPlayerController {
             _playerState.value = _playerState.value.copy(isPlaying = isPlaying)
             appContext?.let { MusicPlaybackService.syncPlayback(it) }
             if (isPlaying && !isCrossfading) {
-                scheduleTrackTransitionMessages()
-            }
+                }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -241,9 +233,6 @@ object MusicPlayerController {
                         durationMs = owner.duration.coerceAtLeast(0L),
                     )
                     appContext?.let { MusicPlaybackService.syncPlayback(it) }
-                    if (!isCrossfading) {
-                        scheduleTrackTransitionMessages()
-                    }
                 }
                 Player.STATE_ENDED -> {
                     if (!isCrossfading && !isResolvingTransition) {
@@ -292,93 +281,33 @@ object MusicPlayerController {
                         durationMs = dur,
                         isPlaying = player.isPlaying,
                     )
+
+                    if (
+                        player.isPlaying &&
+                        !isCrossfading &&
+                        !isResolvingTransition &&
+                        dur >= MIN_TRACK_DURATION_FOR_CROSSFADE_MS &&
+                        crossfadeTriggeredForVideoId != currentTrack.videoId
+                    ) {
+                        val remainingMs = dur - pos
+                        // Resolve & prepare next track on standbyPlayer at volume 0f six seconds early
+                        if (remainingMs in 1L until PRELOAD_LEAD_MS) {
+                            peekNextTrackTarget()?.let { nextTarget ->
+                                preloadNextTrack(nextTarget)
+                            }
+                        }
+                        // Open 3-second equal-power crossfade once standbyPlayer is pre-buffered
+                        if (remainingMs in 1L..CROSSFADE_DURATION_MS) {
+                            peekNextTrackTarget()?.let { nextTarget ->
+                                crossfadeTriggeredForVideoId = currentTrack.videoId
+                                startCrossfadeToNext(nextTarget)
+                            }
+                        }
+                    }
                 }
                 delay(250L)
             }
         }
-    }
-
-    @OptIn(UnstableApi::class)
-    private fun scheduleTrackTransitionMessages() {
-        cancelPositionMessages()
-        val player = activePlayer ?: return
-        val currentTrack = _playerState.value.currentTrack ?: return
-        if (isCrossfading || isResolvingTransition) return
-
-        val durationMs = player.duration
-        if (durationMs == C.TIME_UNSET || durationMs <= CROSSFADE_DURATION_MS) return
-        val currentWindowIndex = player.currentMediaItemIndex
-        if (currentWindowIndex == C.INDEX_UNSET) return
-
-        val nextTarget = peekNextTrackTarget() ?: return
-        // Skip crossfade and allow clean hard-switch if the next track is under 8 seconds
-        val nextMetadataDurationMs = parseDurationMs(nextTarget.track.duration)
-        if (nextMetadataDurationMs != null && nextMetadataDurationMs < MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS) {
-            clearPreloadedNext()
-            return
-        }
-
-        val currentVideoId = currentTrack.videoId
-        val currentPosMs = player.currentPosition.coerceAtLeast(0L)
-        val preloadPosMs = (durationMs - PRELOAD_LEAD_MS).coerceAtLeast(0L)
-        val fadeTriggerPosMs = (durationMs - CROSSFADE_DURATION_MS).coerceAtLeast(0L)
-
-        // 1) Preload the next track's stream URL & prepare standby ExoPlayer 5 seconds before current track ends
-        if (currentPosMs >= preloadPosMs) {
-            preloadNextTrack(nextTarget)
-        } else {
-            preloadPositionMessage = player.createMessage { _, _ ->
-                if (
-                    activePlayer === player &&
-                    !isCrossfading &&
-                    _playerState.value.currentTrack?.videoId == currentVideoId
-                ) {
-                    peekNextTrackTarget()?.let { freshTarget ->
-                        preloadNextTrack(freshTarget)
-                    }
-                }
-            }
-                .setLooper(player.applicationLooper)
-                .setPosition(currentWindowIndex, preloadPosMs)
-                .setDeleteAfterDelivery(true)
-                .send()
-        }
-
-        // 2) Trigger 300ms equal-power staggered crossfade at (duration - 300ms) via position listener
-        if (currentPosMs >= fadeTriggerPosMs) {
-            if (player.isPlaying && crossfadeTriggeredForVideoId != currentVideoId) {
-                crossfadeTriggeredForVideoId = currentVideoId
-                startCrossfadeToNext(nextTarget, staggered = true)
-            }
-        } else {
-            crossfadePositionMessage = player.createMessage { _, _ ->
-                if (
-                    activePlayer === player &&
-                    player.isPlaying &&
-                    !isCrossfading &&
-                    !isResolvingTransition &&
-                    _playerState.value.currentTrack?.videoId == currentVideoId &&
-                    crossfadeTriggeredForVideoId != currentVideoId
-                ) {
-                    val freshTarget = peekNextTrackTarget()
-                    if (freshTarget != null) {
-                        crossfadeTriggeredForVideoId = currentVideoId
-                        startCrossfadeToNext(freshTarget, staggered = true)
-                    }
-                }
-            }
-                .setLooper(player.applicationLooper)
-                .setPosition(currentWindowIndex, fadeTriggerPosMs)
-                .setDeleteAfterDelivery(true)
-                .send()
-        }
-    }
-
-    private fun cancelPositionMessages() {
-        preloadPositionMessage?.let { try { it.cancel() } catch (_: Exception) {} }
-        preloadPositionMessage = null
-        crossfadePositionMessage?.let { try { it.cancel() } catch (_: Exception) {} }
-        crossfadePositionMessage = null
     }
 
     private fun clearPreloadedNext() {
@@ -397,7 +326,7 @@ object MusicPlayerController {
     private fun preloadNextTrack(target: NextTrackTarget) {
         val nextTrack = target.track
         val nextDurMs = parseDurationMs(nextTrack.duration)
-        if (nextDurMs != null && nextDurMs < MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS) {
+        if (nextDurMs != null && nextDurMs < MIN_TRACK_DURATION_FOR_CROSSFADE_MS) {
             clearPreloadedNext()
             return
         }
@@ -437,7 +366,7 @@ object MusicPlayerController {
                 )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                Log.w(TAG, "5s preload failed for ${nextTrack.title}: ${e.message}")
+                Log.w(TAG, "6s preload failed for ${nextTrack.title}: ${e.message}")
             } finally {
                 if (preloadingVideoId == nextTrack.videoId) {
                     preloadingVideoId = null
@@ -488,7 +417,6 @@ object MusicPlayerController {
         playbackQueue.add(insertIndex, track)
         _playerState.value = _playerState.value.copy(queueSize = playbackQueue.size)
         clearPreloadedNext()
-        scheduleTrackTransitionMessages()
     }
 
     private fun playTrackAtIndex(index: Int, crossfadeIfPlaying: Boolean = false) {
@@ -496,9 +424,15 @@ object MusicPlayerController {
         val outgoing = activePlayer
         val nextTrack = playbackQueue[index]
         val nextDurMs = parseDurationMs(nextTrack.duration)
-        val allowCrossfade = nextDurMs == null || nextDurMs >= MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS
+        val allowCrossfade = nextDurMs == null || nextDurMs >= MIN_TRACK_DURATION_FOR_CROSSFADE_MS
+        val hasPreloadedStandby = preloadedEntry?.track?.videoId == nextTrack.videoId
         val shouldCrossfade =
-            crossfadeIfPlaying && allowCrossfade && outgoing != null && outgoing.isPlaying && standbyPlayer != null
+            crossfadeIfPlaying &&
+                allowCrossfade &&
+                hasPreloadedStandby &&
+                outgoing != null &&
+                outgoing.isPlaying &&
+                standbyPlayer != null
         if (shouldCrossfade) {
             startCrossfadeToNext(
                 target = NextTrackTarget(
@@ -507,7 +441,6 @@ object MusicPlayerController {
                     nextHomeSectionIndex = null,
                     track = nextTrack,
                 ),
-                staggered = false,
             )
             return
         }
@@ -571,24 +504,22 @@ object MusicPlayerController {
     }
 
     /**
-     * 300ms equal-power staggered dual-ExoPlayer crossfade on a single shared audioSessionId:
-     * - Next track URL & buffer are preloaded 5s ahead via Media3 PreloadConfiguration + position listener.
-     * - If next track duration < 8 seconds, skips crossfade and hard-switches cleanly.
-     * - Fade-out (A): t_A in [0, 1] over 300ms (0..300ms), power P_A = 1 - t_A², gain = sqrt(1 - t_A²).
-     * - Fade-in (B): starts 100ms after fade-out begins for dismiss feel, t_B in [0, 1] over 300ms (100..400ms),
-     *   power P_B = t_B², gain = sqrt(t_B²) = t_B.
+     * 3-second (3000ms) 45-step equal-power dual-ExoPlayer crossfade on a single shared audioSessionId:
+     * - Next track URL & buffer are resolved 6s early inside startProgressTicker onto standbyPlayer at volume 0f.
+     * - Zero InnerTubeEngine.player calls occur inside startCrossfadeToNext.
+     * - Outgoing volume = 1 - t^2, incoming volume = t^2, t in [0, 1] across 45 steps over 3000ms.
+     * - 8-second minimum track duration check skips crossfade and hard-switches cleanly.
      */
     @OptIn(UnstableApi::class)
-    private fun startCrossfadeToNext(target: NextTrackTarget, staggered: Boolean) {
+    private fun startCrossfadeToNext(target: NextTrackTarget) {
         val outgoing = activePlayer ?: return
         val incoming = standbyPlayer ?: return
-        cancelPositionMessages()
         crossfadeJob?.cancel()
         isCrossfading = true
 
         crossfadeJob = scope.launch {
             try {
-                // Ensure any in-flight 5s preload finishes before falling back to resolve
+                // Wait for any already-running 6s-early preload coroutine without ever resolving here
                 if (preloadingVideoId == target.track.videoId) {
                     preloadNextJob?.join()
                 }
@@ -598,34 +529,20 @@ object MusicPlayerController {
 
                 // Check metadata duration guard (< 8s -> hard switch)
                 val metaDurMs = parseDurationMs(nextTrack.duration)
-                if (metaDurMs != null && metaDurMs < MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS) {
+                if (metaDurMs != null && metaDurMs < MIN_TRACK_DURATION_FOR_CROSSFADE_MS) {
                     isCrossfading = false
                     clearPreloadedNext()
                     return@launch
                 }
 
-                val resolved = preloaded?.resolved ?: withContext(Dispatchers.IO) {
-                    InnerTubeEngine.player(
-                        videoId = nextTrack.videoId,
-                        trackTitle = nextTrack.title,
-                    )
-                }.also { StreamSessionRegistry.register(nextTrack.videoId, it) }
-
+                // Standby player must already be prepared by the 6s preload; never block on network resolve here
                 if (preloaded == null) {
-                    val sessionId = ensureSharedAudioSessionId()
-                    if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0) {
-                        incoming.setAudioSessionId(sessionId)
-                    }
-                    incoming.setPreloadConfiguration(ExoPlayer.PreloadConfiguration(PRELOAD_TARGET_DURATION_US))
-                    incoming.stop()
-                    incoming.clearMediaItems()
-                    incoming.volume = 0f
-                    incoming.playWhenReady = false
-                    incoming.setMediaItem(buildMediaItem(nextTrack, resolved))
-                    incoming.prepare()
+                    Log.w(TAG, "Standby track ${nextTrack.title} was not preloaded before 3s window; deferring to end-of-track advance")
+                    isCrossfading = false
+                    return@launch
                 }
 
-                // Wait briefly only if incoming wasn't already buffered by the 5s preload
+                // Wait briefly only if incoming is still finishing initial buffer from the 6s preload
                 var waitedMs = 0L
                 while (incoming.playbackState == Player.STATE_BUFFERING && waitedMs < 1_500L) {
                     delay(16L)
@@ -637,7 +554,7 @@ object MusicPlayerController {
                 if (
                     actualNextDurationMs != C.TIME_UNSET &&
                     actualNextDurationMs > 0L &&
-                    actualNextDurationMs < MIN_NEXT_TRACK_DURATION_FOR_CROSSFADE_MS
+                    actualNextDurationMs < MIN_TRACK_DURATION_FOR_CROSSFADE_MS
                 ) {
                     preloadedEntry = null
                     isCrossfading = false
@@ -667,11 +584,10 @@ object MusicPlayerController {
                     )
                     MusicPlaybackService.updateActivePlayer(incoming)
                     appContext?.let { MusicPlaybackService.syncPlayback(it) }
-                    scheduleTrackTransitionMessages()
                     return@launch
                 }
 
-                // Commit queue pointers and promote B to primary
+                // Commit queue pointers and promote pre-buffered standbyPlayer to primary
                 if (target.switchToSection != null && target.switchToSection.isNotEmpty()) {
                     target.nextHomeSectionIndex?.let { currentHomeSectionIndex = it }
                     playbackQueue.clear()
@@ -701,59 +617,24 @@ object MusicPlayerController {
                 MusicPlaybackService.updateActivePlayer(incoming)
                 appContext?.let { MusicPlaybackService.syncPlayback(it) }
 
-                val staggerMs = if (staggered) FADE_IN_STAGGER_MS else 0L
-                val totalEnvelopeMs = CROSSFADE_DURATION_MS + staggerMs
-                val startRealtimeMs = SystemClock.elapsedRealtime()
-                var incomingStarted = false
-                var outgoingStopped = false
-
                 incoming.volume = 0f
-                if (staggerMs == 0L) {
-                    incoming.play()
-                    incomingStarted = true
+                incoming.play()
+
+                // Equal-power curve over 3000ms in 45 steps: outgoing = 1 - t^2, incoming = t^2
+                val stepDelayMs = CROSSFADE_DURATION_MS / CROSSFADE_STEPS
+                for (step in 1..CROSSFADE_STEPS) {
+                    if (!isActive) break
+                    val t = step.toFloat() / CROSSFADE_STEPS.toFloat()
+                    val tSquared = t * t
+                    outgoing.volume = (1f - tSquared).coerceIn(0f, 1f)
+                    incoming.volume = tSquared.coerceIn(0f, 1f)
+                    delay(stepDelayMs)
                 }
 
-                while (isActive) {
-                    val elapsedMs = (SystemClock.elapsedRealtime() - startRealtimeMs).coerceAtLeast(0L)
-
-                    // Outgoing A fades out over 0..300ms: P_A(t) = 1 - t², gain = sqrt(1 - t²)
-                    if (!outgoingStopped) {
-                        val tA = (elapsedMs.toFloat() / CROSSFADE_DURATION_MS.toFloat()).coerceIn(0f, 1f)
-                        val gainA = sqrt((1f - tA * tA).coerceAtLeast(0f))
-                        outgoing.volume = gainA
-                        if (elapsedMs >= CROSSFADE_DURATION_MS) {
-                            outgoing.stop()
-                            outgoing.clearMediaItems()
-                            outgoing.volume = 1f
-                            outgoingStopped = true
-                        }
-                    }
-
-                    // Incoming B starts 100ms after fade-out begins and rises over 300ms: P_B(t) = t², gain = t
-                    if (elapsedMs >= staggerMs) {
-                        if (!incomingStarted) {
-                            incoming.volume = 0f
-                            incoming.play()
-                            incomingStarted = true
-                        }
-                        val tB = ((elapsedMs - staggerMs).toFloat() / CROSSFADE_DURATION_MS.toFloat())
-                            .coerceIn(0f, 1f)
-                        incoming.volume = tB
-                    }
-
-                    if (elapsedMs >= totalEnvelopeMs) break
-                    delay(FADE_FRAME_MS)
-                }
-
-                if (!incomingStarted) {
-                    incoming.play()
-                }
                 incoming.volume = 1f
-                if (!outgoingStopped) {
-                    outgoing.stop()
-                    outgoing.clearMediaItems()
-                    outgoing.volume = 1f
-                }
+                outgoing.stop()
+                outgoing.clearMediaItems()
+                outgoing.volume = 1f
                 consecutiveFailures = 0
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -766,13 +647,11 @@ object MusicPlayerController {
                 standbyPlayer = incoming
             } finally {
                 isCrossfading = false
-                scheduleTrackTransitionMessages()
             }
         }
     }
 
     private fun cancelCrossfade() {
-        cancelPositionMessages()
         crossfadeJob?.cancel()
         crossfadeJob = null
         isCrossfading = false
@@ -903,7 +782,6 @@ object MusicPlayerController {
         val player = activePlayer
         if (player != null && player.currentPosition > 3_000L) {
             player.seekTo(0L)
-            scheduleTrackTransitionMessages()
             return
         }
         val prevIndex = if (currentQueueIndex > 0) currentQueueIndex - 1 else playbackQueue.lastIndex
@@ -912,7 +790,6 @@ object MusicPlayerController {
 
     fun seekTo(positionMs: Long) {
         activePlayer?.seekTo(positionMs.coerceAtLeast(0L))
-        scheduleTrackTransitionMessages()
     }
 
     private fun requestAudioFocus() {
