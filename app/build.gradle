@@ -14,8 +14,8 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 48
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.48"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 49
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.49"
 
         def lastFmKey = System.getenv("LASTFM_API_KEY") ?: ""
         def lastFmSecret = System.getenv("LASTFM_SECRET") ?: ""
