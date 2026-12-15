@@ -1,0 +1,387 @@
+/** Metrolist Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors */
+package com.metrolist.music.ui.menu
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
+import com.iride.innertube.models.SongItem
+import com.metrolist.music.LocalDatabase
+import com.metrolist.music.LocalDownloadUtil
+import com.metrolist.music.LocalPlayerConnection
+import com.metrolist.music.LocalSyncUtils
+import com.metrolist.innertube.R
+import com.metrolist.music.extensions.toMediaItem
+import com.metrolist.music.models.toMediaMetadata
+import com.metrolist.music.playback.ExoDownloadService
+import com.metrolist.music.playback.queues.ListQueue
+import com.metrolist.music.ui.component.DefaultDialog
+import com.metrolist.music.ui.component.IrideFolioContextMenu
+import com.metrolist.music.ui.component.IrideFolioPrimaryButton
+import com.metrolist.music.ui.component.IrideFolioSecondaryButton
+import com.metrolist.music.ui.component.Material3MenuItemData
+import com.metrolist.music.ui.component.folioMenuAction
+import com.metrolist.music.ui.component.rememberMenuActionScope
+import kotlinx.coroutines.launch
+
+@Composable
+fun YouTubeSelectionSongMenu(
+    songSelection: List<SongItem>,
+    onDismiss: () -> Unit,
+    clearAction: () -> Unit,
+) {
+    val context = LocalContext.current
+    val database = LocalDatabase.current
+    val downloadUtil = LocalDownloadUtil.current
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val coroutineScope = rememberMenuActionScope()
+    val syncUtils = LocalSyncUtils.current
+
+    var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+
+    val listenTogetherManager = com.metrolist.music.LocalListenTogetherManager.current
+    val isGuest = listenTogetherManager?.isInRoom == true && listenTogetherManager.isHost == false
+
+    var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
+
+    var showRemoveDownloadDialog by remember { mutableStateOf(false) }
+
+    val allLiked by
+        remember(songSelection) {
+            mutableStateOf(
+                songSelection.isNotEmpty() &&
+                    songSelection.all { song ->
+                        val metadata = song.toMediaMetadata()
+                        metadata.liked
+                    }
+            )
+        }
+
+    LaunchedEffect(songSelection) {
+        if (songSelection.isEmpty()) return@LaunchedEffect
+        downloadUtil.downloads.collect { downloads ->
+            downloadState =
+                if (songSelection.all { downloads[it.id]?.state == Download.STATE_COMPLETED }) {
+                    Download.STATE_COMPLETED
+                } else if (
+                    songSelection.all {
+                        downloads[it.id]?.state == Download.STATE_QUEUED ||
+                            downloads[it.id]?.state == Download.STATE_DOWNLOADING ||
+                            downloads[it.id]?.state == Download.STATE_COMPLETED
+                    }
+                ) {
+                    Download.STATE_DOWNLOADING
+                } else {
+                    Download.STATE_STOPPED
+                }
+        }
+    }
+
+    AddToPlaylistDialogOnline(
+        isVisible = showChoosePlaylistDialog,
+        songs =
+            remember {
+                songSelection
+                    .map { song ->
+                        val metadata = song.toMediaMetadata()
+                        com.metrolist.music.db.entities.Song(
+                            song =
+                                com.metrolist.music.db.entities.SongEntity(
+                                    id = metadata.id,
+                                    title = metadata.title,
+                                    duration = metadata.duration,
+                                    thumbnailUrl = metadata.thumbnailUrl,
+                                    albumId = metadata.album?.id,
+                                    albumName = metadata.album?.title,
+                                    liked = metadata.liked,
+                                    totalPlayTime = 0,
+                                    inLibrary = metadata.inLibrary,
+                                    isLocal = false,
+                                    libraryAddToken = metadata.libraryAddToken,
+                                    libraryRemoveToken = metadata.libraryRemoveToken,
+                                ),
+                            artists =
+                                metadata.artists.map { artist ->
+                                    com.metrolist.music.db.entities.ArtistEntity(
+                                        id = artist.id ?: "",
+                                        name = artist.name,
+                                    )
+                                },
+                            album =
+                                metadata.album?.let { album ->
+                                    com.metrolist.music.db.entities.AlbumEntity(
+                                        id = album.id,
+                                        title = album.title,
+                                        thumbnailUrl = metadata.thumbnailUrl,
+                                        songCount = 0,
+                                        duration = 0,
+                                    )
+                                },
+                        )
+                    }
+                    .toMutableStateList()
+            },
+        onProgressStart = {},
+        onPercentageChange = {},
+        onDismiss = { showChoosePlaylistDialog = false },
+    )
+
+    if (showRemoveDownloadDialog) {
+        DefaultDialog(
+            onDismiss = { showRemoveDownloadDialog = false },
+            content = {
+                Text(
+                    text = stringResource(R.string.remove_download_playlist_confirm, "selection"),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                IrideFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+
+                IrideFolioPrimaryButton(
+                    onClick = {
+                        showRemoveDownloadDialog = false
+                        songSelection.forEach { song ->
+                            DownloadService.sendRemoveDownload(
+                                context,
+                                ExoDownloadService::class.java,
+                                song.id,
+                                false,
+                            )
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
+    }
+
+    val queueAllSongsStr = stringResource(R.string.queue_all_songs)
+
+    IrideFolioContextMenu(
+        items =
+            buildList {
+                addAll(
+                    listOfNotNull(
+                        if (!isGuest) {
+                            Material3MenuItemData(
+                                actionId = R.string.play,
+                                icon = { Icon(painterResource(R.drawable.play), null) },
+                                title = { Text(stringResource(R.string.play)) },
+                                onClick = {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = queueAllSongsStr,
+                                            items = songSelection.map { it.toMediaItem() },
+                                        )
+                                    )
+                                    clearAction()
+                                    onDismiss()
+                                },
+                            )
+                        } else {
+                            null
+                        },
+                        if (!isGuest) {
+                            Material3MenuItemData(
+                                actionId = R.string.shuffle,
+                                icon = { Icon(painterResource(R.drawable.shuffle), null) },
+                                title = { Text(stringResource(R.string.shuffle)) },
+                                onClick = {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = queueAllSongsStr,
+                                            items =
+                                                songSelection.shuffled().map { it.toMediaItem() },
+                                        )
+                                    )
+                                    clearAction()
+                                    onDismiss()
+                                },
+                            )
+                        } else {
+                            null
+                        },
+                        if (!isGuest) {
+                            Material3MenuItemData(
+                                actionId = R.string.add_to_queue,
+                                icon = { Icon(painterResource(R.drawable.queue_music), null) },
+                                title = { Text(stringResource(R.string.add_to_queue)) },
+                                onClick = {
+                                    playerConnection.addToQueue(
+                                        songSelection.map { it.toMediaItem() }
+                                    )
+                                    clearAction()
+                                    onDismiss()
+                                },
+                            )
+                        } else {
+                            null
+                        },
+                        Material3MenuItemData(
+                            actionId = R.string.add_to_playlist,
+                            icon = { Icon(painterResource(R.drawable.playlist_add), null) },
+                            title = { Text(stringResource(R.string.add_to_playlist)) },
+                            onClick = { showChoosePlaylistDialog = true },
+                        ),
+                        when (downloadState) {
+                            Download.STATE_COMPLETED -> {
+                                Material3MenuItemData(
+                                    actionId = R.string.remove_download,
+                                    title = {
+                                        Text(text = stringResource(R.string.remove_download))
+                                    },
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.offline),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = { showRemoveDownloadDialog = true },
+                                )
+                            }
+
+                            Download.STATE_QUEUED,
+                            Download.STATE_DOWNLOADING -> {
+                                Material3MenuItemData(
+                                    actionId = R.string.downloading,
+                                    title = {
+                                        Text(text = stringResource(R.string.folio_cancel_download))
+                                    },
+                                    icon = {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    },
+                                    onClick = { showRemoveDownloadDialog = true },
+                                )
+                            }
+
+                            else -> {
+                                Material3MenuItemData(
+                                    actionId = R.string.action_download,
+                                    title = {
+                                        Text(text = stringResource(R.string.action_download))
+                                    },
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.download),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        songSelection.forEach { song ->
+                                            val downloadRequest =
+                                                DownloadRequest.Builder(song.id, song.id.toUri())
+                                                    .setCustomCacheKey(song.id)
+                                                    .setData(song.title.toByteArray())
+                                                    .build()
+                                            DownloadService.sendAddDownload(
+                                                context,
+                                                ExoDownloadService::class.java,
+                                                downloadRequest,
+                                                false,
+                                            )
+                                        }
+                                        clearAction()
+                                        onDismiss()
+                                    },
+                                )
+                            }
+                        },
+                        Material3MenuItemData(
+                            actionId = R.string.dislike_all,
+                            title = {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            if (allLiked) R.string.iride_unstar_all
+                                            else R.string.iride_star_all
+                                        )
+                                )
+                            },
+                            icon = {
+                                Icon(
+                                    painter =
+                                        painterResource(
+                                            if (allLiked) R.drawable.favorite
+                                            else R.drawable.favorite_border
+                                        ),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                database.transaction {
+                                    songSelection.forEach { song ->
+                                        val metadata = song.toMediaMetadata()
+                                        if ((!allLiked && !metadata.liked) || allLiked) {
+                                            insert(metadata)
+                                            val songEntity =
+                                                com.metrolist.music.db.entities.SongEntity(
+                                                    id = metadata.id,
+                                                    title = metadata.title,
+                                                    duration = metadata.duration,
+                                                    thumbnailUrl = metadata.thumbnailUrl,
+                                                    albumId = metadata.album?.id,
+                                                    albumName = metadata.album?.title,
+                                                    liked = !metadata.liked,
+                                                    totalPlayTime = 0,
+                                                    inLibrary = metadata.inLibrary,
+                                                    isLocal = false,
+                                                    libraryAddToken = metadata.libraryAddToken,
+                                                    libraryRemoveToken = metadata.libraryRemoveToken,
+                                                )
+                                            update(songEntity)
+                                            syncUtils.likeSong(songEntity)
+                                        }
+                                    }
+                                }
+                                clearAction()
+                                onDismiss()
+                            },
+                        ),
+                    )
+                )
+                if (!isGuest)
+                    add(
+                        folioMenuAction(
+                            R.string.play_next,
+                            R.drawable.playlist_play,
+                            onClick = {
+                                playerConnection.playNext(songSelection.map { it.toMediaItem() })
+                                clearAction()
+                            },
+                        )
+                    )
+            },
+        visible = !showChoosePlaylistDialog && !showRemoveDownloadDialog,
+        onDismiss = onDismiss,
+        retainOpenActions =
+            setOf(R.string.add_to_playlist, R.string.remove_download, R.string.downloading),
+    )
+}

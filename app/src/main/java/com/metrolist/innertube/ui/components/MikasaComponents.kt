@@ -73,46 +73,6 @@ import com.metrolist.innertube.ui.theme.textPrimary
 import com.metrolist.innertube.ui.theme.textSecondary
 import com.metrolist.innertube.ui.theme.textTertiary
 
-/**
- * Horizontal chip shelf inspired by Metrolist's ChipShelf (48dp height, 8dp spacing, gold active pill).
- */
-@Composable
-fun <T> MikasaChipShelf(
-    options: List<T>,
-    selectedOption: T?,
-    onSelectionChange: (T?) -> Unit,
-    label: (T) -> String,
-    modifier: Modifier = Modifier,
-    allLabel: String? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .horizontalScroll(rememberScrollState())
-            .padding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (allLabel != null) {
-            MikasaFilterPill(
-                text = allLabel,
-                selected = selectedOption == null,
-                onClick = { onSelectionChange(null) },
-            )
-        }
-        options.forEach { option ->
-            val selected = selectedOption == option
-            MikasaFilterPill(
-                text = label(option),
-                selected = selected,
-                onClick = { onSelectionChange(if (selected && allLabel == null) null else option) },
-            )
-        }
-    }
-}
-
 @Composable
 fun MikasaFilterPill(
     text: String,

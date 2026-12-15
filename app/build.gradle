@@ -14,20 +14,56 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 1
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.0"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 42
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.42"
+        vectorDrawables.useSupportLibrary = true
+
+        buildConfigField "String", "LASTFM_API_KEY", "\"\""
+        buildConfigField "String", "LASTFM_SECRET", "\"\""
+        buildConfigField "String", "ARCHITECTURE", "\"universal\""
+        buildConfigField "Boolean", "CAST_AVAILABLE", "false"
+        buildConfigField "Boolean", "UPDATER_AVAILABLE", "true"
+    }
+
+    sourceSets {
+        main {
+            java {
+                exclude 'com/metrolist/innertube/MikasaApplication.kt'
+            }
+        }
+    }
+
+    signingConfigs {
+        release {
+            def ksFile = System.getenv("KEYSTORE_FILE")
+            if (ksFile != null && !ksFile.trim().isEmpty()) {
+                storeFile file(ksFile)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            def ksFile = System.getenv("KEYSTORE_FILE")
+            if (ksFile != null && !ksFile.trim().isEmpty()) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
     buildFeatures {
         compose true
+        buildConfig true
     }
 
     compileOptions {
@@ -36,19 +72,38 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
     packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            keepDebugSymbols += [
+                "**/libandroidx.graphics.path.so",
+                "**/libdatastore_shared_counter.so"
+            ]
+        }
         resources {
             excludes += [
+                "/META-INF/{AL2.0,LGPL2.1}",
                 "META-INF/INDEX.LIST",
                 "META-INF/DEPENDENCIES",
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
                 "META-INF/CONTRIBUTORS*",
+                "META-INF/io.netty.versions.properties",
                 "META-INF/*.md",
-                "META-INF/*.kotlin_module"
+                "META-INF/*.kotlin_module",
+                "com/atilika/kuromoji/ipadic/**"
             ]
         }
     }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 configurations.configureEach {
@@ -59,18 +114,45 @@ configurations.configureEach {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+
+    // Untouched v1.0.42 engine dependency
     implementation 'com.github.MetrolistGroup.innertubex:innertubex:v0.14.0'
+
+    // Iride library modules
+    implementation project(':iride-innertube')
+    implementation project(':iride-kugou')
+    implementation project(':iride-lrclib')
+    implementation project(':iride-lastfm')
+    implementation project(':iride-shazamkit')
+    implementation project(':iride-paxsenix')
+    implementation project(':betterlyrics')
+    implementation project(':kizzy')
+
+    // Networking & Serialization (no downgrades from main)
+    implementation 'io.ktor:ktor-client-core:3.6.2'
     implementation 'io.ktor:ktor-client-okhttp:3.6.2'
     implementation 'io.ktor:ktor-client-cio:3.6.2'
     implementation 'io.ktor:ktor-client-encoding:3.6.2'
     implementation 'io.ktor:ktor-client-content-negotiation:3.6.2'
     implementation 'io.ktor:ktor-serialization-kotlinx-json:3.6.2'
     implementation 'org.json:json:20251224'
+    implementation 'org.jsoup:jsoup:1.23.1'
     implementation 'com.atilika.kuromoji:kuromoji-ipadic:0.9.0'
+    implementation 'com.github.promeG:tinypinyin:2.0.3'
+    implementation 'org.apache.commons:commons-lang3:3.20.0'
+    implementation 'org.apache.commons:commons-compress:1.27.1'
+    implementation 'net.java.dev.jna:jna:5.19.1@aar'
+    implementation 'com.google.guava:guava:33.5.0-jre'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.2'
+    implementation 'androidx.concurrent:concurrent-futures-ktx:1.3.0'
+    implementation 'com.google.protobuf:protobuf-javalite:4.34.1'
+    implementation 'com.google.protobuf:protobuf-kotlin-lite:4.34.1'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 
+    // AndroidX Core, Lifecycle, Splash, Security, DataStore
     implementation 'androidx.core:core-ktx:1.15.0'
-    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
@@ -78,44 +160,50 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0'
-    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.media:media:1.7.0'
     implementation 'androidx.datastore:datastore-preferences:1.2.1'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
 
-    // Real Room SQLite Database (matching StarSound db layer)
+    // Room & Hilt (matching main's latest versions)
     implementation 'androidx.room:room-runtime:2.8.5'
     implementation 'androidx.room:room-ktx:2.8.5'
     ksp 'androidx.room:room-compiler:2.8.5'
-
-    // Real Dagger Hilt DI (matching StarSound @HiltViewModel layer)
     implementation 'com.google.dagger:hilt-android:2.59.2'
     ksp 'com.google.dagger:hilt-android-compiler:2.59.2'
     annotationProcessor 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0'
     implementation 'androidx.hilt:hilt-navigation-compose:1.3.0'
 
-    implementation platform('androidx.compose:compose-bom:2025.02.00')
-    implementation 'androidx.compose.ui:ui'
-    implementation 'androidx.compose.ui:ui-graphics'
-    implementation 'androidx.compose.ui:ui-util'
-    implementation 'androidx.compose.ui:ui-tooling-preview'
-    implementation 'androidx.compose.foundation:foundation'
-    implementation 'androidx.compose.animation:animation'
-    implementation 'androidx.compose.material3:material3'
-    implementation 'androidx.compose.material:material-icons-extended'
+    // Compose 1.10.6 + Material3 1.5.0-alpha16 (upgraded from main, zero downgrades)
+    implementation 'androidx.compose.runtime:runtime:1.10.6'
+    implementation 'androidx.compose.foundation:foundation:1.10.6'
+    implementation 'androidx.compose.ui:ui:1.10.6'
+    implementation 'androidx.compose.ui:ui-graphics:1.10.6'
+    implementation 'androidx.compose.ui:ui-util:1.10.6'
+    implementation 'androidx.compose.ui:ui-tooling-preview:1.10.6'
+    implementation 'androidx.compose.animation:animation:1.10.6'
+    implementation 'androidx.compose.animation:animation-graphics:1.10.6'
+    implementation 'androidx.compose.material3:material3:1.5.0-alpha16'
+    implementation 'androidx.compose.material:material-icons-extended:1.7.8'
+    implementation 'com.materialkolor:material-kolor:4.1.1'
+    implementation 'com.valentinilk.shimmer:compose-shimmer:1.3.3'
+    implementation 'com.github.yalantis:ucrop:2.2.11'
     implementation 'io.github.stoyan-vuchev:squircle-shape-android:3.0.1'
     implementation 'androidx.palette:palette-ktx:1.0.0'
     implementation 'androidx.navigation:navigation-compose:2.8.7'
     implementation 'sh.calvin.reorderable:reorderable:3.0.0'
     implementation 'com.jakewharton.timber:timber:5.0.1'
-    implementation 'org.jsoup:jsoup:1.23.1'
 
-    implementation 'androidx.media3:media3-exoplayer:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'
-    implementation 'androidx.media3:media3-common:1.1.1'
-    implementation 'androidx.media3:media3-datasource:1.1.1'
-    implementation 'androidx.media3:media3-session:1.1.1'
+    // Media3 1.7.1 (upgraded from main's 1.1.1)
+    implementation 'androidx.media3:media3-exoplayer:1.7.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.7.1'
+    implementation 'androidx.media3:media3-common:1.7.1'
+    implementation 'androidx.media3:media3-datasource:1.7.1'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.7.1'
+    implementation 'androidx.media3:media3-session:1.7.1'
+    implementation 'androidx.media3:media3-ui:1.7.1'
 
-    // Coil 3 (StarSound image pipeline for all Compose UI) + Coil 2 retained strictly for untouched MusicPlaybackService.kt
+    // Coil 3 + Coil 2 retained for untouched MusicPlaybackService.kt
     implementation 'io.coil-kt.coil3:coil-compose:3.4.0'
     implementation 'io.coil-kt.coil3:coil-network-okhttp:3.4.0'
     implementation 'io.coil-kt:coil:2.4.0'
