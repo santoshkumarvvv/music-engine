@@ -28,7 +28,10 @@ android {
     sourceSets {
         main {
             java {
-                exclude 'com/metrolist/innertube/MikasaApplication.kt'
+                exclude '**/MikasaApplication.kt'
+            }
+            kotlin {
+                exclude '**/MikasaApplication.kt'
             }
         }
     }
@@ -208,4 +211,14 @@ dependencies {
     implementation 'io.coil-kt.coil3:coil-network-okhttp:3.4.0'
     implementation 'io.coil-kt:coil:2.4.0'
     implementation 'io.coil-kt:coil-compose:2.4.0'
+}
+
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    exclude '**/MikasaApplication.kt'
+}
+
+tasks.matching { it.name.startsWith('ksp') }.configureEach { task ->
+    if (task instanceof org.gradle.api.tasks.SourceTask) {
+        task.exclude '**/MikasaApplication.kt'
+    }
 }
