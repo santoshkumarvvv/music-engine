@@ -49,7 +49,7 @@ jobs:
           export KEYSTORE_FILE="$KS_TMP"
 
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon -PversionName=1.0.42-rebuild -PversionCode=67
+          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.42-rebuild -PversionCode=67
           ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*-release*.apk mikasa-final-rebuild.apk
           ls -lh mikasa-final-rebuild.apk
