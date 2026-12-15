@@ -218,7 +218,20 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
 }
 
 tasks.matching { it.name.startsWith('ksp') }.configureEach { task ->
-    if (task instanceof org.gradle.api.tasks.SourceTask) {
-        task.exclude '**/MikasaApplication.kt'
+    def kspGenDir = layout.buildDirectory.dir("generated/ksp")
+    task.doLast {
+        def dir = kspGenDir.get().asFile
+        if (dir.exists()) {
+            dir.eachFileRecurse { f ->
+                if (f.isFile() && f.name.contains('MikasaApplication')) {
+                    logger.lifecycle("Removing duplicate Hilt root generated file: ${f}")
+                    f.delete()
+                }
+            }
+        }
     }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    exclude '**/*MikasaApplication*'
 }
