@@ -13,6 +13,7 @@ dependencyResolutionManagement {
         maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
         mavenCentral()
         maven { url 'https://jitpack.io' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
     }
 }
 rootProject.name = "music-engine"
