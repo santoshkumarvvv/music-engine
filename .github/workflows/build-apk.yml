@@ -1,9 +1,10 @@
-name: Build and Release APK
+name: Build Mikasa Clean Baseline APK
 
 on:
   push:
     branches:
-      - main
+      - clean-baseline
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -30,27 +31,55 @@ jobs:
             yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Build Release APK with gradlew
+      - name: Build Signed Universal Release APK with gradlew
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon -PversionName=1.0.${{ github.run_number }} -PversionCode=${{ github.run_number }}
-          cp app/build/outputs/apk/release/*-release*.apk app-release.apk
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::Missing required signing secrets."
+            exit 1
+          fi
+          KS_TMP="/tmp/mikasa-upload.keystore"
+          trap 'rm -f "$KS_TMP"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
+          export KEYSTORE_FILE="$KS_TMP"
 
-      - name: Upload APK to GitHub Release
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon -PversionName=1.0.42 -PversionCode=42
+          ls -la app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/*-release*.apk mikasa-clean-baseline.apk
+          ls -lh mikasa-clean-baseline.apk
+
+      - name: Verify Signed Universal APK with aapt2 and apksigner
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
+          echo "Using build-tools: $BUILD_TOOLS"
+          "$BUILD_TOOLS/aapt2" dump badging mikasa-clean-baseline.apk | head -n 15
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-clean-baseline.apk)
+          echo "$VERIFY_OUT"
+          echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
+          echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
+          echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
+
+      - name: Publish Mikasa Clean Baseline Release as Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
-          NOTES="Mikasa Release ${TAG}\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
-          for attempt in 1 2 3 4 5; do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" app-release.apk --clobber && exit 0
-            else
-              gh release create "$TAG" app-release.apk \
-                --title "Mikasa $TAG" \
-                --notes "$(printf "$NOTES")" && exit 0
-            fi
-            echo "Release upload attempt $attempt failed, retrying in 10s..."
-            sleep 10
-          done
-          exit 1
+          set -euo pipefail
+          TAG="clean-baseline"
+          NOTES="Mikasa Clean Baseline built from git tag v1.0.42 (version 1.0.42) on branch clean-baseline. Signed universal APK (v1+v2+v3 verified)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" mikasa-clean-baseline.apk --clobber
+            gh release edit "$TAG" --title "Mikasa Clean Baseline" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" mikasa-clean-baseline.apk \
+              --target clean-baseline \
+              --title "Mikasa Clean Baseline" \
+              --notes "$NOTES" \
+              --latest
+          fi
