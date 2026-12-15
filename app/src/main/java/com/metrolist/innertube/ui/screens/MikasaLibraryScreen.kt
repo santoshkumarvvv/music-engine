@@ -214,7 +214,7 @@ fun MikasaLibraryScreen(
 
                 LibrarySearchInput(
                     query = query,
-                    onQueryChange = { viewModel.setQuery(it) },
+                    onQueryChange = { viewModel.updateQuery(it) },
                 )
 
                 Row(
@@ -355,11 +355,11 @@ fun MikasaLibraryScreen(
                         Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                             MikasaSongRow(
                                 track = track,
-                                isCurrentTrack = active,
+                                isActive = active,
                                 isPlaying = active && playerState.isPlaying,
                                 isStarred = track.videoId in starredVideoIds,
                                 onClick = { onPlayTracks(filteredStarred, idx) },
-                                onToggleStar = { onToggleStar(track) },
+                                onStarClick = { onToggleStar(track) },
                                 onMoreClick = { onSongMoreClick(track) },
                             )
                         }
@@ -435,11 +435,11 @@ fun MikasaLibraryScreen(
                         Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                             MikasaSongRow(
                                 track = track,
-                                isCurrentTrack = active,
+                                isActive = active,
                                 isPlaying = active && playerState.isPlaying,
                                 isStarred = track.videoId in starredVideoIds,
                                 onClick = { onPlayTracks(filteredTracks, idx) },
-                                onToggleStar = { onToggleStar(track) },
+                                onStarClick = { onToggleStar(track) },
                                 onMoreClick = { onSongMoreClick(track) },
                             )
                         }

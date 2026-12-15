@@ -99,7 +99,7 @@ import com.metrolist.innertube.viewmodels.ChartDirectoryViewModel
 import com.metrolist.innertube.viewmodels.HomeViewModel
 import com.metrolist.innertube.viewmodels.MonthlyReverieViewModel
 import com.metrolist.innertubex.pages.BrowseLink
-import com.metrolist.innertubex.pages.HomePage
+import com.metrolist.innertube.HomePage
 import kotlinx.coroutines.CancellationException
 
 val DEFAULT_MIKASA_MOOD_CHIPS: List<BrowseLink> = MoodMixes.defaultChips
@@ -164,7 +164,7 @@ fun MikasaHomeScreen(
     LaunchedEffect(homeState.allTracks) {
         if (homeState.allTracks.isNotEmpty()) {
             chartViewModel.updateFromTracks(homeState.allTracks)
-            reverieViewModel.refresh(starredVideoIds.size, homeState.allTracks.size)
+            reverieViewModel.updateMetrics(starredVideoIds.size, homeState.allTracks.size)
         }
     }
 
@@ -969,14 +969,14 @@ fun MikasaCollectionTracksSheet(
                         val active = playerState.currentTrack?.videoId == track.videoId
                         MikasaSongRow(
                             track = track,
-                            isCurrentTrack = active,
+                            isActive = active,
                             isPlaying = active && playerState.isPlaying,
                             isStarred = track.videoId in starredVideoIds,
                             onClick = {
                                 onPlayTracks(tracks, idx)
                                 onDismiss()
                             },
-                            onToggleStar = { onToggleStar(track) },
+                            onStarClick = { onToggleStar(track) },
                             onMoreClick = { onSongMoreClick(track) },
                         )
                     }
