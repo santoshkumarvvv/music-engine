@@ -116,6 +116,7 @@ import com.metrolist.innertube.ui.component.SharedHomeSectionTitle
 import com.metrolist.innertube.ui.component.SharedQuickPicksCarousel
 import com.metrolist.innertube.ui.component.StarSoundAlbumTile
 import com.metrolist.innertube.ui.components.MetrolistIcons
+import com.metrolist.innertube.ui.components.MikasaFeaturedCard
 import com.metrolist.innertube.ui.components.MikasaSongRow
 import com.metrolist.innertube.ui.screens.playlist.NewReleaseChartsShelf
 import com.metrolist.innertube.ui.theme.FolioShape
@@ -356,27 +357,32 @@ fun MikasaHomeScreen(
                     return@IridePageLayout
                 }
 
-                // 1. HeroCarouselSection ("Artists for you")
-                if (heroCarouselItems.isNotEmpty()) {
-                    item(key = "hero_carousel") {
+                // 1. Featured Spotlight Banner Card
+                val featuredTrack = pickedSongs.firstOrNull() ?: homeState.allTracks.firstOrNull()
+                if (featuredTrack != null) {
+                    item(key = "home_featured_banner") {
                         IrideFolioSection(
                             modifier = Modifier.animateItem(
                                 fadeInSpec = null,
                                 placementSpec = if (homeReducedMotion) null else IrideMotion.PlacementSpec,
                                 fadeOutSpec = null,
                             ),
-                            sectionKey = "hero_carousel",
+                            sectionKey = "home_featured_banner",
                             ready = true,
                         ) {
-                            HeroCarouselSection(
-                                items = heroCarouselItems,
-                                onArtistClick = onOpenArtist,
+                            MikasaFeaturedCard(
+                                track = featuredTrack,
+                                onPlayClick = {
+                                    val pool = pickedSongs.ifEmpty { homeState.allTracks }
+                                    val startIdx = pool.indexOfFirst { it.videoId == featuredTrack.videoId }.coerceAtLeast(0)
+                                    onPlayTracks(pool, startIdx, 0)
+                                },
                             )
                         }
                     }
                 }
 
-                // 2. SharedQuickPicksCarousel ("Picked for you")
+                // 2. SharedQuickPicksCarousel ("Picked for you" song list)
                 if (pickedSongs.isNotEmpty()) {
                     item(key = "picked_for_you_section") {
                         IrideFolioSection(
@@ -396,6 +402,61 @@ fun MikasaHomeScreen(
                                 onMoreClick = onSongMoreClick,
                             )
                         }
+                    }
+                }
+
+                // 3. "Inspired by your favorite artists" horizontal row
+                val inspiredArtists = homeState.allArtists.ifEmpty {
+                    heroCarouselItems.map { it.artist }
+                }.distinctBy { it.browseId ?: it.name.lowercase() }.take(12)
+                if (inspiredArtists.isNotEmpty()) {
+                    item(key = "inspired_by_artists_section") {
+                        IrideFolioSection(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = if (homeReducedMotion) null else IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                            sectionKey = "inspired_by_artists_section",
+                            ready = true,
+                        ) {
+                            SharedHomeSectionTitle(title = "Inspired by your favorite artists")
+                            val inspiredState = rememberLazyListState()
+                            LazyRow(
+                                state = inspiredState,
+                                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                                horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                itemsIndexed(
+                                    items = inspiredArtists,
+                                    key = { idx, artist -> "inspired_artist_${idx}_${artist.name}" },
+                                ) { _, artist ->
+                                    InspiredArtistHomeCard(
+                                        artist = artist,
+                                        size = currentGridHeight,
+                                        onClick = { onOpenArtist(artist) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Country Chart Grid with Flags and "Top 100" labels
+                if (dailyCharts.isNotEmpty()) {
+                    item(key = "home_charts") {
+                        NewReleaseChartsShelf(
+                            charts = dailyCharts,
+                            onChartClick = { chartTracks ->
+                                if (chartTracks.isNotEmpty()) onPlayTracks(chartTracks, 0, 0)
+                            },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = if (homeReducedMotion) null else IrideMotion.PlacementSpec,
+                                fadeOutSpec = null,
+                            ),
+                        )
                     }
                 }
 
@@ -709,22 +770,7 @@ fun MikasaHomeScreen(
                     }
                 }
 
-                // 10. New Release Charts — home_charts (NewReleaseChartsShelf)
-                if (dailyCharts.isNotEmpty()) {
-                    item(key = "home_charts") {
-                        NewReleaseChartsShelf(
-                            charts = dailyCharts,
-                            onChartClick = { chartTracks ->
-                                if (chartTracks.isNotEmpty()) onPlayTracks(chartTracks, 0, 0)
-                            },
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = null,
-                                placementSpec = if (homeReducedMotion) null else IrideMotion.PlacementSpec,
-                                fadeOutSpec = null,
-                            ),
-                        )
-                    }
-                }
+
 
                 // 11. Monthly Reverie Archive — reverie_section (ReverieHomeCard with Anton font)
                 if (homeState.allTracks.isNotEmpty()) {
@@ -1207,7 +1253,7 @@ private fun StarredCollageCard(
                 .size(size)
                 .clip(cardShape)
                 .background(MikasaColors.SurfaceCard)
-                .border(1.dp, MikasaColors.RedSubtleBorder, cardShape),
+                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, cardShape),
         ) {
             if (thumbnails.isEmpty()) {
                 Box(
@@ -1332,7 +1378,7 @@ fun IrideFeatureCard(
                     .size(44.dp)
                     .border(
                         width = 1.dp,
-                        color = MikasaColors.RedSubtleBorder,
+                        color = MaterialTheme.colorScheme.strokeCard,
                         shape = FolioShape(5.dp),
                     )
                     .background(MaterialTheme.colorScheme.fillSelected, FolioShape(5.dp)),
@@ -1515,5 +1561,90 @@ fun MikasaCollectionTracksSheet(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun InspiredArtistHomeCard(
+    artist: ArtistProfile,
+    size: Dp,
+    onClick: () -> Unit,
+) {
+    val cardShape = FolioShape(12.dp)
+    Column(
+        modifier = Modifier
+            .width(size)
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(cardShape)
+                .background(MikasaColors.SurfaceCard)
+                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, cardShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!artist.avatarUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = artist.avatarUrl,
+                    contentDescription = artist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.textTertiary,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.55f to Color.Transparent,
+                            1f to Color(0xCC09090B),
+                        )
+                    ),
+            )
+            Text(
+                text = "MIX",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = folioTypewriterFontFamily(),
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    fontSize = 10.sp,
+                ),
+                color = MikasaColors.RedBright,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = artist.name,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+            ),
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = artist.subscriberCount?.takeIf { it.isNotBlank() } ?: "Artist mix",
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = folioTypewriterFontFamily(),
+                fontSize = 11.sp,
+            ),
+            color = MaterialTheme.colorScheme.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

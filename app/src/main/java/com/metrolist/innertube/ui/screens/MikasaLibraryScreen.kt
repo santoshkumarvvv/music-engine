@@ -304,7 +304,7 @@ fun MikasaLibraryScreen(
                         color = if (isStarredTab) MaterialTheme.colorScheme.fillSelected else MikasaColors.SurfaceCard,
                         border = BorderStroke(
                             width = 1.dp,
-                            color = if (isStarredTab) MikasaColors.RedPrimary else MikasaColors.RedSubtleBorder,
+                            color = if (isStarredTab) MikasaColors.RedPrimary else MaterialTheme.colorScheme.strokeCard,
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -413,20 +413,30 @@ fun MikasaLibraryScreen(
                     }
                 }
 
-                // 2-Column Albums & Playlists Folio Cover Grid (always visible like StarSound library.webp)
+                // Horizontal Albums & Playlists Cards Row
                 if (albumsList.isNotEmpty()) {
-                    item(key = "library_albums_grid_header") {
-                        SharedHomeSectionTitle(title = "Albums & playlists")
-                    }
-                    val rows = albumsList.take(8).chunked(2)
-                    itemsIndexed(
-                        items = rows,
-                        key = { rowIdx, _ -> "lib_default_grid_row_$rowIdx" },
-                    ) { _, pair ->
-                        LibraryTwoColumnAlbumRow(
-                            pair = pair,
-                            onOpenAlbum = { activeAlbumSheet = it },
-                        )
+                    item(key = "library_albums_horizontal_row") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SharedHomeSectionTitle(title = "Albums & playlists")
+                            val albumsRowState = rememberLazyListState()
+                            LazyRow(
+                                state = albumsRowState,
+                                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                itemsIndexed(
+                                    items = albumsList.take(12),
+                                    key = { idx, album -> "lib_album_card_${idx}_${album.id}" },
+                                ) { _, album ->
+                                    LibraryFolioAlbumCard(
+                                        album = album,
+                                        onClick = { activeAlbumSheet = album },
+                                        modifier = Modifier.width(156.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -630,7 +640,7 @@ private fun StarredLibraryHeroCard(
     Surface(
         shape = cardShape,
         color = MikasaColors.SurfaceCard,
-        border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = IrideFolio.HorizontalPadding),
@@ -969,7 +979,7 @@ private fun LibraryEmptyNotice(
             onClick = onRefresh,
             shape = FolioShape(10.dp),
             color = MaterialTheme.colorScheme.fillSelected,
-            border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
         ) {
             Text(
                 text = "Refresh feed",

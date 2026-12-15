@@ -68,6 +68,7 @@ import com.metrolist.innertube.ui.component.IrideFolioContextMenu
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
+import com.metrolist.innertube.ui.theme.strokeCard
 import com.metrolist.innertube.ui.theme.strokeItemSoft
 import com.metrolist.innertube.ui.theme.textPrimary
 import com.metrolist.innertube.ui.theme.textSecondary
@@ -221,14 +222,14 @@ fun MikasaFeaturedCard(
 ) {
     Surface(
         onClick = onPlayClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = FolioShape(20.dp),
         color = MikasaColors.SurfaceCard,
-        border = BorderStroke(1.dp, MikasaColors.GoldSubtleBorder),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
         shadowElevation = 6.dp,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(212.dp),
+            .padding(horizontal = 20.dp)
+            .height(206.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AsyncImage(
