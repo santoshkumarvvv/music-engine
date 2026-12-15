@@ -68,6 +68,7 @@ import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.components.Settings
 import com.metrolist.innertube.ui.navigation.MikasaNavTab
 import com.metrolist.innertube.ui.navigation.MikasaNavigationBuilder
+import com.metrolist.innertube.ui.profile.ProfileDrawerOverlayHost
 import com.metrolist.innertube.ui.screens.MikasaPlayerScreen
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
@@ -354,6 +355,12 @@ private fun MikasaAppRoot(
                 )
             }
         }
+
+        // Top-right profile avatar (Home) + right-edge slide-in Account/Settings/Storage drawer
+        ProfileDrawerOverlayHost(
+            versionName = versionName,
+            showProfileAvatar = activeTab == MikasaNavTab.HOME,
+        )
 
         // First-launch open-source trust card (shown once, Play Protect mitigation)
         if (showFirstLaunchTrust) {
