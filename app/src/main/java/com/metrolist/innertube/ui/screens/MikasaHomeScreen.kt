@@ -407,7 +407,7 @@ fun MikasaHomeScreen(
 
                 // 3. "Inspired by your favorite artists" horizontal row
                 val inspiredArtists = homeState.allArtists.ifEmpty {
-                    heroCarouselItems.map { it.artist }
+                    heroCarouselItems.map { it.sourceProfile ?: ArtistProfile(name = it.artistName, avatarUrl = it.coverUrl, browseId = it.artistId) }
                 }.distinctBy { it.browseId ?: it.name.lowercase() }.take(12)
                 if (inspiredArtists.isNotEmpty()) {
                     item(key = "inspired_by_artists_section") {
@@ -1637,7 +1637,7 @@ private fun InspiredArtistHomeCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = artist.subscriberCount?.takeIf { it.isNotBlank() } ?: "Artist mix",
+            text = "Artist mix",
             style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = folioTypewriterFontFamily(),
                 fontSize = 11.sp,
