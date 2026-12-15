@@ -18,7 +18,7 @@ internal val LocalWrappedManager = compositionLocalOf<WrappedManager> { error("N
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 internal interface WrappedEntryPoint {
-    fun databaseDao(): DatabaseDao
+    fun innertubeDatabaseDao(): DatabaseDao
 }
 
 internal fun provideWrappedManager(context: Context): WrappedManager {
@@ -27,7 +27,7 @@ internal fun provideWrappedManager(context: Context): WrappedManager {
         WrappedEntryPoint::class.java
     )
     return WrappedManager(
-        databaseDao = entryPoint.databaseDao(),
+        databaseDao = entryPoint.innertubeDatabaseDao(),
         context = context.applicationContext
     )
 }
