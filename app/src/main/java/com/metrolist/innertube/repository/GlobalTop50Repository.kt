@@ -5,8 +5,8 @@
 
 package com.metrolist.innertube.repository
 
-import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.innertube.YouTube
+import com.metrolist.innertube.innertube.models.SongItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

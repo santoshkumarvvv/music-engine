@@ -1,88 +1,141 @@
 package com.metrolist.innertube.ui.component
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.metrolist.innertube.ui.theme.FolioShape
-import com.metrolist.innertube.ui.theme.MikasaColors
-import com.metrolist.innertube.ui.theme.SatoshiFontFamily
-import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
-import com.metrolist.innertube.ui.theme.strokeCard
+import androidx.compose.ui.window.DialogProperties
+import com.metrolist.innertube.ui.theme.IBMPlexMonoFontFamily
+import com.metrolist.innertube.ui.theme.strokeHairline
 import com.metrolist.innertube.ui.theme.textPrimary
-import com.metrolist.innertube.ui.theme.textSecondary
+import com.metrolist.innertube.LocalPlayerAwareWindowInsets
 
-/**
- * StarSound IrideFolioDialog — unified squircle dark editorial dialog surface.
- */
+/** Immersive editors own their viewport and keyboard insets, independently of the mini player. */
 @Composable
-fun IrideFolioDialog(
-    title: String,
-    message: String,
-    confirmLabel: String = "OK",
-    dismissLabel: String? = "Cancel",
-    onConfirm: () -> Unit,
+fun IrideFolioEditorDialog(
     onDismiss: () -> Unit,
+    dismissEnabled: Boolean = true,
+    content: @Composable () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = { if (dismissEnabled) onDismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = dismissEnabled,
+            dismissOnClickOutside = false,
+        ),
+    ) {
         Surface(
-            shape = FolioShape(20.dp),
-            color = MikasaColors.Obsidian,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.strokeCard),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.textPrimary,
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = SatoshiFontFamily,
-                        fontWeight = FontWeight.Bold,
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .irideSurfaceGrain(IrideFolio.BackgroundGrainOpacity)
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                            .union(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                            .union(WindowInsets.ime),
                     ),
-                    color = MaterialTheme.colorScheme.textPrimary,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = folioTypewriterFontFamily(),
-                        fontSize = 13.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.textSecondary,
-                )
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                CompositionLocalProvider(
+                    LocalPlayerAwareWindowInsets provides WindowInsets(0, 0, 0, 0),
+                    LocalScreenFrostBackground provides null,
+                    LocalScreenFrostBackdrop provides null,
+                    LocalFolioButtonBackdrop provides null,
+                    LocalArtworkContentColor provides MaterialTheme.colorScheme.textPrimary,
+                    LocalIrideFolioScrimColor provides MaterialTheme.colorScheme.background,
                 ) {
-                    if (dismissLabel != null) {
-                        IrideFolioSecondaryButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(dismissLabel, fontFamily = folioTypewriterFontFamily())
-                        }
-                    }
-                    IrideFolioPrimaryButton(
-                        onClick = onConfirm,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(confirmLabel, fontFamily = folioTypewriterFontFamily(), fontWeight = FontWeight.Bold)
-                    }
+                    Box(Modifier.widthIn(max = IrideFolio.EditorMaxWidth).fillMaxSize()) { content() }
                 }
             }
         }
     }
+}
+
+/** Shared window and surface for every IRIDE popup, including updates and input/list dialogs. */
+@Composable
+fun IrideFolioDialog(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    content: @Composable () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+        val typography = MaterialTheme.typography
+        MaterialTheme(
+            typography = typography.copy(
+                headlineSmall = typography.headlineSmall.copy(fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.Bold),
+                titleLarge = typography.titleLarge.copy(fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.Bold),
+                titleMedium = typography.titleMedium.copy(fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.Bold),
+                bodyLarge = typography.bodyLarge.copy(fontFamily = IBMPlexMonoFontFamily),
+                bodyMedium = typography.bodyMedium.copy(fontFamily = IBMPlexMonoFontFamily),
+                bodySmall = typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                labelLarge = typography.labelLarge.copy(fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.Bold),
+            ),
+        ) {
+            Surface(
+                modifier = Modifier.padding(IrideFolio.DialogOuterPadding).fillMaxWidth().then(modifier),
+                shape = IrideFolio.DialogShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.textPrimary,
+                border = BorderStroke(IrideFolio.DialogBorderWidth, MaterialTheme.colorScheme.strokeHairline),
+            ) {
+                Box(
+                    modifier = Modifier.irideSurfaceGrain(IrideFolio.SurfaceGrainOpacity),
+                    propagateMinConstraints = true,
+                ) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }
+                }
+            }
+        }
+    }
+}
+
+/** Material-style slots are adapted to the same Folio popup as [DefaultDialog]. */
+@Composable
+fun IrideFolioAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+) {
+    DefaultDialog(
+        onDismiss = onDismissRequest,
+        modifier = modifier,
+        icon = icon,
+        title = title,
+        properties = properties,
+        horizontalAlignment = androidx.compose.ui.Alignment.Start,
+        buttons = {
+            dismissButton?.invoke()
+            confirmButton()
+        },
+    ) { text?.invoke() }
 }

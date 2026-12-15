@@ -1,37 +1,60 @@
 package com.metrolist.innertube.ui.component
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 
-/**
- * StarSound IrideFolioControlPanel — pill action capsule (e.g. [Star | More] in MP3 Player).
- */
+/** Contextual controls anchored below their Folio header group, sharing its glass renderer. */
 @Composable
-fun IrideFolioControlPanel(
-    modifier: Modifier = Modifier,
-    borderColor: Color = Color(0xFF3E3E44),
-    content: @Composable RowScope.() -> Unit,
+internal fun IrideFolioControlPanel(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    preferAbove: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = Color(0xFF131317),
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier,
+    if (!expanded) return
+    val backdrop = LocalFolioButtonBackdrop.current ?: LocalScreenFrostBackdrop.current
+    val gap = with(LocalDensity.current) { IrideFolio.MenuOffset.y.roundToPx() }
+    val position = remember(gap, preferAbove) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val left = if (layoutDirection == LayoutDirection.Ltr) {
+                    anchorBounds.right - popupContentSize.width
+                } else anchorBounds.left
+                return IntOffset(
+                    left.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                    (if (preferAbove) anchorBounds.top - popupContentSize.height - gap else anchorBounds.bottom + gap)
+                        .coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
+                )
+            }
+        }
+    }
+    Popup(
+        popupPositionProvider = position,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        Column(
+            Modifier.width(IrideFolio.MenuWidth)
+                .irideFolioGlassSurface(backdrop)
+                .padding(horizontal = IrideFolio.MenuSectionHorizontalPadding, vertical = IrideFolio.MenuVerticalPadding),
             content = content,
         )
     }

@@ -1,55 +1,263 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.viewmodels
 
+import android.os.SystemClock
+import android.util.LruCache
+import com.metrolist.innertube.db.entities.AlbumWithSongs
+import kotlinx.coroutines.flow.onEach
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.metrolist.innertube.AlbumCardData
-import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.data.remote.HomeFeedRepository
+import com.metrolist.innertube.innertube.YouTube
+import com.metrolist.innertube.innertube.models.AlbumItem
+import com.metrolist.innertube.innertube.models.Artist
+import com.metrolist.innertube.innertube.pages.AlbumPage
+import com.metrolist.innertube.discovery.AlbumDiscoveryRepository
+import com.metrolist.innertube.data.remote.MusicBrainzRepository
 import com.metrolist.innertube.db.MusicDatabase
+import com.metrolist.innertube.utils.NetworkConnectivityObserver
+import com.metrolist.innertube.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import timber.log.Timber
+import javax.inject.Inject
 
-/**
- * Real @HiltViewModel AlbumViewModel loading live album tracklists via InnerTubeEngine.albumTracks().
- */
+data class AlbumDiscoveryState(
+    val albums: List<AlbumItem> = emptyList(),
+    val albumsLoading: Boolean = false,
+)
+
 @HiltViewModel
-class AlbumViewModel @Inject constructor(
-    val database: MusicDatabase,
+class AlbumViewModel
+@Inject
+constructor(
+    private val database: MusicDatabase,
+    private val musicBrainzRepository: MusicBrainzRepository,
+    private val networkConnectivity: NetworkConnectivityObserver,
+    private val discoveryRepository: AlbumDiscoveryRepository,
+    savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
+    private data class CachedAlbumPage(val page: AlbumPage, val loadedAt: Long)
 
-    private val _album = MutableStateFlow<AlbumCardData?>(null)
-    val album: StateFlow<AlbumCardData?> = _album.asStateFlow()
+    private companion object {
+        const val ReuseWindowMs = 120_000L
+        val snapshots = LruCache<String, AlbumWithSongs>(8)
+        val pages = LruCache<String, CachedAlbumPage>(8)
+    }
 
-    private val _tracks = MutableStateFlow<List<TrackItem>>(emptyList())
-    val tracks: StateFlow<List<TrackItem>> = _tracks.asStateFlow()
+    val albumId = savedStateHandle.get<String>("albumId")!!
+    private val cachedPage = pages.get(albumId)
+    val playlistId = MutableStateFlow(cachedPage?.page?.album?.playlistId.orEmpty())
+    val unavailableSongs = MutableStateFlow(cachedPage?.page?.unavailableSongs.orEmpty())
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+    val albumWithSongs =
+        database
+            .albumWithSongs(albumId)
+            .onEach { album ->
+                if (album == null) snapshots.remove(albumId) else snapshots.put(albumId, album)
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, snapshots.get(albumId))
+    var otherVersions = MutableStateFlow(cachedPage?.page?.otherVersions.orEmpty())
+    private val _discovery = MutableStateFlow(AlbumDiscoveryState(
+        albums = cachedPage?.page?.let {
+            discoveryRepository.usableAlbums(it, it.similarAlbums, hideExplicit = false)
+        }.orEmpty(),
+    ))
+    val discovery = _discovery.asStateFlow()
+    private var discoveryPage: AlbumPage? = cachedPage?.page
+    private var mixJob: Job? = null
+    private var hideDiscoveryExplicit = false
+    private var discoveryActive = false
 
-    private val _error = MutableStateFlow<String?>(null)
-    val error: StateFlow<String?> = _error.asStateFlow()
+    fun configureDiscovery(hideExplicit: Boolean) {
+        if (hideDiscoveryExplicit == hideExplicit) return
+        hideDiscoveryExplicit = hideExplicit
+        _discovery.value = _discovery.value.copy(
+            albums = _discovery.value.albums.filter { !hideExplicit || !it.explicit },
+        )
+        if (discoveryActive) loadDiscovery()
+    }
 
-    private var loadJob: Job? = null
+    fun activateDiscovery() {
+        if (discoveryActive) return
+        discoveryActive = true
+        loadDiscovery()
+    }
 
-    fun load(albumCard: AlbumCardData) {
-        _album.value = albumCard
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
+    fun refreshDiscovery() {
+        discoveryActive = true
+        if (discoveryPage == null) retry() else loadDiscovery()
+    }
+
+    private fun loadDiscovery() {
+        val page = discoveryPage ?: return
+        val hideExplicit = hideDiscoveryExplicit
+        val rotation = System.nanoTime()
+        mixJob?.cancel()
+        _discovery.value = _discovery.value.copy(albumsLoading = true)
+        mixJob = viewModelScope.launch {
             try {
-                _tracks.value = HomeFeedRepository.loadCollectionTracks(albumCard)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                _error.value = e.message ?: "Unable to load album"
+                val baseline = discoveryRepository.immediateAlbums(page, hideExplicit)
+                _discovery.value = _discovery.value.copy(albums = baseline)
+                withTimeoutOrNull(18_000) {
+                    val albums = discoveryRepository.youtubeMix(page, hideExplicit, rotation) {
+                        _discovery.value = _discovery.value.copy(albums = it)
+                    }
+                    _discovery.value = _discovery.value.copy(albums = albums)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.w(error, "Album recommendations retain cached YouTube results")
             } finally {
+                if (currentCoroutineContext().isActive) {
+                    _discovery.value = _discovery.value.copy(albumsLoading = false)
+                }
+            }
+        }
+    }
+
+    private val _isLoading = MutableStateFlow(snapshots.get(albumId) == null)
+    val isLoading = _isLoading.asStateFlow()
+
+    private val _hasError = MutableStateFlow(false)
+    val hasError = _hasError.asStateFlow()
+
+    init {
+        if (cachedPage == null || snapshots.get(albumId) == null ||
+            SystemClock.elapsedRealtime() - cachedPage.loadedAt >= ReuseWindowMs
+        ) fetchFromYouTube()
+
+        viewModelScope.launch {
+            networkConnectivity.networkStatus
+                .drop(1)
+                .collect { connected ->
+                    if (connected && _hasError.value) {
+                        Timber.d("Network restored — auto-retrying album fetch for %s", albumId)
+                        retry()
+                    }
+                }
+        }
+    }
+
+    fun retry() {
+        _hasError.value = false
+        _isLoading.value = true
+        fetchFromYouTube()
+    }
+
+    private fun restoreCachedDiscovery() {
+        viewModelScope.launch {
+            val cached = database.album(albumId).first() ?: return@launch
+            val item = AlbumItem(
+                browseId = cached.id, playlistId = cached.album.playlistId.orEmpty(), title = cached.title,
+                artists = cached.artists.map { Artist(it.name, it.id) }, year = cached.album.year,
+                thumbnail = cached.album.thumbnailUrl.orEmpty(), explicit = cached.album.explicit,
+                albumType = cached.album.albumType,
+            )
+            val page = AlbumPage(item, emptyList(), otherVersions.value)
+            discoveryPage = page
+            val albums = discoveryRepository.immediateAlbums(page, hideDiscoveryExplicit)
+            _discovery.value = AlbumDiscoveryState(albums = albums)
+            if (discoveryActive) loadDiscovery()
+        }
+    }
+
+    private fun fetchFromYouTube() {
+        viewModelScope.launch {
+            try {
+                withTimeout(60_000L) {
+                    val album = database.album(albumId).first()
+                    val ytResult = YouTube.album(albumId)
+
+                    ytResult
+                        .onSuccess { albumPage ->
+                            unavailableSongs.value = albumPage.unavailableSongs
+                            playlistId.value = albumPage.album.playlistId
+                            otherVersions.value = albumPage.otherVersions
+                            database.transaction {
+                                if (album == null) {
+                                    insert(albumPage)
+                                } else {
+                                    update(album.album, albumPage, album.artists)
+                                }
+                            }
+                            pages.put(albumId, CachedAlbumPage(albumPage, SystemClock.elapsedRealtime()))
+                            _isLoading.value = false
+                            discoveryPage = albumPage
+                            val initial = discoveryRepository.usableAlbums(
+                                albumPage, albumPage.similarAlbums, hideDiscoveryExplicit,
+                            )
+                            _discovery.value = AlbumDiscoveryState(albums = initial)
+                            if (discoveryActive) loadDiscovery()
+                        }.onFailure {
+                            reportException(it)
+                            if (it.message?.contains("NOT_FOUND") == true) {
+                                database.query {
+                                    album?.album?.let(::delete)
+                                }
+                            }
+                            _hasError.value = true
+                            _isLoading.value = false
+                            _discovery.value = _discovery.value.copy(albumsLoading = false)
+                            restoreCachedDiscovery()
+                        }
+
+                    val albumPage = ytResult.getOrNull() ?: return@withTimeout
+
+                    val currentReleaseDate = albumPage.releaseDate ?: album?.album?.releaseDate
+                    val fullDate = Regex("""\d{4}-\d{2}-\d{2}""")
+
+                    if (currentReleaseDate == null || !fullDate.matches(currentReleaseDate)) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val releaseDate = YouTube.appleMusicAlbumReleaseDate(
+                                title = albumPage.album.title,
+                                artist = albumPage.album.artists?.firstOrNull()?.name,
+                                year = albumPage.album.year,
+                            ) ?: musicBrainzRepository.getAlbumReleaseDate(
+                                albumTitle = albumPage.album.title,
+                                artistName = albumPage.album.artists?.firstOrNull()?.name,
+                                year = albumPage.album.year,
+                            )
+                            if (releaseDate != null) {
+                                database.album(albumId).first()?.let { currentAlbum ->
+                                    database.query {
+                                        update(currentAlbum.album.copy(releaseDate = releaseDate))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (e: TimeoutCancellationException) {
+                _hasError.value = true
                 _isLoading.value = false
+                _discovery.value = _discovery.value.copy(albumsLoading = false)
+                restoreCachedDiscovery()
+            } catch (e: Exception) {
+                reportException(e)
+                _hasError.value = true
+                _isLoading.value = false
+                _discovery.value = _discovery.value.copy(albumsLoading = false)
+                restoreCachedDiscovery()
             }
         }
     }

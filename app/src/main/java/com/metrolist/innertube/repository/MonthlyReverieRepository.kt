@@ -1,62 +1,105 @@
 package com.metrolist.innertube.repository
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
-import com.metrolist.innertube.MusicPlayerController
+import android.os.Bundle
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.metrolist.innertube.db.MusicDatabase
-import com.metrolist.innertube.models.MonthlyReverie
-import com.metrolist.innertube.models.ReverieEdition
+import com.metrolist.innertube.constants.HideVideoSongsKey
+import com.metrolist.innertube.constants.HideExplicitKey
+import com.metrolist.innertube.models.coveredReverieMonths
+import com.metrolist.innertube.models.firstFullReverieMonth
+import com.metrolist.innertube.models.homeReverieMonth
+import com.metrolist.innertube.utils.dataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.text.SimpleDateFormat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
+import java.time.LocalDate
 import java.time.YearMonth
-import java.util.Calendar
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 
-/**
- * StarSound MonthlyReverieRepository backed by Room MusicDatabase play events & starred tracks.
- */
 @Singleton
 class MonthlyReverieRepository @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val database: MusicDatabase,
+    database: MusicDatabase,
 ) {
-    val listeningMonths: StateFlow<List<YearMonth>> = MutableStateFlow(listOf(YearMonth.now()))
-    val archiveMonths: StateFlow<List<YearMonth>> = MutableStateFlow(listOf(YearMonth.now()))
-    val availableMonths: StateFlow<List<YearMonth>> = archiveMonths
-    val firstFullMonth: StateFlow<YearMonth?> = MutableStateFlow(YearMonth.now())
-    fun currentEdition(starredCount: Int, trackCount: Int): ReverieEdition {
-        val cal = Calendar.getInstance()
-        return ReverieEdition(
-            editionCode = SimpleDateFormat("MM.yyyy", Locale.US).format(cal.time),
-            monthLabel = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.time),
-            starredCount = starredCount,
-            trackCount = trackCount,
+    private val seenMonthsKey = stringSetPreferencesKey("reverie_seen_home_months")
+    private val today = MutableStateFlow(LocalDate.now())
+    private val sessionMonths = MutableStateFlow<Set<String>>(emptySet())
+
+    val listeningMonths = combine(database.listeningMonths(), today) { months, date ->
+        months.map(YearMonth::parse).filter { it <= YearMonth.from(date) }
+    }.distinctUntilChanged()
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val eligibleMonths = context.dataStore.data.map {
+        (it[HideVideoSongsKey] ?: false) to (it[HideExplicitKey] ?: false)
+    }.distinctUntilChanged().flatMapLatest { (hideVideo, hideExplicit) ->
+        database.reverieMonthActivity(hideVideo, hideExplicit)
+    }.map { rows -> rows.filter { it.eligible }.map { YearMonth.parse(it.month) } }.distinctUntilChanged()
+
+    private val installationDate = Instant.ofEpochMilli(
+        context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime,
+    ).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    private val trackingStarted = database.firstListeningTimestamp().map { timestamp ->
+        val firstListening = timestamp?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+        minOf(installationDate, firstListening ?: installationDate)
+    }.distinctUntilChanged()
+
+    val firstFullMonth = trackingStarted.map(::firstFullReverieMonth).distinctUntilChanged()
+
+    val completedMonths = combine(eligibleMonths, today, trackingStarted, ::coveredReverieMonths)
+        .distinctUntilChanged()
+
+    val availableMonths = completedMonths
+
+    val homeMonth = combine(
+        completedMonths,
+        today,
+        context.dataStore.data.map { it[seenMonthsKey].orEmpty() }.distinctUntilChanged(),
+        sessionMonths,
+        ::homeReverieMonth,
+    ).distinctUntilChanged()
+
+    init {
+        (context.applicationContext as Application).registerActivityLifecycleCallbacks(
+            object : Application.ActivityLifecycleCallbacks {
+                private val startedActivities = mutableSetOf<Activity>()
+
+                override fun onActivityStarted(activity: Activity) { startedActivities.add(activity) }
+                override fun onActivityResumed(activity: Activity) {
+                    startedActivities.add(activity)
+                    today.value = LocalDate.now()
+                }
+                override fun onActivityStopped(activity: Activity) {
+                    startedActivities.remove(activity)
+                    // Keep the card during navigation and rotation; retire it when the app closes.
+                    if (startedActivities.isEmpty() && !activity.isChangingConfigurations) {
+                        sessionMonths.value = emptySet()
+                    }
+                }
+                override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+                override fun onActivityPaused(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) = Unit
+            },
         )
     }
 
-    fun observeCurrentReverie(): Flow<MonthlyReverie> {
-        val monthStart = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        return database.playEventCountSince(monthStart).map { plays ->
-            val starred = MusicPlayerController.starredTracks.value
-            val edition = currentEdition(starred.size, starred.size.coerceAtLeast(plays))
-            MonthlyReverie(
-                edition = edition,
-                topTracks = starred.take(10),
-                totalPlayEvents = plays,
-            )
-        }
+    suspend fun markHomeSeen(month: YearMonth) {
+        val key = month.toString()
+        if (key in sessionMonths.value) return
+        sessionMonths.value = sessionMonths.value + key
+        context.dataStore.edit { it[seenMonthsKey] = it[seenMonthsKey].orEmpty() + key }
     }
-
-    fun packageTag(): String = context.packageName
 }

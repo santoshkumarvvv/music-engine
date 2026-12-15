@@ -1,42 +1,71 @@
 package com.metrolist.innertube.data.remote
 
-import androidx.compose.ui.graphics.Color
-import com.metrolist.innertube.InnerTubeEngine
-import com.metrolist.innertubex.pages.SearchFilter
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLBuilder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import javax.inject.Inject
+import javax.inject.Singleton
 
-/**
- * StarSound GenreArtworkRepository ported with Mikasa Pure Black + Crimson-harmonized accents
- * and live InnerTubeEngine playlist artwork resolution.
- */
-object GenreArtworkRepository {
-    private val cache = ConcurrentHashMap<String, GenreArtwork>()
+@Singleton
+internal class GenreArtworkRepository @Inject constructor() {
+    private val requests = Semaphore(3)
+    private val client = HttpClient(OkHttp) {
+        install(HttpTimeout) {
+            requestTimeoutMillis = 10_000
+            connectTimeoutMillis = 5_000
+        }
+    }
 
-    val defaultGenres: List<GenreArtwork> = listOf(
-        GenreArtwork("pop", "Pop", null, Color(0xFFE50914), "pop top hits playlist"),
-        GenreArtwork("hiphop", "Hip-Hop", null, Color(0xFFD91624), "hip hop rap hits playlist"),
-        GenreArtwork("chill", "Chill", null, Color(0xFFB31222), "chill lofi beats playlist"),
-        GenreArtwork("workout", "Workout", null, Color(0xFFFF2A35), "workout gym energy playlist"),
-        GenreArtwork("romantic", "Romance", null, Color(0xFFCC101C), "romantic love songs playlist"),
-        GenreArtwork("focus", "Focus", null, Color(0xFF8F0B14), "focus deep work instrumental playlist"),
-        GenreArtwork("party", "Party", null, Color(0xFFFF3B45), "party club dance hits playlist"),
-        GenreArtwork("indie", "Indie", null, Color(0xFFC41E3A), "indie alternative essentials playlist"),
-        GenreArtwork("bollywood", "Bollywood", null, Color(0xFFE50914), "bollywood trending hits playlist"),
-        GenreArtwork("electronic", "Electronic", null, Color(0xFFA80710), "electronic house edm playlist"),
-        GenreArtwork("rnb", "R&B & Soul", null, Color(0xFFD11A2A), "rnb soul hits playlist"),
-        GenreArtwork("sleep", "Sleep", null, Color(0xFF7A0A12), "sleep ambient calm playlist"),
-    )
+    suspend fun appleCandidates(genre: String): List<GenreArtworkCandidate> = attempt {
+        // This HTML search is independent of the throttled iTunes Search API.
+        val url = URLBuilder("https://music.apple.com/us/search").apply {
+            parameters.append("term", genre)
+        }.buildString()
+        get(url)?.let { GenreArtworkParser.appleSearch(genre, it) }
+    }.orEmpty()
 
-    suspend fun resolveGenreArtwork(genre: GenreArtwork): GenreArtwork = withContext(Dispatchers.IO) {
-        cache[genre.genreKey]?.let { return@withContext it }
-        val thumb = runCatching {
-            InnerTubeEngine.search(genre.browseQuery, filter = SearchFilter.COMMUNITY_PLAYLISTS)
-                .albums.firstOrNull()?.artworkUrl
-        }.getOrNull()
-        val resolved = genre.copy(artworkUrl = thumb ?: genre.artworkUrl)
-        cache[genre.genreKey] = resolved
-        resolved
+    suspend fun deezerCandidates(genre: String): List<GenreArtworkCandidate> = attempt {
+        val url = URLBuilder("https://api.deezer.com/search/playlist").apply {
+            parameters.append("q", genre)
+            parameters.append("limit", "25")
+        }.buildString()
+        get(url)?.let { GenreArtworkParser.deezerSearch(genre, it) }
+    }.orEmpty()
+
+    suspend fun matchesGenre(genre: String, candidate: GenreArtworkCandidate): Boolean = attempt {
+        if (!GenreArtworkParser.isPlaylistPage(candidate.pageUrl)) return@attempt false
+        val html = get(candidate.pageUrl) ?: return@attempt false
+        if (candidate.pageUrl.startsWith("https://music.apple.com/")) {
+            GenreArtworkParser.applePlaylistMatches(genre, candidate, html)
+        } else {
+            GenreArtworkParser.deezerPlaylistMatches(genre, candidate, html)
+        }
+    } == true
+
+    private suspend fun get(url: String): String? = requests.withPermit {
+        val response = client.get(url) {
+            header(HttpHeaders.UserAgent, "Iride/1.0 (https://github.com/Fhox006/Iride)")
+            header(HttpHeaders.Accept, "application/json, text/html")
+        }
+        if (response.status != HttpStatusCode.OK ||
+            (response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L) > 6_000_000) return@withPermit null
+        response.bodyAsText().takeIf { it.length <= 6_000_000 }
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 }

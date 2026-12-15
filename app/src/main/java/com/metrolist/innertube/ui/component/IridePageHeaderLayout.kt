@@ -1,44 +1,36 @@
 package com.metrolist.innertube.ui.component
 
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 
-@Composable
-fun gestureNavigationEnabled(): Boolean = false
-
+/**
+ * Bounded Folio adapter for embedded views. The legacy synthetic collapse/drag header has been
+ * removed: title motion, bars and overscroll must never run a second protocol beside Folio. Normal
+ * scrolling Columns should use IridePageFrame; lazy content should use IridePageLayout.
+ */
 @Composable
 fun IridePageHeaderLayout(
-    @Suppress("UNUSED_PARAMETER") title: String,
-    @Suppress("UNUSED_PARAMETER") scrollState: ScrollableState,
-    @Suppress("UNUSED_PARAMETER") scrollOffset: () -> Int = { 0 },
+    title: String,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollableState = rememberScrollState(),
+    scrollOffset: () -> Int = { 0 },
     navigationIcon: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    menuSections: List<List<IrideFolioMenuAction>> = emptyList(),
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
-        content()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-                .align(Alignment.TopCenter),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            navigationIcon?.invoke()
-            Box(modifier = Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
-        }
-    }
+    IridePageFrame(
+        title = title,
+        modifier = modifier,
+        scrollState = scrollState,
+        scrollOffset = scrollOffset,
+        navigationIcon = navigationIcon,
+        actions = actions,
+        menuSections = menuSections,
+        content = content,
+    )
 }

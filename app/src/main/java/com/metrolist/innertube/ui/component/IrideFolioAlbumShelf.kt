@@ -1,42 +1,51 @@
 package com.metrolist.innertube.ui.component
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import com.metrolist.innertube.ui.component.irideFolioCombinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.metrolist.innertube.AlbumCardData
+import com.metrolist.innertube.innertube.models.AlbumItem
+import com.metrolist.innertube.R
+import kotlinx.coroutines.CoroutineScope
 
-/**
- * StarSound IrideFolioAlbumShelf — reusable horizontal Folio album shelf.
- */
 @Composable
 fun IrideFolioAlbumShelf(
-    title: String,
-    albums: List<AlbumCardData>,
-    onAlbumClick: (AlbumCardData) -> Unit,
+    albums: List<AlbumItem>,
+    loading: Boolean,
+    activeAlbumId: String?,
+    isPlaying: Boolean,
+    coroutineScope: CoroutineScope,
+    onClick: (AlbumItem) -> Unit,
+    onLongClick: (AlbumItem) -> Unit,
     modifier: Modifier = Modifier,
-    tileSize: Dp = 152.dp,
 ) {
-    if (albums.isEmpty()) return
-    Column(modifier = modifier.fillMaxWidth()) {
-        SharedHomeSectionTitle(title = title)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
-            horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            itemsIndexed(albums, key = { idx, a -> "folio_alb_${idx}_${a.id}" }) { _, album ->
+    MaterialTheme(typography = irideFolioShelfTypography()) {
+        if (albums.isEmpty()) {
+            Box(
+                modifier = modifier.fillMaxWidth().padding(horizontal = IrideFolio.HorizontalPadding, vertical = 20.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (loading) {
+                    IrideLoadingIndicator()
+                } else {
+                    Text(stringResource(R.string.no_results_found))
+                }
+            }
+        } else {
+            SharedYouTubePlaylistRow(albums, key = { it.id }, contentPadding = IrideFolio.HorizontalPadding, modifier = modifier) { album ->
                 YouTubeGridItem(
                     item = album,
-                    size = tileSize,
-                    modifier = Modifier.clickable { onAlbumClick(album) },
+                    isActive = activeAlbumId == album.id,
+                    isPlaying = isPlaying,
+                    coroutineScope = coroutineScope,
+                    modifier = Modifier.irideFolioCombinedClickable(onClick = { onClick(album) }, onLongClick = { onLongClick(album) }),
                 )
             }
         }

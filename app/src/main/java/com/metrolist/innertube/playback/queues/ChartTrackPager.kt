@@ -1,6 +1,6 @@
 package com.metrolist.innertube.playback.queues
 
-import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.innertube.models.SongItem
 import com.metrolist.innertube.data.remote.ChartTrack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async

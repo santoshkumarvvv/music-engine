@@ -6,8 +6,8 @@
 package com.metrolist.innertube.lyrics
 
 import android.content.Context
-import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.models.WatchEndpoint
+import com.metrolist.innertube.innertube.YouTube
+import com.metrolist.innertube.innertube.models.WatchEndpoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

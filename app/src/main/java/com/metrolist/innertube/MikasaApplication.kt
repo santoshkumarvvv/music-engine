@@ -1,10 +1,10 @@
 package com.metrolist.innertube
 
-import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 
 /**
- * Hilt Application entry-point enabling real @HiltViewModel & @Singleton Room Database injection.
+ * Dual-engine Hilt Application extending StarSound's full App initializer
+ * (InnerTube YouTube client, KuGou, LastFM, CipherDeobfuscator, GenreProvider, JapaneseDictManager, Coil 3).
  */
 @HiltAndroidApp
-class MikasaApplication : Application()
+class MikasaApplication : App()

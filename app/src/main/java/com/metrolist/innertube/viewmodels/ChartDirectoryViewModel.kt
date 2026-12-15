@@ -2,39 +2,53 @@ package com.metrolist.innertube.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.data.remote.ChartDirectoryRepository
-import com.metrolist.innertube.models.DailyChart
+import com.metrolist.innertube.data.remote.ChartMarket
+import com.metrolist.innertube.repository.ChartDirectoryRepository
+import com.metrolist.innertube.repository.DailyChartRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * Real @HiltViewModel ChartDirectoryViewModel fetching live chart data through
- * ChartDirectoryRepository (InnerTubeEngine) into StateFlow<List<DailyChart>>.
- */
 @HiltViewModel
-class ChartDirectoryViewModel @Inject constructor() : ViewModel() {
+class ChartDirectoryViewModel @Inject constructor(
+    private val directory: ChartDirectoryRepository,
+    private val dailyCharts: DailyChartRepository,
+) : ViewModel() {
+    val catalog = directory.state
+    val charts = dailyCharts.charts
+    private val mutableChecking = MutableStateFlow<Set<String>>(emptySet())
+    val checking = mutableChecking.asStateFlow()
+    private val mutableDiscovered = MutableStateFlow<Set<String>>(emptySet())
+    val discovered = mutableDiscovered.asStateFlow()
 
-    private val _charts = MutableStateFlow<List<DailyChart>>(emptyList())
-    val charts: StateFlow<List<DailyChart>> = _charts.asStateFlow()
+    init {
+        viewModelScope.launch { dailyCharts.loadCachedCharts() }
+        refresh()
+    }
 
-    private var liveLoaded = false
+    fun refresh(force: Boolean = false) {
+        viewModelScope.launch { directory.refresh(force) }
+    }
 
-    fun updateFromTracks(tracks: List<TrackItem>) {
-        if (tracks.isEmpty()) return
-        if (_charts.value.isEmpty()) {
-            _charts.value = ChartDirectoryRepository.buildDailyCharts(tracks)
-        }
-        if (!liveLoaded) {
-            liveLoaded = true
-            viewModelScope.launch {
-                val live = ChartDirectoryRepository.fetchDailyCharts(tracks)
-                if (live.isNotEmpty()) _charts.value = live
+    fun checkMarket(market: ChartMarket, force: Boolean = false) {
+        if (market.code in mutableChecking.value) return
+        mutableChecking.update { it + market.code }
+        viewModelScope.launch {
+            try {
+                directory.checkMarket(market, force)
+            } finally {
+                mutableChecking.update { it - market.code }
             }
+        }
+    }
+
+    fun discoverNext(markets: List<ChartMarket>) {
+        markets.filter { it.code !in mutableDiscovered.value }.take(8).forEach { market ->
+            mutableDiscovered.update { it + market.code }
+            checkMarket(market)
         }
     }
 }

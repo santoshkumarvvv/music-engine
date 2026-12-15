@@ -1,0 +1,773 @@
+/** Metrolist Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors */
+package com.metrolist.innertube.ui.screens.playlist
+
+
+import com.metrolist.innertube.ui.component.IrideFolioPrimaryButton
+import com.metrolist.innertube.ui.component.IrideFolioSecondaryButton
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import com.metrolist.innertube.ui.component.irideFolioCombinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastForEachReversed
+import androidx.compose.ui.util.fastSumBy
+import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
+import androidx.navigation.NavController
+import coil3.compose.AsyncImage
+import com.metrolist.innertube.LocalDownloadUtil
+import com.metrolist.innertube.LocalPlayerAwareWindowInsets
+import com.metrolist.innertube.LocalPlayerConnection
+import com.metrolist.innertube.R
+import com.metrolist.innertube.ui.component.gestureNavigationEnabled
+import com.metrolist.innertube.constants.LibraryViewType
+import com.metrolist.innertube.constants.MainTopGradientKey
+import com.metrolist.innertube.constants.MyTopFilter
+import com.metrolist.innertube.constants.PlayerBackgroundStyle
+import com.metrolist.innertube.constants.PlayerBackgroundStyleKey
+import com.metrolist.innertube.db.entities.Song
+import com.metrolist.innertube.extensions.toMediaItem
+import com.metrolist.innertube.playback.ExoDownloadService
+import com.metrolist.innertube.playback.queues.ListQueue
+import com.metrolist.innertube.ui.component.DefaultDialog
+import com.metrolist.innertube.ui.component.EmptyPlaceholder
+import com.metrolist.innertube.ui.component.GenrePillsRow
+import com.metrolist.innertube.ui.component.GenreSongInfo
+import com.metrolist.innertube.ui.component.IconButton
+import com.metrolist.innertube.ui.component.IrideCollectionPageLayout
+import com.metrolist.innertube.ui.component.collectionExpansionTarget
+import com.metrolist.innertube.ui.component.IridePlaylistControlPanel
+import com.metrolist.innertube.ui.component.IrideFolioCollectionSearchBox
+import com.metrolist.innertube.ui.component.LibrarySortRow
+import com.metrolist.innertube.ui.component.SongMenuIconButton
+import com.metrolist.innertube.ui.component.LocalMenuState
+import com.metrolist.innertube.ui.component.SongListItem
+import com.metrolist.innertube.ui.component.TopScreenGradientBackground
+import com.metrolist.innertube.ui.component.rememberGenreFilter
+import com.metrolist.innertube.ui.menu.SelectionSongMenu
+import com.metrolist.innertube.ui.menu.SongMenu
+import com.metrolist.innertube.ui.menu.TopPlaylistMenu
+import com.metrolist.innertube.ui.utils.backToMain
+import com.metrolist.innertube.utils.makeTimeString
+import com.metrolist.innertube.utils.rememberEnumPreference
+import com.metrolist.innertube.utils.rememberPreference
+import com.metrolist.innertube.viewmodels.TopPlaylistViewModel
+import sv.lib.squircleshape.SquircleShape
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun TopPlaylistScreen(
+    navController: NavController,
+    viewModel: TopPlaylistViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    val menuState = LocalMenuState.current
+    val focusManager = LocalFocusManager.current
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val maxSize = viewModel.top
+
+    val songs by viewModel.topSongs.collectAsState(null)
+    val mutableSongs = remember { mutableStateListOf<Song>() }
+
+    val likeLength =
+        remember(songs) {
+            songs?.fastSumBy { it.song.duration } ?: 0
+        }
+
+    var isSearching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf(TextFieldValue()) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(isSearching) {
+        if (isSearching) {
+            focusRequester.requestFocus()
+        }
+    }
+    var inSelectMode by rememberSaveable { mutableStateOf(false) }
+    val selection =
+        rememberSaveable(
+            saver =
+                listSaver<MutableList<String>, String>(
+                    save = { it.toList() },
+                    restore = { it.toMutableStateList() },
+                )
+        ) {
+            mutableStateListOf()
+        }
+    var selectionAnchorSongId by rememberSaveable { mutableStateOf<String?>(null) }
+    val onExitSelectionMode = {
+        inSelectMode = false
+        selection.clear()
+        selectionAnchorSongId = null
+    }
+
+    val genreFilter =
+        rememberGenreFilter(
+            remember(songs) {
+                songs?.map { GenreSongInfo(it.id, it.title, it.artists.firstOrNull()?.name) }
+                    ?: emptyList()
+            },
+            cacheKey = "top_playlist",
+        )
+
+    val filteredSongs =
+        remember(songs, query, genreFilter.selectedGenre, genreFilter.genreBySongId) {
+            val base =
+                if (query.text.isEmpty()) songs ?: emptyList()
+                else
+                    songs?.filter { song ->
+                        song.title.contains(query.text, true) ||
+                            song.artists.any { it.name.contains(query.text, true) }
+                    } ?: emptyList()
+            base.filter { genreFilter.matches(it.id) }
+        }
+
+    LaunchedEffect(filteredSongs) {
+        selection.fastForEachReversed { songId ->
+            if (filteredSongs.find { it.id == songId } == null) {
+                selection.remove(songId)
+            }
+        }
+
+        if (
+            selectionAnchorSongId != null && filteredSongs.none { it.id == selectionAnchorSongId }
+        ) {
+            selectionAnchorSongId = filteredSongs.firstOrNull { it.id in selection }?.id
+        }
+    }
+
+    if (isSearching) {
+        BackHandler {
+            isSearching = false
+            query = TextFieldValue()
+        }
+    } else if (inSelectMode) {
+        BackHandler(onBack = onExitSelectionMode)
+    }
+
+    val sortType by viewModel.topPeriod.collectAsState()
+    val name = stringResource(R.string.my_top) + " $maxSize"
+
+    val downloadUtil = LocalDownloadUtil.current
+    var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
+
+    LaunchedEffect(songs) {
+        mutableSongs.apply {
+            clear()
+            songs?.let { addAll(it) }
+        }
+        if (songs?.isEmpty() == true) return@LaunchedEffect
+        downloadUtil.downloads.collect { downloads ->
+            downloadState =
+                if (
+                    songs?.all { downloads[it.song.id]?.state == Download.STATE_COMPLETED } == true
+                ) {
+                    Download.STATE_COMPLETED
+                } else if (
+                    songs?.all {
+                        downloads[it.song.id]?.state == Download.STATE_QUEUED ||
+                            downloads[it.song.id]?.state == Download.STATE_DOWNLOADING ||
+                            downloads[it.song.id]?.state == Download.STATE_COMPLETED
+                    } == true
+                ) {
+                    Download.STATE_DOWNLOADING
+                } else {
+                    Download.STATE_STOPPED
+                }
+        }
+    }
+
+    var showRemoveDownloadDialog by remember { mutableStateOf(false) }
+
+    if (showRemoveDownloadDialog) {
+        DefaultDialog(
+            onDismiss = { showRemoveDownloadDialog = false },
+            content = {
+                Text(
+                    text = stringResource(R.string.remove_download_playlist_confirm, name),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                IrideFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+
+                IrideFolioPrimaryButton(
+                    onClick = {
+                        showRemoveDownloadDialog = false
+                        songs!!.forEach { song ->
+                            DownloadService.sendRemoveDownload(
+                                context,
+                                ExoDownloadService::class.java,
+                                song.song.id,
+                                false,
+                            )
+                        }
+                    }
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
+    }
+
+    val state = rememberLazyListState()
+
+    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
+    val playerBackgroundStyle by
+        rememberEnumPreference(
+            PlayerBackgroundStyleKey,
+            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
+        )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            IrideCollectionPageLayout(
+                mediaMetadata = mediaMetadata,
+                playerBackground = playerBackgroundStyle,
+                gradientEnabled = mainTopGradient,
+                title = name,
+                state = state,
+                showTopBar = true,
+                showPageTitle = false,
+                bottomPadding =
+                    LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
+                navigationIcon = if (gestureNavigationEnabled() && !(inSelectMode || isSearching)) null else ({
+                    IconButton(
+                        onClick = {
+                            when {
+                                isSearching -> {
+                                    isSearching = false
+                                    query = TextFieldValue()
+                                    focusManager.clearFocus()
+                                }
+                                inSelectMode -> {
+                                    onExitSelectionMode()
+                                }
+                                else -> {
+                                    navController.navigateUp()
+                                }
+                            }
+                        },
+                        onLongClick = {
+                            if (!isSearching && !inSelectMode) {
+                                navController.backToMain()
+                            }
+                        },
+                    ) {
+                        Icon(
+                            painter =
+                                painterResource(
+                                    if (inSelectMode) R.drawable.close else R.drawable.arrow_back
+                                ),
+                            contentDescription = null,
+                        )
+                    }
+                }),
+                actions = {
+                    if (inSelectMode) {
+                        Checkbox(
+                            checked =
+                                selection.size == filteredSongs.size && selection.isNotEmpty(),
+                            onCheckedChange = {
+                                if (selection.size == filteredSongs.size) {
+                                    selection.clear()
+                                } else {
+                                    selection.clear()
+                                    selection.addAll(filteredSongs.map { it.id })
+                                }
+                            },
+                        )
+                        SongMenuIconButton(
+                            enabled = selection.isNotEmpty(),
+                            onClick = {
+                                menuState.show(anchored = true) {
+                                    SelectionSongMenu(
+                                        songSelection = filteredSongs.filter { it.id in selection },
+                                        onDismiss = menuState::dismiss,
+                                        clearAction = onExitSelectionMode,
+                                    )
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.more_vert),
+                                contentDescription = null,
+                            )
+                        }
+                    } else if (!isSearching) {
+                        SongMenuIconButton(
+                            onClick = {
+                                menuState.show(anchored = true) {
+                                    TopPlaylistMenu(
+                                        songs = songs.orEmpty(),
+                                        playlistName = name,
+                                        downloadState = downloadState,
+                                        onQueue = {
+                                            playerConnection.addToQueue(songs.orEmpty().map { it.toMediaItem() })
+                                        },
+                                        onDownload = {
+                                            when (downloadState) {
+                                                Download.STATE_COMPLETED ->
+                                                    showRemoveDownloadDialog = true
+                                                Download.STATE_DOWNLOADING,
+                                                Download.STATE_QUEUED -> {
+                                                    songs?.forEach { song ->
+                                                        DownloadService.sendRemoveDownload(
+                                                            context,
+                                                            ExoDownloadService::class.java,
+                                                            song.id,
+                                                            false,
+                                                        )
+                                                    }
+                                                }
+                                                else -> {
+                                                    songs?.forEach { song ->
+                                                        val downloadRequest =
+                                                            DownloadRequest.Builder(
+                                                                    song.id,
+                                                                    song.id.toUri(),
+                                                                )
+                                                                .setCustomCacheKey(song.id)
+                                                                .setData(song.title.toByteArray())
+                                                                .build()
+                                                        DownloadService.sendAddDownload(
+                                                            context,
+                                                            ExoDownloadService::class.java,
+                                                            downloadRequest,
+                                                            false,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDismiss = menuState::dismiss,
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.more_vert),
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                },
+                topBarContent =
+                    if (inSelectMode)
+                        ({
+                            when {
+                                inSelectMode -> {
+                                    Text(
+                                        text =
+                                            pluralStringResource(
+                                                R.plurals.n_song,
+                                                selection.size,
+                                                selection.size,
+                                            )
+                                    )
+                                }
+                            }
+                        })
+                    else null,
+            ) {
+                if (songs != null) {
+                    if (songs!!.isEmpty()) {
+                        item(key = "empty_playlist_title") {
+                            com.metrolist.innertube.ui.component.IrideGeneratedPlaylistHeader(
+                                title = name,
+                                thumbnails = emptyList(),
+                                metadataLine = pluralStringResource(R.plurals.n_song, 0, 0),
+                                badgeIcon = R.drawable.trending_up,
+                            )
+                        }
+
+                        item(key = "search_bar") {
+                            IrideFolioCollectionSearchBox(
+                                query = query,
+                                onQueryChange = { query = it },
+                                placeholderText = stringResource(R.string.search_playlists),
+                                focusRequester = focusRequester,
+                                onFocusChanged = { if (it.isFocused) isSearching = true },
+                                onSearch = {},
+                                onClear = { query = TextFieldValue() },
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
+                        item(key = "empty_placeholder") {
+                            EmptyPlaceholder(
+                                icon = R.drawable.music_note,
+                                text = stringResource(R.string.playlist_is_empty),
+                            )
+                        }
+                    } else {
+                        if (!isSearching) {
+                            item(key = "playlist_header") {
+                                TopPlaylistHeader(
+                                    sourceRoute = "top_playlist/$maxSize",
+                                    name = name,
+                                    songs = songs!!,
+                                    likeLength = likeLength,
+                                    downloadState = downloadState,
+                                    onShowRemoveDownloadDialog = {
+                                        showRemoveDownloadDialog = true
+                                    },
+                                    menuState = menuState,
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+
+                        item(key = "search_bar") {
+                            IrideFolioCollectionSearchBox(
+                                query = query,
+                                onQueryChange = { query = it },
+                                placeholderText = stringResource(R.string.search_playlists),
+                                focusRequester = focusRequester,
+                                onFocusChanged = { if (it.isFocused) isSearching = true },
+                                onSearch = {},
+                                onClear = { query = TextFieldValue() },
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
+
+                        item(key = "songs_header") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 8.dp),
+                            ) {
+                                LibrarySortRow(
+                                    sortOptions =
+                                        listOf(
+                                            MyTopFilter.ALL_TIME to
+                                                stringResource(R.string.all_time),
+                                            MyTopFilter.DAY to
+                                                stringResource(R.string.past_24_hours),
+                                            MyTopFilter.WEEK to stringResource(R.string.past_week),
+                                            MyTopFilter.MONTH to
+                                                stringResource(R.string.past_month),
+                                            MyTopFilter.YEAR to stringResource(R.string.past_year),
+                                        ),
+                                    currentSort = sortType,
+                                    onSortChange = { viewModel.topPeriod.value = it },
+                                    sortDescending = false,
+                                    onSortDescendingChange = {},
+                                    showDescending = false,
+                                    availableViewTypes =
+                                        listOf(LibraryViewType.GRID, LibraryViewType.GRID_WIDE),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+
+                        item(key = "genre_pills") {
+                            GenrePillsRow(state = genreFilter)
+                        }
+                    }
+
+                    if (filteredSongs.isNotEmpty()) {
+                        itemsIndexed(
+                            items = filteredSongs,
+                            key = { _, song -> song.id },
+                        ) { index, song ->
+                            val onCheckedChange: (Boolean) -> Unit = {
+                                if (it) {
+                                    selection.add(song.id)
+                                } else {
+                                    selection.remove(song.id)
+                                }
+                            }
+
+                            SongListItem(
+                                song = song,
+                                albumIndex = index + 1,
+                                isActive = song.id == mediaMetadata?.id,
+                                isPlaying = isPlaying,
+                                trailingContent = {
+                                    if (inSelectMode) {
+                                        Checkbox(
+                                            checked = song.id in selection,
+                                            onCheckedChange = onCheckedChange,
+                                        )
+                                    } else {
+                                        SongMenuIconButton(
+                                            onClick = {
+                                                menuState.show(anchored = true) {
+                                                    SongMenu(
+                                                        originalSong = song,
+                                                        navController = navController,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.more_vert),
+                                                contentDescription = null,
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .irideFolioCombinedClickable(
+                                            onClick = {
+                                                if (inSelectMode) {
+                                                    onCheckedChange(song.id !in selection)
+                                                } else if (song.song.id == mediaMetadata?.id) {
+                                                    playerConnection.togglePlayPause()
+                                                } else {
+                                                    playerConnection.playQueue(
+                                                        ListQueue(
+                                                            sourceRoute = "top_playlist/$maxSize",
+                                                            title = name,
+                                                            items =
+                                                                songs!!.map { it.toMediaItem() },
+                                                            startIndex =
+                                                                songs!!.indexOfFirst {
+                                                                    it.id == song.id
+                                                                },
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (inSelectMode) {
+                                                    val anchorIndex =
+                                                        selectionAnchorSongId?.let { anchorSongId ->
+                                                            filteredSongs.indexOfFirst {
+                                                                it.id == anchorSongId
+                                                            }
+                                                        } ?: -1
+
+                                                    if (anchorIndex == -1) {
+                                                        onCheckedChange(true)
+                                                        selectionAnchorSongId = song.id
+                                                    } else {
+                                                        val range =
+                                                            if (anchorIndex <= index)
+                                                                anchorIndex..index
+                                                            else index..anchorIndex
+                                                        for (rangeIndex in range) {
+                                                            val rangeSongId =
+                                                                filteredSongs[rangeIndex].id
+                                                            if (rangeSongId !in selection) {
+                                                                selection.add(rangeSongId)
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    menuState.show(anchored = true) {
+                                                        SongMenu(
+                                                            originalSong = song,
+                                                            navController = navController,
+                                                            onDismiss = menuState::dismiss,
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                        )
+                                        .animateItem(),
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "search_bar") {
+                        IrideFolioCollectionSearchBox(
+                            query = query,
+                            onQueryChange = { query = it },
+                            placeholderText = stringResource(R.string.search_playlists),
+                            focusRequester = focusRequester,
+                            onFocusChanged = { if (it.isFocused) isSearching = true },
+                            onSearch = {},
+                            onClear = { query = TextFieldValue() },
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopPlaylistHeader(
+    sourceRoute: String,
+    name: String,
+    songs: List<Song>,
+    likeLength: Int,
+    downloadState: Int,
+    onShowRemoveDownloadDialog: () -> Unit,
+    menuState: com.metrolist.innertube.ui.component.MenuState,
+    modifier: Modifier = Modifier,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
+    val queueTitle by playerConnection.queueTitle.collectAsState()
+    val context = LocalContext.current
+    val thumbnail = songs.firstOrNull()?.thumbnailUrl
+    var coverLoaded by remember(thumbnail) { mutableStateOf(thumbnail == null) }
+    Column(
+        modifier = modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(modifier = Modifier.padding(top = 8.dp, bottom = 20.dp)) {
+            androidx.compose.material3.Surface(
+                modifier =
+                    Modifier.size(240.dp).collectionExpansionTarget(ready = coverLoaded)
+                        .shadow(
+                            elevation = 24.dp,
+                            shape = SquircleShape(radius = 12.dp, cornerSmoothing = 0.45f),
+                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+                        ),
+                shape = SquircleShape(radius = 12.dp, cornerSmoothing = 0.45f),
+            ) {
+                AsyncImage(
+                    model = thumbnail,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    onSuccess = { coverLoaded = true },
+                    onError = { coverLoaded = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        Text(
+            text = name,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 32.dp),
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text =
+                buildString {
+                    append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
+                    if (likeLength > 0) {
+                        append(" • ")
+                        append(makeTimeString(likeLength * 1000L))
+                    }
+                },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        IridePlaylistControlPanel(
+            onShuffleClick = {
+                playerConnection.playQueue(
+                    ListQueue(
+                        sourceRoute = sourceRoute,
+                        title = name,
+                        items = songs.shuffled().map { it.toMediaItem() },
+                    )
+                )
+            },
+            onPlayClick = {
+                if (queueTitle == name) {
+                    playerConnection.togglePlayPause()
+                } else {
+                    playerConnection.playQueue(
+                        ListQueue(
+                            sourceRoute = sourceRoute,
+                            title = name,
+                            items = songs.map { it.toMediaItem() },
+                        )
+                    )
+                }
+            },
+            onDownloadClick = {
+                when (downloadState) {
+                    Download.STATE_COMPLETED -> onShowRemoveDownloadDialog()
+                    Download.STATE_DOWNLOADING,
+                    Download.STATE_QUEUED -> {
+                        songs.forEach { song ->
+                            DownloadService.sendRemoveDownload(
+                                context,
+                                ExoDownloadService::class.java,
+                                song.id,
+                                false,
+                            )
+                        }
+                    }
+                    else -> {
+                        songs.forEach { song ->
+                            val downloadRequest =
+                                DownloadRequest.Builder(song.id, song.id.toUri())
+                                    .setCustomCacheKey(song.id)
+                                    .setData(song.title.toByteArray())
+                                    .build()
+                            DownloadService.sendAddDownload(
+                                context,
+                                ExoDownloadService::class.java,
+                                downloadRequest,
+                                false,
+                            )
+                        }
+                    }
+                }
+            },
+            downloadState = downloadState,
+            isPlaying = isPlaying && queueTitle == name,
+        )
+    }
+}

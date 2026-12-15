@@ -9,33 +9,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.metrolist.innertube.R
 import sv.lib.squircleshape.SquircleShape
 
 private const val FolioCornerSmoothing = 0.6f
 
-val SatoshiFontFamily: FontFamily = FontFamily(
-    Font(R.font.satoshi_variable, FontWeight.Normal),
-    Font(R.font.satoshi_variable, FontWeight.Medium),
-    Font(R.font.satoshi_variable, FontWeight.SemiBold),
-    Font(R.font.satoshi_variable, FontWeight.Bold),
-    Font(R.font.satoshi_variable, FontWeight.Black),
-)
-
-val AntonFontFamily: FontFamily = FontFamily(
-    Font(R.font.anton, FontWeight.Normal),
-    Font(R.font.anton, FontWeight.Bold),
-)
-
-val IBMPlexMonoFontFamily: FontFamily = FontFamily.Monospace
-val IBMPlexMonoBoldFontFamily: FontFamily = FontFamily.Monospace
-
-/** Shared continuous squircle corners ported byte-for-byte from StarSound FolioShape.kt. */
+/** Shared continuous corners for surfaces, clipping, borders and Material defaults. */
 fun FolioShape(size: Dp): SquircleShape =
     SquircleShape(radius = size, cornerSmoothing = FolioCornerSmoothing)
 
@@ -63,6 +43,7 @@ internal fun DrawScope.drawFolioRoundRect(
 ) {
     if (size.width <= 0f || size.height <= 0f) return
     val radius = minOf(cornerRadius.x, cornerRadius.y)
+    // Circular dots and capsule ends keep their original circular geometry.
     if (radius >= size.minDimension / 2f) {
         drawRoundRect(
             color = color,

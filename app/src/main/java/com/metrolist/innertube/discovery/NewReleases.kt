@@ -1,9 +1,9 @@
 package com.metrolist.innertube.discovery
 
-import com.metrolist.innertube.models.AlbumItem
-import com.metrolist.innertube.models.ArtistItem
-import com.metrolist.innertube.models.PlaylistItem
-import com.metrolist.innertube.models.SongItem
+import com.metrolist.innertube.innertube.models.AlbumItem
+import com.metrolist.innertube.innertube.models.ArtistItem
+import com.metrolist.innertube.innertube.models.PlaylistItem
+import com.metrolist.innertube.innertube.models.SongItem
 import com.metrolist.innertube.data.remote.ChartTrack
 import com.metrolist.innertube.data.remote.ChartTrackMatcher
 import kotlinx.serialization.Serializable

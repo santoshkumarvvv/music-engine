@@ -1,88 +1,56 @@
 package com.metrolist.innertube.ui.component
 
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.metrolist.innertube.AlbumCardData
-import com.metrolist.innertube.ArtistProfile
-import com.metrolist.innertube.HomeSectionData
-import com.metrolist.innertube.PlayerUiState
-import com.metrolist.innertube.TrackItem
+import com.metrolist.innertube.innertube.models.SongItem
+import com.metrolist.innertube.innertube.models.YTItem
 
 /**
- * StarSound IrideFolioMediaShelf ported directly from Fhox-dev/StarSound
- * (ui/component/IrideFolioMediaShelf.kt): routes audio tracks into SharedQuickPicksCarousel
- * and albums/playlists/artists into horizontal FolioShape(8dp) / CircleShape shelves.
+ * Audio always uses compact rows. Only collections, artists and real videos occupy artwork tiles.
  */
 @Composable
 fun IrideFolioMediaShelf(
-    section: HomeSectionData,
-    sectionIndex: Int,
-    tileSize: Dp,
-    playerState: PlayerUiState,
-    onPlayTracks: (tracks: List<TrackItem>, startIndex: Int, sectionIndex: Int) -> Unit,
-    onSongMoreClick: (TrackItem) -> Unit,
-    onOpenArtist: (ArtistProfile) -> Unit,
-    onOpenAlbum: (AlbumCardData) -> Unit,
+    items: List<YTItem>,
+    contentPadding: Dp = IrideFolio.HorizontalPadding,
+    songContent: @Composable (SongItem, Dp) -> Unit,
+    tileContent: @Composable (YTItem) -> Unit,
 ) {
-    when {
-        section.tracks.isNotEmpty() && section.albums.isEmpty() && section.artists.isEmpty() -> {
+    val songs = remember(items) { items.filterIsInstance<SongItem>().filterNot { it.isVideoSong } }
+    val tiles = remember(items) { items.filterNot { it is SongItem && !it.isVideoSong } }
+    Column(Modifier.fillMaxWidth()) {
+        if (songs.isNotEmpty()) {
             SharedQuickPicksCarousel(
-                items = section.tracks.take(16),
-                playerState = playerState,
-                onTrackClick = { idx -> onPlayTracks(section.tracks, idx, sectionIndex) },
-                onMoreClick = onSongMoreClick,
+                items = songs,
+                key = { it.id },
+                loading = false,
+                contentPadding = contentPadding,
+                usePager = true,
+                minimumRows = 1,
+                itemContent = songContent,
             )
         }
-        section.albums.isNotEmpty() -> {
+        if (tiles.isNotEmpty()) {
+            val state = rememberLazyListState()
             LazyRow(
-                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
+                state = state,
+                contentPadding = PaddingValues(horizontal = contentPadding),
                 horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
-                modifier = Modifier.fillMaxWidth(),
+                overscrollEffect = null,
+                modifier =
+                    Modifier.fillMaxWidth().rubberBandOverscroll(Orientation.Horizontal, state),
             ) {
-                itemsIndexed(
-                    items = section.albums,
-                    key = { index, album -> "shelf_album_${sectionIndex}_${index}_${album.id}" },
-                ) { _, album ->
-                    StarSoundAlbumTile(
-                        album = album,
-                        size = tileSize,
-                        onClick = { onOpenAlbum(album) },
-                    )
-                }
+                items(tiles, key = { it.id }) { tileContent(it) }
             }
-        }
-        section.artists.isNotEmpty() -> {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                itemsIndexed(
-                    items = section.artists,
-                    key = { index, artist -> "shelf_artist_${sectionIndex}_${index}_${artist.name}" },
-                ) { _, artist ->
-                    StarSoundArtistCircleTile(
-                        artist = artist,
-                        size = 112.dp,
-                        onClick = { onOpenArtist(artist) },
-                    )
-                }
-            }
-        }
-        section.tracks.isNotEmpty() -> {
-            SharedQuickPicksCarousel(
-                items = section.tracks.take(12),
-                playerState = playerState,
-                onTrackClick = { idx -> onPlayTracks(section.tracks, idx, sectionIndex) },
-                onMoreClick = onSongMoreClick,
-            )
         }
     }
 }

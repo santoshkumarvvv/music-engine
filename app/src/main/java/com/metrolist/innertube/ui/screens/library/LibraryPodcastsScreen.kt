@@ -1,0 +1,846 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+package com.metrolist.innertube.ui.screens.library
+
+import androidx.compose.foundation.shape.CircleShape
+
+import com.metrolist.innertube.ui.utils.rememberReducedMotion
+import com.metrolist.innertube.ui.component.IridePageLayout
+import android.content.Intent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.metrolist.innertube.ui.theme.FolioShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavController
+import androidx.navigation.compose.currentBackStackEntryAsState
+import coil3.compose.AsyncImage
+import com.metrolist.innertube.LocalDatabase
+import com.metrolist.innertube.LocalPlayerAwareWindowInsets
+import com.metrolist.innertube.LocalPlayerConnection
+import com.metrolist.innertube.LocalSyncUtils
+import com.metrolist.innertube.R
+import com.metrolist.innertube.ui.component.gestureNavigationEnabled
+import com.metrolist.innertube.ui.component.IridePageBackButton
+import com.metrolist.innertube.constants.CONTENT_TYPE_HEADER
+import com.metrolist.innertube.constants.CONTENT_TYPE_SONG
+import com.metrolist.innertube.constants.PodcastFilter
+import com.metrolist.innertube.constants.PodcastFilterKey
+import com.metrolist.innertube.constants.SongSortDescendingKey
+import com.metrolist.innertube.constants.SongSortType
+import com.metrolist.innertube.constants.SongSortTypeKey
+import com.metrolist.innertube.constants.ThumbnailCornerRadius
+import com.metrolist.innertube.constants.IrideBaseBorderWidth
+import com.metrolist.innertube.ui.theme.strokeCard
+import com.metrolist.innertube.ui.utils.irideArtworkOverlayBorder
+import com.metrolist.innertube.db.MusicDatabase
+import com.metrolist.innertube.db.entities.PodcastEntity
+import com.metrolist.innertube.db.entities.SpeedDialItem
+import com.metrolist.innertube.extensions.toMediaItem
+import com.metrolist.innertube.extensions.matchesNormalizedQuery
+import com.metrolist.innertube.extensions.normalizeForSearch
+import com.metrolist.innertube.playback.queues.ListQueue
+import com.metrolist.innertube.ui.component.ChipsRow
+import com.metrolist.innertube.ui.component.IrideSearchBox
+import com.metrolist.innertube.ui.component.HideOnScrollFAB
+import com.metrolist.innertube.ui.component.LibrarySearchEmptyPlaceholder
+import com.metrolist.innertube.ui.component.SongMenuIconButton
+import com.metrolist.innertube.ui.component.LocalMenuState
+import com.metrolist.innertube.ui.component.Material3MenuGroup
+import com.metrolist.innertube.ui.component.Material3MenuItemData
+import com.metrolist.innertube.ui.component.SongListItem
+import com.metrolist.innertube.ui.component.SortHeader
+import com.metrolist.innertube.ui.menu.SongMenu
+import com.metrolist.innertube.utils.joinByBullet
+import com.metrolist.innertube.utils.makeTimeString
+import com.metrolist.innertube.utils.rememberEnumPreference
+import com.metrolist.innertube.utils.rememberPreference
+import com.metrolist.innertube.viewmodels.LibraryPodcastsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryPodcastsScreen(
+    navController: NavController,
+    onDeselect: () -> Unit,
+    viewModel: LibraryPodcastsViewModel = hiltViewModel(),
+) {
+    val downloadedEpisodesStr = stringResource(R.string.downloaded_episodes)
+    val database = LocalDatabase.current
+    val menuState = LocalMenuState.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+
+    var podcastFilter by rememberEnumPreference(PodcastFilterKey, PodcastFilter.EPISODES)
+
+    val (sortType, onSortTypeChange) =
+        rememberEnumPreference(
+            SongSortTypeKey,
+            SongSortType.CREATE_DATE,
+        )
+    val (sortDescending, onSortDescendingChange) = rememberPreference(SongSortDescendingKey, true)
+
+    val subscribedChannels by viewModel.subscribedChannels.collectAsState()
+    val downloadedEpisodes by viewModel.downloadedEpisodes.collectAsState()
+    val savedEpisodes by viewModel.savedEpisodes.collectAsState()
+    val sePlaylist by viewModel.sePlaylist.collectAsState()
+    val podcastChannels by viewModel.podcastChannels.collectAsState()
+    val rdpnPlaylist by viewModel.rdpnPlaylist.collectAsState()
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    viewModel.refreshChannels()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val lazyListState = rememberLazyListState()
+    var searchFieldValue by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = TextFieldValue.Saver,
+    ) { mutableStateOf(TextFieldValue()) }
+    val normalizedSearch = remember(searchFieldValue.text) {
+        searchFieldValue.text.normalizeForSearch()
+    }
+    val searchFocusRequester = remember { FocusRequester() }
+    val matchingSubscribedChannels = remember(subscribedChannels, normalizedSearch) {
+        subscribedChannels.filter {
+            matchesNormalizedQuery(normalizedSearch, it.title, it.author.orEmpty())
+        }
+    }
+    val matchingPodcastChannels = remember(podcastChannels, normalizedSearch) {
+        podcastChannels.filter { matchesNormalizedQuery(normalizedSearch, it.title) }
+    }
+    val matchingDownloadedEpisodes = remember(downloadedEpisodes, normalizedSearch) {
+        downloadedEpisodes.filter { episode ->
+            matchesNormalizedQuery(
+                normalizedSearch,
+                episode.song.title,
+                episode.song.albumName.orEmpty(),
+                *episode.artists.map { it.name }.toTypedArray(),
+            )
+        }
+    }
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val scrollToTop =
+        backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsState()
+
+    LaunchedEffect(scrollToTop?.value) {
+        if (scrollToTop?.value == true) {
+            lazyListState.animateScrollToItem(0)
+            backStackEntry?.savedStateHandle?.set("scrollToTop", false)
+        }
+    }
+
+    var isRefreshing by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val pullToRefreshState = rememberPullToRefreshState()
+    val insets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .pullToRefresh(
+                    state = pullToRefreshState,
+                    isRefreshing = isRefreshing,
+                    onRefresh = {
+                        if (!isRefreshing) {
+                            isRefreshing = true
+                            coroutineScope.launch {
+                                viewModel.refreshAll()
+                                isRefreshing = false
+                            }
+                        }
+                    },
+                ),
+    ) {
+        val chipsHeader = @Composable {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier,
+            ) {
+                FilterChip(
+                    label = { Text(stringResource(R.string.filter_podcasts)) },
+                    selected = true,
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    onClick = onDeselect,
+                    shape = FolioShape(16.dp),
+                    border = null,
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.close),
+                            contentDescription = stringResource(R.string.close_chip),
+                        )
+                    },
+                )
+                ChipsRow(
+                    chips =
+                        listOf(
+                            PodcastFilter.EPISODES to stringResource(R.string.filter_episodes),
+                            PodcastFilter.CHANNELS to stringResource(R.string.filter_channels),
+                            PodcastFilter.DOWNLOADED to stringResource(R.string.filter_downloaded),
+                        ),
+                    currentValue = podcastFilter,
+                    onValueUpdate = { podcastFilter = it },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        val searchBox: @Composable () -> Unit = {
+            IrideSearchBox(
+                query = searchFieldValue,
+                onQueryChange = { searchFieldValue = it },
+                placeholderText = stringResource(R.string.search_podcasts),
+                focusRequester = searchFocusRequester,
+                onFocusChanged = {},
+                onSearch = { keyboardController?.hide() },
+                onClear = { searchFieldValue = TextFieldValue() },
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+
+        when (podcastFilter) {
+            PodcastFilter.EPISODES -> {
+                IridePageLayout(
+                    titleRes = R.string.filter_podcasts,
+                    showTopBar = true,
+                    state = lazyListState,
+                    reducedMotion = rememberReducedMotion(),
+                    bottomPadding = insets.calculateBottomPadding(),
+                    contentHorizontalPadding = 20.dp,
+                    navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
+                ) {
+                    item(key = "search_box", contentType = CONTENT_TYPE_HEADER) { searchBox() }
+                    item(key = "filter", contentType = CONTENT_TYPE_HEADER) {
+                        chipsHeader()
+                    }
+
+                    item(key = "rdpn_playlist", contentType = CONTENT_TYPE_HEADER) {
+                        AutoPlaylistCard(
+                            title = stringResource(R.string.new_episodes),
+                            thumbnailUrl = rdpnPlaylist?.thumbnail,
+                            episodeCount = rdpnPlaylist?.songCountText,
+                            onClick = { navController.navigate("online_playlist/RDPN") },
+                        )
+                    }
+
+                    item(key = "episodes_for_later", contentType = CONTENT_TYPE_HEADER) {
+                        AutoPlaylistCard(
+                            title = stringResource(R.string.episodes_for_later),
+                            thumbnailUrl = sePlaylist?.thumbnail ?: savedEpisodes.firstOrNull()?.song?.thumbnailUrl,
+                            episodeCount =
+                                sePlaylist?.songCountText ?: if (savedEpisodes.isNotEmpty()) {
+                                    pluralStringResource(R.plurals.n_episode, savedEpisodes.size, savedEpisodes.size)
+                                } else {
+                                    null
+                                },
+                            onClick = { navController.navigate("online_playlist/SE") },
+                        )
+                    }
+
+                    itemsIndexed(
+                        items = matchingSubscribedChannels,
+                        key = { _, item -> item.id },
+                        contentType = { _, _ -> CONTENT_TYPE_SONG },
+                    ) { _, podcast ->
+                        PodcastEpisodePlaylistItem(
+                            podcast = podcast,
+                            onClick = { navController.navigate("online_podcast/${podcast.id}") },
+                            onMenuClick = {
+                                menuState.show {
+                                    PodcastEpisodePlaylistMenu(
+                                        podcast = podcast,
+                                        database = database,
+                                        onDismiss = menuState::dismiss,
+                                    )
+                                }
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(),
+                        )
+                    }
+                    if (matchingSubscribedChannels.isEmpty() && normalizedSearch.isNotBlank()) {
+                        item(key = "empty_search_result") {
+                            LibrarySearchEmptyPlaceholder(modifier = Modifier.animateItem())
+                        }
+                    }
+                }
+            }
+
+            PodcastFilter.CHANNELS -> {
+                IridePageLayout(
+                    titleRes = R.string.filter_podcasts,
+                    showTopBar = true,
+                    state = lazyListState,
+                    reducedMotion = rememberReducedMotion(),
+                    bottomPadding = insets.calculateBottomPadding(),
+                    contentHorizontalPadding = 20.dp,
+                    navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
+                ) {
+                    item(key = "search_box", contentType = CONTENT_TYPE_HEADER) { searchBox() }
+                    item(key = "filter", contentType = CONTENT_TYPE_HEADER) {
+                        chipsHeader()
+                    }
+
+                    item(key = "channels_count", contentType = CONTENT_TYPE_HEADER) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text =
+                                    pluralStringResource(
+                                        R.plurals.n_channel,
+                                        matchingPodcastChannels.size,
+                                        matchingPodcastChannels.size,
+                                    ),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = matchingPodcastChannels,
+                        key = { _, item -> item.id },
+                        contentType = { _, _ -> CONTENT_TYPE_SONG },
+                    ) { _, channel ->
+                        PodcastArtistChannelItem(
+                            thumbnailUrl = channel.thumbnail,
+                            channelName = channel.title,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        navController.navigate("artist/${channel.id}")
+                                    }.animateItem(),
+                        )
+                    }
+
+                    if (matchingPodcastChannels.isEmpty()) {
+                        item(key = "empty") {
+                            if (normalizedSearch.isNotBlank()) {
+                                LibrarySearchEmptyPlaceholder(modifier = Modifier.animateItem())
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.no_subscribed_channels),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            PodcastFilter.DOWNLOADED -> {
+                IridePageLayout(
+                    titleRes = R.string.filter_podcasts,
+                    showTopBar = true,
+                    state = lazyListState,
+                    reducedMotion = rememberReducedMotion(),
+                    bottomPadding = insets.calculateBottomPadding(),
+                    contentHorizontalPadding = 20.dp,
+                    navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
+                ) {
+                    item(key = "search_box", contentType = CONTENT_TYPE_HEADER) { searchBox() }
+                    item(key = "filter", contentType = CONTENT_TYPE_HEADER) {
+                        chipsHeader()
+                    }
+
+                    item(key = "sort_header", contentType = CONTENT_TYPE_HEADER) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        ) {
+                            SortHeader(
+                                sortType = sortType,
+                                sortDescending = sortDescending,
+                                onSortTypeChange = onSortTypeChange,
+                                onSortDescendingChange = onSortDescendingChange,
+                                sortTypeText = { st ->
+                                    when (st) {
+                                        SongSortType.CREATE_DATE -> R.string.sort_by_create_date
+                                        SongSortType.NAME -> R.string.sort_by_name
+                                        SongSortType.ARTIST -> R.string.sort_by_artist
+                                        SongSortType.PLAY_TIME -> R.string.sort_by_play_time
+                                    }
+                                },
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text =
+                                    pluralStringResource(
+                                        R.plurals.n_episode,
+                                        matchingDownloadedEpisodes.size,
+                                        matchingDownloadedEpisodes.size,
+                                    ),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = matchingDownloadedEpisodes,
+                        key = { _, item -> item.song.id },
+                        contentType = { _, _ -> CONTENT_TYPE_SONG },
+                    ) { index, episode ->
+                        val channelName =
+                            episode.artists
+                                .joinToString { it.name }
+                                .ifEmpty { episode.song.albumName ?: "" }
+                        val subtitle =
+                            joinByBullet(
+                                channelName,
+                                makeTimeString(episode.song.duration.toLong() * 1000L),
+                            )
+                        SongListItem(
+                            song = episode,
+                            isActive = episode.id == mediaMetadata?.id,
+                            isPlaying = isPlaying,
+                            showLikedIcon = false,
+                            showDownloadIcon = true,
+                            subtitleOverride = subtitle.ifEmpty { null },
+                            trailingContent = {
+                                SongMenuIconButton(
+                                    onClick = {
+                                        menuState.show(anchored = true) {
+                                            SongMenu(
+                                                originalSong = episode,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
+                                ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.more_vert),
+                                    contentDescription = stringResource(R.string.more_options),
+                                )
+                                }
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (episode.id == mediaMetadata?.id) {
+                                            playerConnection.togglePlayPause()
+                                        } else {
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = downloadedEpisodesStr,
+                                                    items = downloadedEpisodes.map { it.toMediaItem() },
+                                                    startIndex = index,
+                                                ),
+                                            )
+                                        }
+                                    }.animateItem(),
+                        )
+                    }
+
+                    if (matchingDownloadedEpisodes.isEmpty()) {
+                        item(key = "empty") {
+                            if (normalizedSearch.isNotBlank()) {
+                                LibrarySearchEmptyPlaceholder(modifier = Modifier.animateItem())
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.no_downloaded_episodes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HideOnScrollFAB(
+                    visible = downloadedEpisodes.isNotEmpty(),
+                    lazyListState = lazyListState,
+                    icon = R.drawable.shuffle,
+                    onClick = {
+                        playerConnection.playQueue(
+                            ListQueue(
+                                title = downloadedEpisodesStr,
+                                items = downloadedEpisodes.shuffled().map { it.toMediaItem() },
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+
+        Indicator(
+            isRefreshing = isRefreshing,
+            state = pullToRefreshState,
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
+        )
+    }
+}
+
+/** Auto-playlist card — mirrors YT Music design. Used for both SE and RDPN playlists. */
+@Composable
+private fun AutoPlaylistCard(
+    title: String,
+    thumbnailUrl: String?,
+    episodeCount: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(56.dp)
+                    .irideArtworkOverlayBorder(IrideBaseBorderWidth, MaterialTheme.colorScheme.strokeCard, FolioShape(ThumbnailCornerRadius))
+                    .clip(FolioShape(ThumbnailCornerRadius))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumbnailUrl != null) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier =
+                        Modifier
+                            .size(56.dp)
+                            .clip(FolioShape(ThumbnailCornerRadius)),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.queue_music),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text =
+                    buildString {
+                        append(stringResource(R.string.auto_playlist))
+                        if (!episodeCount.isNullOrBlank()) {
+                            append(" • ")
+                            append(episodeCount)
+                        }
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Episode playlist row shown in the Episodes tab — represents a saved podcast show */
+@Composable
+private fun PodcastEpisodePlaylistItem(
+    podcast: PodcastEntity,
+    onClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(56.dp)
+                    .irideArtworkOverlayBorder(IrideBaseBorderWidth, MaterialTheme.colorScheme.strokeCard, FolioShape(ThumbnailCornerRadius))
+                    .clip(FolioShape(ThumbnailCornerRadius))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (podcast.thumbnailUrl != null) {
+                AsyncImage(
+                    model = podcast.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier =
+                        Modifier
+                            .size(56.dp)
+                            .clip(FolioShape(ThumbnailCornerRadius)),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.queue_music),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = podcast.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!podcast.author.isNullOrBlank()) {
+                Text(
+                    text = podcast.author,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        IconButton(onClick = onMenuClick) {
+            Icon(
+                painter = painterResource(R.drawable.more_vert),
+                contentDescription = stringResource(R.string.more_options),
+            )
+        }
+    }
+}
+
+/** Menu shown when tapping the three-dot icon on an episode playlist */
+@Composable
+private fun PodcastEpisodePlaylistMenu(
+    podcast: PodcastEntity,
+    database: MusicDatabase,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val syncUtils = LocalSyncUtils.current
+    val isPinned by database.speedDialDao.isPinned(podcast.id).collectAsState(initial = false)
+
+    val playlistId = podcast.id.removePrefix("MPSP")
+    val shareUrl = "https://music.youtube.com/playlist?list=$playlistId"
+
+    Spacer(Modifier.height(12.dp))
+    Material3MenuGroup(
+        items =
+            listOf(
+                Material3MenuItemData(
+                    title = { Text(text = stringResource(R.string.iride_remove_star)) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.delete),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            database.query {
+                                update(podcast.copy(bookmarkedAt = null))
+                            }
+                            syncUtils.savePodcast(podcast.id, false)
+                        }
+                        onDismiss()
+                    },
+                ),
+                Material3MenuItemData(
+                    title = { Text(text = stringResource(R.string.share)) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.share),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        val intent =
+                            Intent().apply {
+                                action = Intent.ACTION_SEND
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareUrl)
+                            }
+                        context.startActivity(Intent.createChooser(intent, null))
+                        onDismiss()
+                    },
+                ),
+                Material3MenuItemData(
+                    title = {
+                        Text(
+                            text =
+                                stringResource(
+                                    if (isPinned) {
+                                        R.string.unpin_from_speed_dial
+                                    } else {
+                                        R.string.pin_to_speed_dial
+                                    },
+                                ),
+                        )
+                    },
+                    icon = {
+                        Icon(
+                            painter =
+                                painterResource(
+                                    if (isPinned) R.drawable.remove else R.drawable.add,
+                                ),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            if (isPinned) {
+                                database.speedDialDao.delete(podcast.id)
+                            } else {
+                                database.speedDialDao.insert(
+                                    SpeedDialItem(
+                                        id = podcast.id,
+                                        title = podcast.title,
+                                        subtitle = podcast.author,
+                                        thumbnailUrl = podcast.thumbnailUrl,
+                                        type = "PLAYLIST",
+                                    ),
+                                )
+                            }
+                        }
+                        onDismiss()
+                    },
+                ),
+            ),
+    )
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Artist/channel page item shown in the Channels tab */
+@Composable
+private fun PodcastArtistChannelItem(
+    thumbnailUrl: String?,
+    channelName: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        AsyncImage(
+            model = thumbnailUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier =
+                Modifier
+                    .size(56.dp)
+                    .clip(CircleShape),
+        )
+
+        Spacer(Modifier.width(12.dp))
+
+        Text(
+            text = channelName,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}

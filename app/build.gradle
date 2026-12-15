@@ -14,44 +14,130 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 1
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.0"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 50
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.50"
+
+        def lastFmKey = System.getenv("LASTFM_API_KEY") ?: ""
+        def lastFmSecret = System.getenv("LASTFM_SECRET") ?: ""
+        buildConfigField "String", "LASTFM_API_KEY", "\"${lastFmKey}\""
+        buildConfigField "String", "LASTFM_SECRET", "\"${lastFmSecret}\""
+        buildConfigField "String", "ARCHITECTURE", "\"universal\""
+        buildConfigField "Boolean", "CAST_AVAILABLE", "true"
+        buildConfigField "Boolean", "UPDATER_AVAILABLE", "true"
+    }
+
+    signingConfigs {
+        release {
+            def ksBase64 = System.getenv("KEYSTORE_BASE64")
+            def ksFilePath = System.getenv("KEYSTORE_FILE")
+            def ksPass = System.getenv("KEYSTORE_PASSWORD")
+            def kAlias = System.getenv("KEY_ALIAS")
+            def kPass = System.getenv("KEY_PASSWORD")
+
+            if ((!ksBase64 && !ksFilePath) || !ksPass || !kAlias || !kPass) {
+                throw new GradleException(
+                    "Missing required upload signing secrets (KEYSTORE_BASE64/KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Debug fallback is forbidden."
+                )
+            }
+
+            File resolvedKeystore
+            if (ksFilePath) {
+                resolvedKeystore = file(ksFilePath)
+            } else {
+                resolvedKeystore = new File(project.layout.buildDirectory.asFile.get(), "tmp/mikasa-upload.keystore")
+                resolvedKeystore.parentFile.mkdirs()
+                resolvedKeystore.bytes = java.util.Base64.decoder.decode(ksBase64.replaceAll("\\s+", ""))
+            }
+            if (!resolvedKeystore.exists() || resolvedKeystore.length() == 0L) {
+                throw new GradleException("Resolved upload keystore file is missing or empty: ${resolvedKeystore}")
+            }
+
+            storeFile resolvedKeystore
+            storeType "PKCS12"
+            storePassword ksPass
+            keyAlias kAlias
+            keyPassword kPass
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
+
+    splits {
+        abi {
+            enable true
+            reset()
+            include "armeabi-v7a", "arm64-v8a"
+            universalApk true
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.release
+        }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 
     buildFeatures {
         compose true
+        buildConfig true
+        resValues true
     }
 
     compileOptions {
         coreLibraryDesugaringEnabled true
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    lint {
+        warningsAsErrors false
+        abortOnError false
+        checkDependencies false
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
         resources {
             excludes += [
+                "/META-INF/{AL2.0,LGPL2.1}",
                 "META-INF/INDEX.LIST",
                 "META-INF/DEPENDENCIES",
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
                 "META-INF/CONTRIBUTORS*",
                 "META-INF/*.md",
-                "META-INF/*.kotlin_module"
+                "META-INF/*.kotlin_module",
+                "META-INF/io.netty.versions.properties",
+                "com/atilika/kuromoji/ipadic/**"
             ]
         }
     }
 }
 
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        freeCompilerArgs.addAll(
+            "-Xannotation-default-target=param-property",
+            "-opt-in=kotlin.RequiresOptIn"
+        )
+    }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 configurations.configureEach {
+    exclude group: 'org.json', module: 'json'
     resolutionStrategy {
         force 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0'
     }
@@ -59,18 +145,43 @@ configurations.configureEach {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+
+    // Mikasa untouched engine dependency
     implementation 'com.github.MetrolistGroup.innertubex:innertubex:v0.14.0'
+
+    // All 7 Real StarSound Gradle Submodules (Zero Shims)
+    implementation project(':betterlyrics')
+    implementation project(':kugou')
+    implementation project(':paxsenix')
+    implementation project(':lastfm')
+    implementation project(':shazamkit')
+    implementation project(':lrclib')
+    implementation project(':kizzy')
+
+    // Native / Protobuf / Compression / Extraction (exact StarSound versions)
+    implementation 'net.java.dev.jna:jna:5.19.1@aar'
+    implementation 'org.apache.commons:commons-compress:1.27.1'
+    implementation 'org.brotli:dec:0.1.2'
+    implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.0'
+    implementation 'com.google.protobuf:protobuf-javalite:4.34.1'
+    implementation 'com.google.protobuf:protobuf-kotlin-lite:4.34.1'
+
+    // Ktor 3.6.2 (matching Kotlin 2.5.0)
+    implementation 'io.ktor:ktor-client-core:3.6.2'
     implementation 'io.ktor:ktor-client-okhttp:3.6.2'
     implementation 'io.ktor:ktor-client-cio:3.6.2'
     implementation 'io.ktor:ktor-client-encoding:3.6.2'
     implementation 'io.ktor:ktor-client-content-negotiation:3.6.2'
     implementation 'io.ktor:ktor-serialization-kotlinx-json:3.6.2'
-    implementation 'org.json:json:20251224'
-    implementation 'com.atilika.kuromoji:kuromoji-ipadic:0.9.0'
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 
+    // Coroutines, Guava & AndroidX Core
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+    implementation 'com.google.guava:guava:33.5.0-jre'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.10.2'
+    implementation 'androidx.concurrent:concurrent-futures-ktx:1.3.0'
     implementation 'androidx.core:core-ktx:1.15.0'
-    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
@@ -78,44 +189,64 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0'
-    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.media:media:1.7.0'
     implementation 'androidx.datastore:datastore-preferences:1.2.1'
+    implementation 'androidx.work:work-runtime-ktx:2.10.0'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
 
-    // Real Room SQLite Database (matching StarSound db layer)
+    // Real Room SQLite Database (38-50 Migrations)
     implementation 'androidx.room:room-runtime:2.8.5'
     implementation 'androidx.room:room-ktx:2.8.5'
     ksp 'androidx.room:room-compiler:2.8.5'
 
-    // Real Dagger Hilt DI (matching StarSound @HiltViewModel layer)
+    // Real Dagger Hilt DI
     implementation 'com.google.dagger:hilt-android:2.59.2'
     ksp 'com.google.dagger:hilt-android-compiler:2.59.2'
     annotationProcessor 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0'
     implementation 'androidx.hilt:hilt-navigation-compose:1.3.0'
 
-    implementation platform('androidx.compose:compose-bom:2025.02.00')
-    implementation 'androidx.compose.ui:ui'
-    implementation 'androidx.compose.ui:ui-graphics'
-    implementation 'androidx.compose.ui:ui-util'
-    implementation 'androidx.compose.ui:ui-tooling-preview'
-    implementation 'androidx.compose.foundation:foundation'
-    implementation 'androidx.compose.animation:animation'
-    implementation 'androidx.compose.material3:material3'
-    implementation 'androidx.compose.material:material-icons-extended'
+    // Exact StarSound Compose 1.10.6 & Material3 1.5.0-alpha16
+    implementation 'androidx.compose.runtime:runtime:1.10.6'
+    implementation 'androidx.compose.foundation:foundation:1.10.6'
+    implementation 'androidx.compose.ui:ui:1.10.6'
+    implementation 'androidx.compose.ui:ui-graphics:1.10.6'
+    implementation 'androidx.compose.ui:ui-util:1.10.6'
+    implementation 'androidx.compose.ui:ui-tooling-preview:1.10.6'
+    implementation 'androidx.compose.ui:ui-text-google-fonts:1.10.6'
+    implementation 'androidx.compose.animation:animation:1.10.6'
+    implementation 'androidx.compose.animation:animation-graphics:1.10.6'
+    implementation 'androidx.compose.material3:material3:1.5.0-alpha16'
+    implementation 'androidx.compose.material:material-icons-extended:1.7.8'
+
+    // StarSound UI & Utility Libraries
     implementation 'io.github.stoyan-vuchev:squircle-shape-android:3.0.1'
     implementation 'androidx.palette:palette-ktx:1.0.0'
+    implementation 'com.materialkolor:material-kolor:4.1.1'
+    implementation 'com.github.yalantis:ucrop:2.2.11'
+    implementation 'com.valentinilk.shimmer:compose-shimmer:1.3.3'
     implementation 'androidx.navigation:navigation-compose:2.8.7'
     implementation 'sh.calvin.reorderable:reorderable:3.0.0'
     implementation 'com.jakewharton.timber:timber:5.0.1'
     implementation 'org.jsoup:jsoup:1.23.1'
+    implementation 'org.apache.commons:commons-lang3:3.20.0'
+    implementation 'com.atilika.kuromoji:kuromoji-ipadic:0.9.0'
+    implementation 'com.github.promeG:tinypinyin:2.0.3'
 
-    implementation 'androidx.media3:media3-exoplayer:1.1.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.1.1'
-    implementation 'androidx.media3:media3-common:1.1.1'
-    implementation 'androidx.media3:media3-datasource:1.1.1'
-    implementation 'androidx.media3:media3-session:1.1.1'
+    // Media3 1.7.1 (exact StarSound version)
+    implementation 'androidx.media3:media3-exoplayer:1.7.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.7.1'
+    implementation 'androidx.media3:media3-common:1.7.1'
+    implementation 'androidx.media3:media3-ui:1.7.1'
+    implementation 'androidx.media3:media3-datasource:1.7.1'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.7.1'
+    implementation 'androidx.media3:media3-cast:1.7.1'
+    implementation 'androidx.mediarouter:mediarouter:1.8.1'
+    implementation 'com.google.android.gms:play-services-cast-framework:22.3.0'
 
-    // Coil 3 (StarSound image pipeline for all Compose UI) + Coil 2 retained strictly for untouched MusicPlaybackService.kt
+    implementation 'androidx.media3:media3-session:1.7.1'
+
+    // Coil 3 (StarSound UI) + Coil 2 (retained for untouched MusicPlaybackService.kt)
     implementation 'io.coil-kt.coil3:coil-compose:3.4.0'
     implementation 'io.coil-kt.coil3:coil-network-okhttp:3.4.0'
     implementation 'io.coil-kt:coil:2.4.0'

@@ -1,118 +1,721 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
 package com.metrolist.innertube.playback
 
-import androidx.compose.runtime.staticCompositionLocalOf
-import com.metrolist.innertube.MusicPlayerController
-import com.metrolist.innertube.PlayerUiState
-import com.metrolist.innertube.TrackItem
-import com.metrolist.innertube.db.entities.LyricsEntity
-import com.metrolist.innertube.db.entities.Song
-import com.metrolist.innertube.extensions.toMediaMetadata
-import com.metrolist.innertube.extensions.toSong
-import com.metrolist.innertube.extensions.toTrackItem
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
+import androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
+import androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+import androidx.media3.common.Player.REPEAT_MODE_OFF
+import androidx.media3.common.Player.STATE_ENDED
+import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.ExoPlayer
+import com.metrolist.innertube.constants.SleepTimerCustomDaysKey
+import com.metrolist.innertube.constants.SleepTimerDayTimesKey
+import com.metrolist.innertube.constants.SleepTimerDefaultKey
+import com.metrolist.innertube.constants.SleepTimerEnabledKey
+import com.metrolist.innertube.constants.SleepTimerEndTimeKey
+import com.metrolist.innertube.constants.SleepTimerRepeatKey
+import com.metrolist.innertube.constants.SleepTimerStartTimeKey
+import com.metrolist.innertube.db.MusicDatabase
+import com.metrolist.innertube.extensions.currentMetadata
+import com.metrolist.innertube.extensions.getCurrentQueueIndex
+import com.metrolist.innertube.extensions.getQueueWindows
+import com.metrolist.innertube.extensions.metadata
+import com.metrolist.innertube.extensions.togglePlayPause
 import com.metrolist.innertube.models.MediaMetadata
+import com.metrolist.innertube.playback.MusicService.MusicBinder
 import com.metrolist.innertube.playback.queues.Queue
+import com.metrolist.innertube.utils.dataStore
+import com.metrolist.innertube.utils.get
+import com.metrolist.innertube.utils.reportException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import timber.log.Timber
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
-/**
- * StarSound PlayerConnection bridge wired directly onto Mikasa's untouched MusicPlayerController
- * (dual ExoPlayer 3-second crossfade + SABR MediaPlaybackService).
- */
-object PlayerConnection {
-    private val queueScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
-    val playerState: StateFlow<PlayerUiState>
-        get() = MusicPlayerController.playerState
-
-    val isPlaying: StateFlow<Boolean>
-        get() = MutableStateFlow(MusicPlayerController.playerState.value.isPlaying)
-
-    val playbackState: StateFlow<Int>
-        get() = MutableStateFlow(
-            if (MusicPlayerController.playerState.value.isBuffering) androidx.media3.common.Player.STATE_BUFFERING
-            else androidx.media3.common.Player.STATE_READY
-        )
-
-    val canSkipNext: StateFlow<Boolean> = MutableStateFlow(true)
-    val canSkipPrevious: StateFlow<Boolean> = MutableStateFlow(true)
-    val error: StateFlow<androidx.media3.common.PlaybackException?> = MutableStateFlow(null)
-
-    val service: ServiceFacade = ServiceFacade
-
-    object ServiceFacade {
-        val hasPendingQueueRestoreFlow: StateFlow<Boolean> = MutableStateFlow(false)
-        val castConnectionHandler: CastConnectionHandler? = null
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlayerConnection(
+    context: Context,
+    binder: MusicBinder,
+    val database: MusicDatabase,
+    scope: CoroutineScope,
+) : Player.Listener {
+    private companion object {
+        private const val TAG = "PlayerConnection"
     }
 
-    val mediaMetadata: StateFlow<MediaMetadata?>
-        get() = MutableStateFlow(MusicPlayerController.playerState.value.currentTrack?.toMediaMetadata())
+    val service = binder.service
+    val videoPlayback get() = service.videoPlayback
+    private val playerReadinessFlow = service.isPlayerReady
 
-    val currentLyrics: Flow<LyricsEntity?> = flowOf(null)
+    val audioBandLevels: kotlinx.coroutines.flow.StateFlow<com.metrolist.innertube.playback.audio.AudioBandLevels> =
+        service.audioBandLevels
 
-    val currentSong: Flow<Song?>
-        get() = MusicPlayerController.playerState.map { it.currentTrack?.toSong() }
-
-    val player: PlayerFacade = PlayerFacade
-
-    object PlayerFacade {
-        val duration: Long get() = MusicPlayerController.playerState.value.durationMs
-        val currentPosition: Long get() = MusicPlayerController.playerState.value.positionMs
-        val isPlaying: Boolean get() = MusicPlayerController.playerState.value.isPlaying
-        val previousMediaItemIndex: Int get() = (MusicPlayerController.playerState.value.queueIndex - 1).coerceAtLeast(-1)
-        val nextMediaItemIndex: Int
-            get() {
-                val st = MusicPlayerController.playerState.value
-                return if (st.queueIndex + 1 < st.queueSize) st.queueIndex + 1 else -1
+    /**
+     * Safe player accessor checks readiness & handles errors.
+     * Should be used by all player access within this class.
+     */
+    private fun getPlayerSafe(): ExoPlayer =
+        try {
+            if (!playerReadinessFlow.value) {
+                Timber.tag(TAG).w("Player accessed before service initialization complete; returning best-effort reference")
             }
-        var playWhenReady: Boolean
-            get() = MusicPlayerController.playerState.value.isPlaying
-            set(value) {
-                if (value != MusicPlayerController.playerState.value.isPlaying) {
-                    MusicPlayerController.togglePlayPause()
+            service.player
+        } catch (e: UninitializedPropertyAccessException) {
+            Timber.tag(TAG).e(e, "Fatal: player property accessed but not initialized")
+            throw IllegalStateException("MusicService.player not initialized; possible race condition in service startup", e)
+        }
+
+    /**
+     * Public accessor for player. Throws if player not ready.
+     * Callers should check [isPlayerInitialized] before calling, or handle exceptions.
+     */
+    val player: ExoPlayer
+        get() = getPlayerSafe()
+
+    /** Tracks whether player initialization completed successfully */
+    private val isPlayerInitialized = MutableStateFlow(service.isPlayerReady.value)
+
+    val playbackState: MutableStateFlow<Int>
+    private val playWhenReady: MutableStateFlow<Boolean>
+    val isPlaying: kotlinx.coroutines.flow.StateFlow<Boolean>
+
+    init {
+        Timber.tag(TAG).d("PlayerConnection init: playerReady=${playerReadinessFlow.value}")
+
+        val initialState =
+            try {
+                val initialPlayer = getPlayerSafe()
+                Triple(
+                    initialPlayer.playbackState,
+                    initialPlayer.playWhenReady,
+                    initialPlayer.playWhenReady && initialPlayer.playbackState != STATE_ENDED,
+                )
+            } catch (e: Exception) {
+                Timber.tag(TAG).e(e, "Error during PlayerConnection initialization, using defaults")
+                Triple(Player.STATE_IDLE, false, false)
+            }
+
+        playbackState = MutableStateFlow(initialState.first)
+        playWhenReady = MutableStateFlow(initialState.second)
+        isPlaying =
+            combine(playbackState, playWhenReady) { state, ready ->
+                ready && state != STATE_ENDED
+            }.stateIn(
+                scope,
+                SharingStarted.Lazily,
+                initialState.third,
+            )
+
+        scope.launch {
+            playerReadinessFlow.collect { ready ->
+                isPlayerInitialized.value = ready
+                if (ready) {
+                    Timber.tag(TAG).d("Service player initialization detected by PlayerConnection")
                 }
             }
-        fun seekToPreviousMediaItem() = MusicPlayerController.playPreviousInQueue()
-        fun seekToNext() = MusicPlayerController.playNextInQueue(autoAdvance = false)
-        fun seekTo(@Suppress("UNUSED_PARAMETER") mediaItemIndex: Int, positionMs: Long) =
-            MusicPlayerController.seekTo(positionMs)
+        }
+
+        Timber.tag(TAG).d("PlayerConnection state flows initialized successfully")
     }
 
-    fun seekToNext() = MusicPlayerController.playNextInQueue(autoAdvance = false)
+    val isEffectivelyPlaying =
+        combine(
+            isPlaying,
+            service.castConnectionHandler?.isCasting ?: MutableStateFlow(false),
+            service.castConnectionHandler?.castIsPlaying ?: MutableStateFlow(false),
+        ) { localPlaying, isCasting, castPlaying ->
+            if (isCasting) castPlaying else localPlaying
+        }.stateIn(
+            scope,
+            SharingStarted.Lazily,
+            player.playbackState != STATE_ENDED && player.playWhenReady,
+        )
 
-    fun playQueue(queue: Queue) {
-        queueScope.launch {
-            val status = runCatching { queue.getInitialStatus() }.getOrNull() ?: return@launch
-            val tracks = status.items.map { it.toTrackItem() }
-            if (tracks.isEmpty()) return@launch
-            MusicPlayerController.playQueue(
-                tracks = tracks,
-                startIndex = status.mediaItemIndex.coerceIn(0, tracks.lastIndex),
-                sectionIndex = 0,
-            )
+    val mediaMetadata = MutableStateFlow(player.currentMetadata)
+    val favoriteSong = service.favoriteSong
+    val currentSong =
+        mediaMetadata.flatMapLatest {
+            database.song(it?.id)
+        }
+    val currentLyrics =
+        mediaMetadata.flatMapLatest { mediaMetadata ->
+            database.lyrics(mediaMetadata?.id)
+        }
+    val currentFormat =
+        mediaMetadata.flatMapLatest { mediaMetadata ->
+            database.format(mediaMetadata?.id)
+        }
+
+    val queueTitle = MutableStateFlow<String?>(null)
+    val queueSourceRoute = service.queueSourceRoute
+    val queueWindows = MutableStateFlow<List<Timeline.Window>>(emptyList())
+    val currentMediaItemIndex = MutableStateFlow(-1)
+    val currentWindowIndex = MutableStateFlow(-1)
+
+    val shuffleModeEnabled = MutableStateFlow(false)
+    val repeatMode = MutableStateFlow(REPEAT_MODE_OFF)
+
+    val canSkipPrevious = MutableStateFlow(true)
+    val canSkipNext = MutableStateFlow(true)
+
+    val error = MutableStateFlow<PlaybackException?>(null)
+    val isMuted = service.isMuted
+
+    val waitingForNetworkConnection = service.waitingForNetworkConnection
+
+    var shouldBlockPlaybackChanges: (() -> Boolean)? = null
+
+    @Volatile
+    var allowInternalSync: Boolean = false
+
+    var onSkipPrevious: (() -> Unit)? = null
+    var onSkipNext: (() -> Unit)? = null
+
+    private var attachedPlayer: Player? = null
+
+    init {
+        try {
+            scope.launch {
+                service.playerFlow.collect { newPlayer ->
+                    if (newPlayer != null && newPlayer != attachedPlayer) {
+                        updateAttachedPlayer(newPlayer)
+                    }
+                }
+            }
+            if (attachedPlayer == null && service.isPlayerReady.value) {
+                updateAttachedPlayer(player)
+            }
+
+            Timber.tag(TAG).d("PlayerConnection flow observer registered")
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Failed to initialize PlayerConnection listener or state")
+            throw e
         }
     }
 
-    fun playTracks(tracks: List<TrackItem>, startIndex: Int, sectionIndex: Int = 0) {
-        if (tracks.isEmpty()) return
-        MusicPlayerController.playQueue(tracks, startIndex, sectionIndex)
+    private fun updateAttachedPlayer(newPlayer: Player) {
+        attachedPlayer?.removeListener(this)
+        attachedPlayer = newPlayer
+        newPlayer.addListener(this)
+        playbackState.value = newPlayer.playbackState
+        playWhenReady.value = newPlayer.playWhenReady
+        mediaMetadata.value = newPlayer.currentMetadata
+        queueTitle.value = service.queueTitle
+        queueWindows.value = newPlayer.getQueueWindows()
+        currentWindowIndex.value = newPlayer.getCurrentQueueIndex()
+        currentMediaItemIndex.value = newPlayer.currentMediaItemIndex
+        shuffleModeEnabled.value = newPlayer.shuffleModeEnabled
+        repeatMode.value = newPlayer.repeatMode
+        Timber.tag(TAG).d("Attached to new player instance: $newPlayer")
     }
 
-    fun togglePlayPause() = MusicPlayerController.togglePlayPause()
+    fun playQueue(queue: Queue) {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) {
+            Timber.tag("PlayerConnection").d("playQueue blocked - Listen Together guest")
+            return
+        }
+        if (!playerReadinessFlow.value) {
+            Timber.tag(TAG).w("playQueue called before player ready; delegating to service")
+        }
+        try {
+            service.playQueue(queue)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in playQueue")
+            throw e
+        }
+    }
 
-    fun seekTo(positionMs: Long) = MusicPlayerController.seekTo(positionMs)
+    fun prefetchStreamUrls(mediaIds: List<String>) {
+        try { service.prefetchStreamUrls(mediaIds) } catch (_: Exception) { }
+    }
 
-    fun skipNext() = MusicPlayerController.playNextInQueue(autoAdvance = false)
+    fun startRadioSeamlessly() {
+        if (shouldBlockPlaybackChanges?.invoke() == true) {
+            Timber.tag("PlayerConnection").d("startRadioSeamlessly blocked - Listen Together guest")
+            return
+        }
+        if (!playerReadinessFlow.value) {
+            Timber.tag(TAG).w("startRadioSeamlessly called before player ready; delegating to service")
+        }
+        try {
+            service.startRadioSeamlessly()
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in startRadioSeamlessly")
+            throw e
+        }
+    }
 
-    fun skipPrevious() = MusicPlayerController.playPreviousInQueue()
+    fun startRadioForSong(mediaMetadata: MediaMetadata) {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return
+        try {
+            service.startRadioForSong(mediaMetadata)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in startRadioForSong")
+        }
+    }
 
-    fun enqueuePlayNext(track: TrackItem) = MusicPlayerController.enqueuePlayNext(track)
+    /**
+     * Single debounced radio toggle (MP3 wheel, queue pill, …). Returns true when
+     * the radio is ON after this call. The read-toggle race lives inside the
+     * service lock, so the UI must not branch on [isAutoMixQueueActive] itself.
+     */
+    fun toggleRadio(mediaMetadata: MediaMetadata): Boolean {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return false
+        return try {
+            service.toggleRadio(mediaMetadata)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in toggleRadio")
+            false
+        }
+    }
+
+    suspend fun regenerateAutomix(mediaMetadata: MediaMetadata) {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return
+        try {
+            service.regenerateAutomix(mediaMetadata)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in regenerateAutomix")
+        }
+    }
+
+    fun playNext(item: MediaItem) = playNext(listOf(item))
+
+    fun playNext(items: List<MediaItem>) {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) {
+            Timber.tag("PlayerConnection").d("playNext blocked - Listen Together guest")
+            return
+        }
+        try {
+            service.playNext(items)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in playNext")
+            throw e
+        }
+    }
+
+    fun addToQueue(item: MediaItem) = addToQueue(listOf(item))
+
+    fun addToQueue(items: List<MediaItem>) {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) {
+            Timber.tag("PlayerConnection").d("addToQueue blocked - Listen Together guest")
+            return
+        }
+        try {
+            service.addToQueue(items)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in addToQueue")
+            throw e
+        }
+    }
+
+    fun toggleLike() {
+        try {
+            service.toggleLike()
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in toggleLike")
+        }
+    }
+
+    fun toggleMute() {
+        service.toggleMute()
+    }
+
+    fun setMuted(muted: Boolean) {
+        service.setMuted(muted)
+    }
+
+    fun toggleLibrary() {
+        try {
+            service.toggleLibrary()
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in toggleLibrary")
+        }
+    }
+
+    /**
+     * Toggle play/pause - handles Cast when active
+     */
+    fun togglePlayPause() {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return
+        try {
+            val castHandler = service.castConnectionHandler
+            if (castHandler?.isCasting?.value == true) {
+                if (castHandler.castIsPlaying.value) {
+                    castHandler.pause()
+                } else {
+                    castHandler.play()
+                }
+            } else {
+                player.togglePlayPause()
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in togglePlayPause")
+        }
+    }
+
+    /**
+     * Start playback - handles Cast when active
+     */
+    fun play() {
+        try {
+            val castHandler = service.castConnectionHandler
+            if (castHandler?.isCasting?.value == true) {
+                castHandler.play()
+            } else {
+                if (player.playbackState == Player.STATE_IDLE) {
+                    player.prepare()
+                }
+                player.playWhenReady = true
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in play")
+        }
+    }
+
+    /**
+     * Pause playback - handles Cast when active
+     */
+    fun pause() {
+        try {
+            val castHandler = service.castConnectionHandler
+            if (castHandler?.isCasting?.value == true) {
+                castHandler.pause()
+            } else {
+                player.playWhenReady = false
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in pause")
+        }
+    }
+
+    /**
+     * Seek to position - handles Cast when active
+     */
+    fun seekTo(position: Long) {
+        try {
+            val castHandler = service.castConnectionHandler
+            if (castHandler?.isCasting?.value == true) {
+                castHandler.seekTo(position)
+            } else {
+                player.seekTo(position)
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in seekTo")
+        }
+    }
+
+    fun playQueueItem(index: Int) {
+        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return
+        if (index !in 0 until player.mediaItemCount) return
+        val castHandler = service.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            castHandler.navigateToMediaIfInQueue(player.getMediaItemAt(index).mediaId)
+        } else {
+            service.playQueueItem(index)
+        }
+    }
+
+    fun seekToNext() {
+        try {
+            val castHandler = service.castConnectionHandler
+            if (castHandler?.isCasting?.value == true) {
+                castHandler.skipToNext()
+                return
+            }
+            val faded = service.skipWithFade(forward = true, onComplete = { onSkipNext?.invoke() })
+            if (!faded) {
+                player.seekToNext()
+                if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                    player.prepare()
+                }
+                player.playWhenReady = true
+                onSkipNext?.invoke()
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in seekToNext")
+        }
+    }
+
+    var onRestartSong: (() -> Unit)? = null
+
+    fun seekToPrevious() {
+        try {
+            val castHandler = service.castConnectionHandler
+            if (castHandler?.isCasting?.value == true) {
+                castHandler.skipToPrevious()
+                return
+            }
+
+            if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) {
+                val faded = service.skipWithFade(restartCurrent = true, onComplete = { onRestartSong?.invoke() })
+                if (!faded) {
+                    player.seekTo(0)
+                    if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                        player.prepare()
+                    }
+                    player.playWhenReady = true
+                    onRestartSong?.invoke()
+                }
+            } else {
+                val faded = service.skipWithFade(forward = false, onComplete = { onSkipPrevious?.invoke() })
+                if (!faded) {
+                    player.seekToPreviousMediaItem()
+                    if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                        player.prepare()
+                    }
+                    player.playWhenReady = true
+                    onSkipPrevious?.invoke()
+                }
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in seekToPrevious")
+        }
+    }
+
+    fun seekToPreviousAlways() {
+        try {
+            val castHandler = service.castConnectionHandler
+            if (castHandler?.isCasting?.value == true) {
+                castHandler.skipToPrevious()
+                return
+            }
+            if (!player.hasPreviousMediaItem()) {
+                player.seekTo(0)
+                player.playWhenReady = true
+                return
+            }
+            val faded = service.skipWithFade(forward = false, onComplete = { onSkipPrevious?.invoke() })
+            if (!faded) {
+                player.seekToPreviousMediaItem()
+                if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                    player.prepare()
+                }
+                player.playWhenReady = true
+                onSkipPrevious?.invoke()
+            }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in seekToPreviousAlways")
+        }
+    }
+
+    /** Parses "0=09:00-23:00;1=22:00-06:00" into Map<dayIndex, Pair<start, end>>. */
+    private fun parseDayTimes(raw: String): Map<Int, Pair<String, String>> {
+        if (raw.isBlank()) return emptyMap()
+        return raw
+            .split(";")
+            .mapNotNull { entry ->
+                val parts = entry.split("=")
+                if (parts.size != 2) return@mapNotNull null
+                val dayIndex = parts[0].toIntOrNull() ?: return@mapNotNull null
+                val times = parts[1].split("-")
+                if (times.size != 2) return@mapNotNull null
+                dayIndex to (times[0] to times[1])
+            }.toMap()
+    }
+
+    private fun checkAndStartAutomaticSleepTimer(): Boolean {
+        return try {
+            val sleepTimerEnabled = service.applicationContext.dataStore.get(SleepTimerEnabledKey) ?: false
+            Timber.tag(TAG).d("✓ Sleep Timer Check: enabled=$sleepTimerEnabled")
+
+            if (!sleepTimerEnabled) {
+                Timber.tag(TAG).d("✗ Sleep Timer disabled - skipping")
+                return false
+            }
+
+            if (service.sleepTimer.isActive) {
+                Timber.tag(TAG).d("✗ Sleep Timer already active - skipping")
+                return false
+            }
+
+            val sleepTimerRepeat = service.applicationContext.dataStore.get(SleepTimerRepeatKey) ?: "daily"
+            val sleepTimerStartTime = service.applicationContext.dataStore.get(SleepTimerStartTimeKey) ?: "09:00"
+            val sleepTimerEndTime = service.applicationContext.dataStore.get(SleepTimerEndTimeKey) ?: "23:00"
+            val sleepTimerDefaultMinutes = (service.applicationContext.dataStore.get(SleepTimerDefaultKey) ?: 30f).roundToInt()
+            val sleepTimerCustomDaysStr = service.applicationContext.dataStore.get(SleepTimerCustomDaysKey) ?: "0,1,2,3,4"
+            val sleepTimerDayTimesStr = service.applicationContext.dataStore.get(SleepTimerDayTimesKey) ?: ""
+
+            Timber
+                .tag(
+                    TAG,
+                ).d(
+                    "Sleep Timer Config: repeat=$sleepTimerRepeat start=$sleepTimerStartTime end=$sleepTimerEndTime default=$sleepTimerDefaultMinutes custom=$sleepTimerCustomDaysStr",
+                )
+
+            val currentTime = LocalTime.now()
+            val today = LocalDate.now()
+            val dayOfWeek = today.dayOfWeek.value % 7
+            val adjustedDayOfWeek = if (dayOfWeek == 0) 6 else dayOfWeek - 1
+
+            Timber.tag(TAG).d("Current: time=$currentTime dayOfWeek=$adjustedDayOfWeek")
+
+            val isDayAllowed =
+                when (sleepTimerRepeat) {
+                    "daily" -> {
+                        true
+                    }
+
+                    "weekdays" -> {
+                        adjustedDayOfWeek in 0..4
+                    }
+
+                    "weekends" -> {
+                        adjustedDayOfWeek in 5..6
+                    }
+
+                    "weekdays_weekends" -> {
+                        true
+                    }
+
+                    "custom" -> {
+                        val customDays = sleepTimerCustomDaysStr.split(",").mapNotNull { it.trim().toIntOrNull() }
+                        Timber.tag(TAG).d("Custom days: $customDays, adjustedDayOfWeek=$adjustedDayOfWeek")
+                        adjustedDayOfWeek in customDays
+                    }
+
+                    else -> {
+                        false
+                    }
+                }
+
+            if (!isDayAllowed) {
+                Timber.tag(TAG).d("✗ Day not allowed for Sleep Timer")
+                return false
+            }
+
+            val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+            val usesDayTimesMap = sleepTimerRepeat != "daily"
+            val (startStr, endStr) =
+                if (usesDayTimesMap) {
+                    parseDayTimes(sleepTimerDayTimesStr)[adjustedDayOfWeek]
+                        ?: (sleepTimerStartTime to sleepTimerEndTime)
+                } else {
+                    sleepTimerStartTime to sleepTimerEndTime
+                }
+
+            val startTime = LocalTime.parse(startStr, timeFormatter)
+            val endTime = LocalTime.parse(endStr, timeFormatter)
+
+            val isTimeInRange =
+                if (endTime.isAfter(startTime)) {
+                    currentTime.isAfter(startTime) && currentTime.isBefore(endTime)
+                } else {
+                    currentTime.isAfter(startTime) || currentTime.isBefore(endTime)
+                }
+
+            Timber.tag(TAG).d("Time check: $currentTime between $startStr-$endStr? $isTimeInRange")
+
+            if (isTimeInRange) {
+                Timber.tag(TAG).i("AUTO SLEEP TIMER STARTED: $sleepTimerDefaultMinutes minutes")
+                service.sleepTimer.start(sleepTimerDefaultMinutes)
+                return true
+            }
+
+            Timber.tag(TAG).d("✗ Time not in range")
+            return false
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Sleep Timer error")
+            return false
+        }
+    }
+
+    override fun onPlaybackStateChanged(state: Int) {
+        playbackState.value = state
+        error.value = player.playerError
+    }
+
+    override fun onPlayWhenReadyChanged(
+        newPlayWhenReady: Boolean,
+        reason: Int,
+    ) {
+        val wasPlaying = playWhenReady.value
+        playWhenReady.value = newPlayWhenReady
+
+        if (newPlayWhenReady && !wasPlaying) {
+            checkAndStartAutomaticSleepTimer()
+        }
+    }
+
+    override fun onMediaItemTransition(
+        mediaItem: MediaItem?,
+        reason: Int,
+    ) {
+        mediaMetadata.value = mediaItem?.metadata
+        currentMediaItemIndex.value = player.currentMediaItemIndex
+        currentWindowIndex.value = player.getCurrentQueueIndex()
+        updateCanSkipPreviousAndNext()
+    }
+
+    override fun onTimelineChanged(
+        timeline: Timeline,
+        reason: Int,
+    ) {
+        queueWindows.value = player.getQueueWindows()
+        queueTitle.value = service.queueTitle
+        currentMediaItemIndex.value = player.currentMediaItemIndex
+        currentWindowIndex.value = player.getCurrentQueueIndex()
+        updateCanSkipPreviousAndNext()
+    }
+
+    override fun onShuffleModeEnabledChanged(enabled: Boolean) {
+        shuffleModeEnabled.value = enabled
+        queueWindows.value = player.getQueueWindows()
+        currentWindowIndex.value = player.getCurrentQueueIndex()
+        updateCanSkipPreviousAndNext()
+    }
+
+    override fun onRepeatModeChanged(mode: Int) {
+        repeatMode.value = mode
+        updateCanSkipPreviousAndNext()
+    }
+
+    override fun onPlayerErrorChanged(playbackError: PlaybackException?) {
+        if (playbackError != null) {
+            reportException(playbackError)
+        }
+        error.value = playbackError
+    }
+
+    private fun updateCanSkipPreviousAndNext() {
+        if (!player.currentTimeline.isEmpty) {
+            val window =
+                player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
+            canSkipPrevious.value = player.isCommandAvailable(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||
+                !window.isLive ||
+                player.isCommandAvailable(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            canSkipNext.value = window.isLive &&
+                window.isDynamic ||
+                player.isCommandAvailable(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        } else {
+            canSkipPrevious.value = false
+            canSkipNext.value = false
+        }
+    }
+
+    fun dispose() {
+        try {
+            attachedPlayer?.removeListener(this)
+            attachedPlayer = null
+            Timber.tag(TAG).d("PlayerConnection disposed successfully")
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error during PlayerConnection disposal")
+        }
+    }
 }
-
-val LocalPlayerConnection = staticCompositionLocalOf<PlayerConnection?> { PlayerConnection }

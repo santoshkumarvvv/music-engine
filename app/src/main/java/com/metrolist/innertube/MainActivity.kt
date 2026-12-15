@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -13,15 +14,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +28,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,17 +42,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -63,24 +57,19 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.metrolist.innertube.viewmodels.HomeViewModel
+import com.metrolist.innertube.db.MusicDatabase
+import com.metrolist.innertube.ui.component.FirstLaunchTrustCard
+import com.metrolist.innertube.ui.component.FirstLaunchTrustPrefs
+import com.metrolist.innertube.ui.component.InAppUpdatePopup
+import com.metrolist.innertube.ui.component.LocalMenuState
+import com.metrolist.innertube.ui.component.MenuState
+import com.metrolist.innertube.ui.components.MikasaMiniPlayer
 import com.metrolist.innertube.ui.components.MikasaSongActionSheet
 import com.metrolist.innertube.ui.components.Settings
 import com.metrolist.innertube.ui.navigation.MikasaNavTab
 import com.metrolist.innertube.ui.navigation.MikasaNavigationBuilder
-import com.metrolist.innertube.ui.player.IrideMp3Player
-import com.metrolist.innertube.ui.player.MiniPlayer
-import com.metrolist.innertube.ui.screens.DEFAULT_MIKASA_MOOD_CHIPS
-import com.metrolist.innertube.ui.screens.MikasaHomeState
-import com.metrolist.innertube.db.LocalDatabase
-import com.metrolist.innertube.db.MusicDatabase
-import com.metrolist.innertube.playback.LocalPlayerConnection
-import com.metrolist.innertube.playback.PlayerConnection
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
-import com.metrolist.innertube.ui.component.IrideFolio
-import com.metrolist.innertube.ui.menu.LocalMenuState
-import com.metrolist.innertube.ui.menu.MenuState
+import com.metrolist.innertube.ui.profile.ProfileDrawerOverlayHost
+import com.metrolist.innertube.ui.screens.MikasaPlayerScreen
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
 import com.metrolist.innertube.ui.theme.MikasaTheme
@@ -89,11 +78,11 @@ import com.metrolist.innertube.ui.theme.strokeCard
 import com.metrolist.innertube.ui.theme.strokeItemSoft
 import com.metrolist.innertube.ui.theme.textPrimary
 import com.metrolist.innertube.ui.theme.textSecondary
-import com.metrolist.innertubex.pages.BrowseLink
+import com.metrolist.innertube.viewmodels.MikasaHomeViewModel
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -108,34 +97,55 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_AUTO_START_RECOGNITION = "extra_auto_start_recognition"
     }
 
+    override fun onResume() {
+        super.onResume()
+        UpdateChecker.onHostActivityResumed(this)
+    }
+
+    override fun onPause() {
+        UpdateChecker.detachActivity(this)
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
         )
-
         Settings.shared.init(this)
         MusicPlayerController.initialize(this)
         requestNotificationPermissionIfNeeded()
-        checkForAppUpdateOnStart(showUpToDateToast = false)
 
         val installedVersion = getInstalledVersionName()
+        UpdateChecker.checkOnAppStart(
+            context = applicationContext,
+            currentVersion = installedVersion,
+        )
 
         setContent {
             val menuState = remember { MenuState() }
             CompositionLocalProvider(
                 LocalDatabase provides musicDatabase,
-                LocalPlayerConnection provides PlayerConnection,
+                LocalPlayerConnection provides null,
                 LocalMenuState provides menuState,
             ) {
                 MikasaTheme {
+                    var showFirstLaunchTrust by remember {
+                        mutableStateOf(FirstLaunchTrustPrefs.shouldShow(this@MainActivity))
+                    }
                     MikasaAppRoot(
                         versionName = installedVersion,
                         initialHistory = loadSearchHistory(),
+                        showFirstLaunchTrust = showFirstLaunchTrust,
+                        onAcknowledgeTrust = {
+                            FirstLaunchTrustPrefs.markAcknowledged(this@MainActivity)
+                            showFirstLaunchTrust = false
+                        },
                         onPersistHistory = ::saveSearchHistory,
                         onOpenArtist = ::openArtistDetail,
-                        onCheckUpdate = { checkForAppUpdateOnStart(showUpToDateToast = true) },
+                        onCheckUpdate = { checkForAppUpdateManually() },
                         onShowToast = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() },
                     )
                 }
@@ -182,16 +192,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun getInstalledVersionName(): String = runCatching {
         @Suppress("DEPRECATION")
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
-    }.getOrDefault("1.0.0")
+        packageManager.getPackageInfo(packageName, 0).versionName ?: BuildConfig.VERSION_NAME
+    }.getOrDefault(BuildConfig.VERSION_NAME)
 
-    private fun checkForAppUpdateOnStart(showUpToDateToast: Boolean) {
+    private fun checkForAppUpdateManually() {
         lifecycleScope.launch {
             val currentVersion = getInstalledVersionName()
             val updateInfo = try {
                 UpdateChecker.checkForUpdate(
-                    owner = "santoshkumarvvv",
-                    repo = "music-engine",
+                    owner = UpdateChecker.REPO_OWNER,
+                    repo = UpdateChecker.REPO_NAME,
                     currentSavedVersion = currentVersion,
                 )
             } catch (e: Exception) {
@@ -199,34 +209,9 @@ class MainActivity : AppCompatActivity() {
                 Log.e("MainActivity", "Update check failed for v$currentVersion", e)
                 null
             }
-
             if (updateInfo != null && !isFinishing && !isDestroyed) {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(getString(R.string.update_title))
-                    .setMessage("Mikasa v${updateInfo.latestVersion} is available (current v$currentVersion). Download and install now?")
-                    .setPositiveButton(getString(R.string.update_install)) { _, _ ->
-                        try {
-                            UpdateChecker.downloadAndInstallApk(
-                                context = this@MainActivity,
-                                downloadUrl = updateInfo.downloadUrl,
-                            )
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Downloading Mikasa v${updateInfo.latestVersion}…",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        } catch (e: Exception) {
-                            Log.e("MainActivity", "APK download/install trigger failed", e)
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Update download failed: ${e.message}",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                    }
-                    .setNegativeButton(getString(R.string.update_later), null)
-                    .show()
-            } else if (showUpToDateToast) {
+                UpdateChecker.startInAppDownload(applicationContext, updateInfo)
+            } else {
                 Toast.makeText(
                     this@MainActivity,
                     "You are on the latest Mikasa version (v$currentVersion)",
@@ -241,12 +226,14 @@ class MainActivity : AppCompatActivity() {
 private fun MikasaAppRoot(
     versionName: String,
     initialHistory: List<String>,
+    showFirstLaunchTrust: Boolean,
+    onAcknowledgeTrust: () -> Unit,
     onPersistHistory: (List<String>) -> Unit,
     onOpenArtist: (artistName: String, avatarUrl: String?, browseId: String?) -> Unit,
     onCheckUpdate: () -> Unit,
     onShowToast: (String) -> Unit,
 ) {
-    val homeViewModel: HomeViewModel = hiltViewModel()
+    val homeViewModel: MikasaHomeViewModel = hiltViewModel()
     val homeState by homeViewModel.homeState.collectAsStateWithLifecycle()
     val playerState by MusicPlayerController.playerState.collectAsStateWithLifecycle()
     val starredTracks by MusicPlayerController.starredTracks.collectAsStateWithLifecycle()
@@ -303,13 +290,13 @@ private fun MikasaAppRoot(
                 onOpenArtist(artist.name, artist.avatarUrl, artist.browseId)
             },
             onNavigateTab = { activeTab = it },
-            onSaveHistory = { q ->
-                val updated = (listOf(q) + searchHistory.filterNot { it.equals(q, ignoreCase = true) }).take(15)
-                searchHistory = updated
-                onPersistHistory(updated)
+            onSaveHistory = { query ->
+                val updated = listOf(query) + searchHistory.filterNot { it.equals(query, ignoreCase = true) }
+                searchHistory = updated.take(15)
+                onPersistHistory(searchHistory)
             },
-            onRemoveHistory = { q ->
-                val updated = searchHistory.filterNot { it == q }
+            onRemoveHistory = { query ->
+                val updated = searchHistory.filterNot { it.equals(query, ignoreCase = true) }
                 searchHistory = updated
                 onPersistHistory(updated)
             },
@@ -323,7 +310,7 @@ private fun MikasaAppRoot(
 
         // Unified StarSound Floating Dock (Persistent MiniPlayer + Compact 4-Tab Navigation)
         Surface(
-            shape = FolioShape(IrideFolio.DockCornerRadius),
+            shape = FolioShape(18.dp),
             color = MikasaColors.NavBarSurface,
             border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
             shadowElevation = 12.dp,
@@ -342,7 +329,7 @@ private fun MikasaAppRoot(
                     val activeTrack = playerState.currentTrack
                     if (activeTrack != null) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            MiniPlayer(
+                            MikasaMiniPlayer(
                                 state = playerState,
                                 isStarred = activeTrack.videoId in starredVideoIds,
                                 onTogglePlayPause = { MusicPlayerController.togglePlayPause() },
@@ -356,19 +343,32 @@ private fun MikasaAppRoot(
                                 inUnifiedDock = true,
                             )
                             HorizontalDivider(
-                                thickness = IrideFolio.MiniPlayerDividerStroke,
+                                thickness = 0.6.dp,
                                 color = MaterialTheme.colorScheme.strokeItemSoft,
                             )
                         }
                     }
                 }
-
                 MikasaBottomNavBar(
                     activeTab = activeTab,
                     onSelectTab = { activeTab = it },
                 )
             }
         }
+
+        // Top-right profile avatar (Home) + right-edge slide-in Account/Settings/Storage drawer
+        ProfileDrawerOverlayHost(
+            versionName = versionName,
+            showProfileAvatar = activeTab == MikasaNavTab.HOME,
+        )
+
+        // First-launch open-source trust card (shown once, Play Protect mitigation)
+        if (showFirstLaunchTrust) {
+            FirstLaunchTrustCard(onContinue = onAcknowledgeTrust)
+        }
+
+        // In-app Update Popup (only visible when a newer release exists; never hides v1.0.44 UI)
+        InAppUpdatePopup()
     }
 
     // Song Action Bottom Sheet
@@ -397,10 +397,10 @@ private fun MikasaAppRoot(
         )
     }
 
-    // Expanded Now Playing Sheet (StarSound IrideMp3Player)
+    // Expanded Now Playing Sheet (v1.0.44 Mikasa MP3 Click-Wheel Player)
     if (showNowPlayingSheet && playerState.currentTrack != null) {
         val current = playerState.currentTrack!!
-        IrideMp3Player(
+        MikasaPlayerScreen(
             state = playerState,
             isStarred = current.videoId in starredVideoIds,
             onDismiss = { showNowPlayingSheet = false },
@@ -441,7 +441,6 @@ private fun MikasaBottomNavBar(
             val pillBg = if (selected) MaterialTheme.colorScheme.fillSelected else Color.Transparent
             val iconTint = if (selected) MikasaColors.RedBright else MaterialTheme.colorScheme.textSecondary
             val labelColor = if (selected) MaterialTheme.colorScheme.textPrimary else MaterialTheme.colorScheme.textSecondary
-
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier

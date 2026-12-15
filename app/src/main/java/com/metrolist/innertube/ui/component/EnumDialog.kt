@@ -1,0 +1,79 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+package com.metrolist.innertube.ui.component
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.metrolist.innertube.ui.theme.IBMPlexMonoFontFamily
+import com.metrolist.innertube.ui.theme.textPrimary
+import com.metrolist.innertube.ui.theme.textSecondary
+import com.metrolist.innertube.utils.rememberPreference
+
+@Composable
+fun <T> EnumDialog(
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+    title: String,
+    current: T,
+    values: List<T>,
+    valueText: @Composable (T) -> String,
+    valueDescription: (@Composable (T) -> String)? = null,
+) {
+    ListDialog(
+        onDismiss = onDismiss,
+    ) {
+        items(values) { value ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onSelect(value)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                RadioButton(
+                    selected = value == current,
+                    onClick = null,
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = MaterialTheme.colorScheme.textPrimary,
+                        unselectedColor = MaterialTheme.colorScheme.textSecondary,
+                    ),
+                )
+
+                Column(
+                    modifier = Modifier.padding(start = 16.dp),
+                ) {
+                    Text(
+                        text = valueText(value),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = IBMPlexMonoFontFamily),
+                        color = MaterialTheme.colorScheme.textPrimary,
+                    )
+                    if (valueDescription != null) {
+                        Text(
+                            text = valueDescription(value),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.textSecondary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

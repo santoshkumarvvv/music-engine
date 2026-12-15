@@ -1,30 +1,17 @@
 package com.metrolist.innertube.ui.component
 
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.metrolist.innertube.ui.theme.FolioShape
+import android.content.Context
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import com.metrolist.innertube.ui.utils.resize
 
-/**
- * StarSound IrideFolioPlayerArtwork — 1:1 squircle hero player artwork frame.
- */
-@Composable
-fun IrideFolioPlayerArtwork(
-    artworkUrl: String?,
-    modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp,
-) {
-    ItemThumbnail(
-        thumbnailUrl = artworkUrl,
-        isActive = false,
-        isPlaying = false,
-        shape = FolioShape(cornerRadius),
-        hairlineBorder = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1f),
-    )
-}
+/** One request identity lets the player, menu and video glass reuse preloaded covers. */
+internal fun irideFolioPlayerArtworkRequest(context: Context, thumbnailUrl: String?): ImageRequest =
+    ImageRequest.Builder(context)
+        .data(thumbnailUrl?.resize(1080, 1080))
+        .size(1080, 1080)
+        .memoryCacheKey("iride_player_art:$thumbnailUrl")
+        .placeholderMemoryCacheKey("iride_player_art:$thumbnailUrl")
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .diskCachePolicy(CachePolicy.ENABLED)
+        .build()

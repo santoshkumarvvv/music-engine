@@ -661,29 +661,3 @@ private fun SkipNextIconButton(
     }
 }
 
-
-
-@Composable
-fun MiniPlayer(
-    state: com.metrolist.innertube.PlayerUiState,
-    isStarred: Boolean,
-    onTogglePlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
-    onSkipPrevious: () -> Unit,
-    onToggleStar: () -> Unit,
-    onExpand: () -> Unit,
-    modifier: Modifier = Modifier,
-    inUnifiedDock: Boolean = true,
-) {
-    com.metrolist.innertube.ui.components.MikasaMiniPlayer(
-        state = state,
-        isStarred = isStarred,
-        onTogglePlayPause = onTogglePlayPause,
-        onSkipNext = onSkipNext,
-        onSkipPrevious = onSkipPrevious,
-        onToggleStar = onToggleStar,
-        onExpand = onExpand,
-        modifier = modifier,
-        inUnifiedDock = inUnifiedDock,
-    )
-}
