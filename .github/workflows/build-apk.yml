@@ -1,9 +1,9 @@
-name: Build Mikasa Clean Baseline APK
+name: Build Mikasa Final Rebuild APK
 
 on:
   push:
     branches:
-      - clean-baseline
+      - final-rebuild
   workflow_dispatch:
 
 permissions:
@@ -49,37 +49,37 @@ jobs:
           export KEYSTORE_FILE="$KS_TMP"
 
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon -PversionName=1.0.42 -PversionCode=42
+          ./gradlew assembleRelease --no-daemon -PversionName=1.0.42-rebuild -PversionCode=67
           ls -la app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/*-release*.apk mikasa-clean-baseline.apk
-          ls -lh mikasa-clean-baseline.apk
+          cp app/build/outputs/apk/release/*-release*.apk mikasa-final-rebuild.apk
+          ls -lh mikasa-final-rebuild.apk
 
       - name: Verify Signed Universal APK with aapt2 and apksigner
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
           echo "Using build-tools: $BUILD_TOOLS"
-          "$BUILD_TOOLS/aapt2" dump badging mikasa-clean-baseline.apk | head -n 15
-          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-clean-baseline.apk)
+          "$BUILD_TOOLS/aapt2" dump badging mikasa-final-rebuild.apk | head -n 15
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-final-rebuild.apk)
           echo "$VERIFY_OUT"
           echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
 
-      - name: Publish Mikasa Clean Baseline Release as Latest
+      - name: Publish Mikasa Final Rebuild Release as Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="clean-baseline"
-          NOTES="Mikasa Clean Baseline built from git tag v1.0.42 (version 1.0.42) on branch clean-baseline. Signed universal APK (v1+v2+v3 verified)."
+          TAG="final-rebuild"
+          NOTES="Mikasa Final Rebuild (version 1.0.42-rebuild) on branch final-rebuild. Freshly written Jetpack Compose UI (Home with Featured banner, Picked for you 4-row list, Inspired by favorite artists circular row, 2-column 12-country Top 100 Canvas flag grid; Library with search bar, Shuffle & In rotation buttons, 5 tabs with Starred crimson underline, Starred Collection card with Play/Shuffle, Artists circles, Albums & playlists cards; MiniPlayer with star/pause/next; 4-tab bottom bar with exact nav-bar inset padding) wired onto untouched v1.0.42 engine. Signed universal APK (v1+v2+v3 verified)."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mikasa-clean-baseline.apk --clobber
-            gh release edit "$TAG" --title "Mikasa Clean Baseline" --notes "$NOTES" --latest
+            gh release upload "$TAG" mikasa-final-rebuild.apk --clobber
+            gh release edit "$TAG" --title "Mikasa Final Rebuild" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" mikasa-clean-baseline.apk \
-              --target clean-baseline \
-              --title "Mikasa Clean Baseline" \
+            gh release create "$TAG" mikasa-final-rebuild.apk \
+              --target final-rebuild \
+              --title "Mikasa Final Rebuild" \
               --notes "$NOTES" \
               --latest
           fi

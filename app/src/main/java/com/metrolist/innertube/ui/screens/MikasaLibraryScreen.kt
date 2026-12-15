@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -59,42 +59,41 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import com.metrolist.innertube.viewmodels.LibraryViewModel
 import com.metrolist.innertube.AlbumCardData
 import com.metrolist.innertube.ArtistProfile
 import com.metrolist.innertube.PlayerUiState
 import com.metrolist.innertube.TrackItem
 import com.metrolist.innertube.ui.component.IrideFolio
-import com.metrolist.innertube.ui.component.IridePageLayout
 import com.metrolist.innertube.ui.component.SharedHomeSectionTitle
 import com.metrolist.innertube.ui.components.MikasaSongRow
 import com.metrolist.innertube.ui.theme.FolioShape
 import com.metrolist.innertube.ui.theme.MikasaColors
+import com.metrolist.innertube.ui.theme.SatoshiFontFamily
 import com.metrolist.innertube.ui.theme.fillSelected
 import com.metrolist.innertube.ui.theme.folioTypewriterFontFamily
 import com.metrolist.innertube.ui.theme.strokeCard
-import com.metrolist.innertube.ui.theme.strokeItemSoft
 import com.metrolist.innertube.ui.theme.textPrimary
 import com.metrolist.innertube.ui.theme.textSecondary
 import com.metrolist.innertube.ui.theme.textTertiary
+import com.metrolist.innertube.viewmodels.LibraryViewModel
 
 enum class MikasaLibraryFilter(val label: String) {
     STARRED("Starred"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     PLAYLISTS("Playlists"),
-    ALL_TRACKS("All Tracks"),
+    ALL_TRACKS("All"),
 }
 
 /**
- * StarSound-faithful Library Screen adapted to Mikasa (Pure Black + Crimson Red):
- * - Editorial IridePageLayout header ("Library")
- * - Rounded monospace search box (matching StarSound library.webp)
- * - Dual action pills: Shuffle + Crimson Red Starred / In rotation chip
- * - Gliding Crimson Red IrideMoodChipsRow filter tabs
- * - Starred Tracks 2x2 collage hero card with Play & Shuffle controls
- * - Circular Artist portraits carousel
- * - 2-column square FolioShape(8dp) Albums & Playlists cover grid with monospace captions
+ * Freshly built Mikasa Library screen wired onto untouched v1.0.42 LibraryViewModel + Room DB.
+ * Layout:
+ * - Library header + rounded search bar
+ * - Shuffle and In rotation action buttons
+ * - Five filter tabs with Starred selected and crimson red underline
+ * - Starred Collection card (album covers, Starred Tracks title, red Play & dark Shuffle buttons)
+ * - Artists circular photo row
+ * - Albums & playlists cover cards
  */
 @Composable
 fun MikasaLibraryScreen(
@@ -120,153 +119,114 @@ fun MikasaLibraryScreen(
     val vmDbArtists by viewModel.dbArtists.collectAsStateWithLifecycle()
     val vmDbAlbums by viewModel.dbAlbums.collectAsStateWithLifecycle()
 
+    var activeAlbumSheet by remember { mutableStateOf<AlbumCardData?>(null) }
+
     val effectiveStarred = remember(vmStarred, starredTracks) {
         vmStarred.ifEmpty { starredTracks }
     }
     val effectiveTracks = remember(homeTracks, vmDbTracks) {
         (homeTracks + vmDbTracks).distinctBy { it.videoId }
     }
-    val effectiveArtists = remember(homeArtists, vmDbArtists) {
-        (homeArtists + vmDbArtists).distinctBy { it.browseId ?: it.name.lowercase() }
+    val effectiveArtists = remember(homeArtists, vmDbArtists, effectiveTracks) {
+        val primary = (homeArtists + vmDbArtists).distinctBy { it.browseId ?: it.name.lowercase() }
+        if (primary.isNotEmpty()) primary
+        else effectiveTracks
+            .distinctBy { it.artist.substringBefore(",").trim().lowercase() }
+            .take(12)
+            .map {
+                ArtistProfile(
+                    name = it.artist.substringBefore(",").trim(),
+                    avatarUrl = it.thumbnail,
+                    browseId = it.artistBrowseId,
+                )
+            }
     }
-    val effectiveAlbums = remember(homeAlbums, vmDbAlbums) {
-        (homeAlbums + vmDbAlbums).distinctBy { it.id }
-    }
-
-    var activeAlbumSheet by remember { mutableStateOf<AlbumCardData?>(null) }
-    val listState = rememberLazyListState()
-
-    val trimmedQuery = query.trim()
-
-    val filteredStarred = remember(effectiveStarred, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) effectiveStarred
-        else effectiveStarred.filter {
-            it.title.contains(trimmedQuery, ignoreCase = true) ||
-                it.artist.contains(trimmedQuery, ignoreCase = true)
-        }
-    }
-
-    val filteredAllTracks = remember(effectiveTracks, effectiveStarred, trimmedQuery) {
-        val merged = (effectiveStarred + effectiveTracks).distinctBy { it.videoId }
-        if (trimmedQuery.isEmpty()) merged
-        else merged.filter {
-            it.title.contains(trimmedQuery, ignoreCase = true) ||
-                it.artist.contains(trimmedQuery, ignoreCase = true)
-        }
-    }
-
-    val artistsList = remember(effectiveArtists, effectiveStarred, effectiveTracks, trimmedQuery) {
-        val base = if (effectiveArtists.isNotEmpty()) {
-            effectiveArtists
-        } else {
-            (effectiveStarred + effectiveTracks)
-                .distinctBy { it.artist.lowercase() }
-                .map { t ->
-                    ArtistProfile(
-                        name = t.artist.substringBefore("•").trim().ifBlank { t.artist },
-                        avatarUrl = t.thumbnail,
-                        browseId = t.artistBrowseId,
-                    )
-                }
-        }
-        if (trimmedQuery.isEmpty()) base
-        else base.filter { it.name.contains(trimmedQuery, ignoreCase = true) }
-    }
-
-    val albumsList = remember(effectiveAlbums, effectiveTracks, trimmedQuery) {
-        val explicitAlbums = effectiveAlbums.filterNot { it.isPlaylist }
-        val base = if (explicitAlbums.isNotEmpty()) {
-            explicitAlbums
-        } else if (effectiveAlbums.isNotEmpty()) {
-            effectiveAlbums
-        } else {
-            effectiveTracks
-                .distinctBy { it.artist.lowercase() }
-                .take(8)
-                .mapIndexed { idx, track ->
-                    AlbumCardData(
-                        id = "lib_album_${idx}_${track.videoId}",
-                        title = track.albumName?.takeIf { it.isNotBlank() } ?: track.title,
-                        subtitle = track.artist.substringBefore("•").trim(),
-                        artworkUrl = track.thumbnail,
-                        isPlaylist = false,
-                        year = track.year?.toIntOrNull(),
-                    )
-                }
-        }
-        if (trimmedQuery.isEmpty()) base
-        else base.filter {
-            it.title.contains(trimmedQuery, ignoreCase = true) ||
-                it.subtitle.orEmpty().contains(trimmedQuery, ignoreCase = true)
+    val effectiveAlbums = remember(homeAlbums, vmDbAlbums, effectiveTracks) {
+        val merged = (homeAlbums + vmDbAlbums).distinctBy { it.id }
+        if (merged.isNotEmpty()) merged
+        else effectiveTracks.distinctBy { it.artist.lowercase() }.take(8).mapIndexed { idx, t ->
+            AlbumCardData(
+                id = "lib_auto_${idx}_${t.videoId}",
+                title = t.title,
+                subtitle = t.artist,
+                artworkUrl = t.thumbnail,
+                isPlaylist = idx % 2 == 1,
+            )
         }
     }
 
-    val playlistsList = remember(effectiveAlbums, effectiveTracks, trimmedQuery) {
-        val explicitPlaylists = effectiveAlbums.filter { it.isPlaylist }
-        val base = if (explicitPlaylists.isNotEmpty()) {
-            explicitPlaylists
-        } else {
-            effectiveTracks
-                .distinctBy { it.artist.lowercase() }
-                .take(6)
-                .mapIndexed { idx, track ->
-                    AlbumCardData(
-                        id = "mix_lib_${idx}_${track.videoId}",
-                        title = "${track.artist.substringBefore("•").trim()} Mix",
-                        subtitle = "Playlist • Mikasa",
-                        artworkUrl = track.thumbnail,
-                        isPlaylist = true,
-                    )
-                }
+    val q = query.trim()
+    val filteredStarred = remember(effectiveStarred, q) {
+        if (q.isEmpty()) effectiveStarred
+        else effectiveStarred.filter { it.title.contains(q, true) || it.artist.contains(q, true) }
+    }
+    val filteredTracks = remember(effectiveTracks, q) {
+        if (q.isEmpty()) effectiveTracks
+        else effectiveTracks.filter { it.title.contains(q, true) || it.artist.contains(q, true) }
+    }
+    val filteredArtists = remember(effectiveArtists, q) {
+        if (q.isEmpty()) effectiveArtists
+        else effectiveArtists.filter { it.name.contains(q, true) }
+    }
+    val filteredAlbums = remember(effectiveAlbums, q) {
+        if (q.isEmpty()) effectiveAlbums
+        else effectiveAlbums.filter {
+            it.title.contains(q, true) || (it.subtitle?.contains(q, true) == true)
         }
-        if (trimmedQuery.isEmpty()) base
-        else base.filter {
-            it.title.contains(trimmedQuery, ignoreCase = true) ||
-                it.subtitle.orEmpty().contains(trimmedQuery, ignoreCase = true)
-        }
+    }
+    val filteredPlaylists = remember(filteredAlbums) {
+        filteredAlbums.filter { it.isPlaylist }.ifEmpty { filteredAlbums }
     }
 
     val filterPairs = remember { MikasaLibraryFilter.entries.map { it to it.label } }
-
-    val shufflePool = remember(selectedFilter, filteredStarred, filteredAllTracks) {
-        if (selectedFilter == MikasaLibraryFilter.STARRED && filteredStarred.isNotEmpty()) {
-            filteredStarred
-        } else {
-            filteredAllTracks
-        }
+    val shufflePool = remember(filteredStarred, filteredTracks) {
+        filteredStarred.ifEmpty { filteredTracks }
     }
 
-    IridePageLayout(
-        title = "Library",
-        state = listState,
-        bottomPadding = bottomContentPadding + 28.dp,
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MikasaColors.PureBlack),
+        contentPadding = PaddingValues(
+            top = 10.dp,
+            bottom = bottomContentPadding + 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        // 1. StarSound Search Box + Dual Action Pills (exact library.webp top controls)
-        item(key = "library_search_and_actions") {
+        // Header + Search Bar + Shuffle & In rotation buttons
+        item(key = "lib_top_block") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = IrideFolio.HorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                LibrarySearchBox(
+                Text(
+                    text = "Library",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = SatoshiFontFamily,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.6).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.textPrimary,
+                )
+
+                LibrarySearchInput(
                     query = query,
-                    onQueryChange = { viewModel.updateQuery(it) },
+                    onQueryChange = { viewModel.setQuery(it) },
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Shuffle Pill
                     Surface(
-                        onClick = { onShuffleTracks(shufflePool) },
+                        onClick = { if (shufflePool.isNotEmpty()) onShuffleTracks(shufflePool) },
                         shape = FolioShape(14.dp),
                         color = MikasaColors.SurfaceCard,
                         border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
+                        modifier = Modifier.weight(1f).height(46.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize(),
@@ -282,33 +242,25 @@ fun MikasaLibraryScreen(
                             Text(
                                 text = "Shuffle",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = folioTypewriterFontFamily(),
-                                    fontSize = 13.5.sp,
+                                    fontFamily = SatoshiFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
                                 ),
                                 color = MaterialTheme.colorScheme.textPrimary,
+                                maxLines = 1,
                             )
                         }
                     }
 
-                    // Crimson Red Chip — Starred / In Rotation
-                    val isStarredTab = selectedFilter == MikasaLibraryFilter.STARRED
                     Surface(
                         onClick = {
-                            if (isStarredTab && filteredStarred.isNotEmpty()) {
-                                onPlayTracks(filteredStarred, 0)
-                            } else {
-                                viewModel.selectFilter(MikasaLibraryFilter.STARRED)
-                            }
+                            if (filteredTracks.isNotEmpty()) onPlayTracks(filteredTracks, 0)
+                            else viewModel.selectFilter(MikasaLibraryFilter.STARRED)
                         },
                         shape = FolioShape(14.dp),
-                        color = if (isStarredTab) MaterialTheme.colorScheme.fillSelected else MikasaColors.SurfaceCard,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isStarredTab) MikasaColors.RedPrimary else MikasaColors.RedSubtleBorder,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp),
+                        color = MikasaColors.SurfaceCard,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
+                        modifier = Modifier.weight(1f).height(46.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxSize(),
@@ -316,16 +268,17 @@ fun MikasaLibraryScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         ) {
                             Icon(
-                                imageVector = if (starredTracks.isNotEmpty()) Icons.Rounded.Star else Icons.Rounded.GraphicEq,
+                                imageVector = Icons.Rounded.GraphicEq,
                                 contentDescription = null,
                                 tint = MikasaColors.RedBright,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = if (starredTracks.isNotEmpty()) "Starred · ${starredTracks.size}" else "In rotation",
+                                text = "In rotation",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFamily = folioTypewriterFontFamily(),
-                                    fontSize = 13.5.sp,
+                                    fontFamily = SatoshiFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
                                 ),
                                 color = MaterialTheme.colorScheme.textPrimary,
                                 maxLines = 1,
@@ -337,8 +290,8 @@ fun MikasaLibraryScreen(
             }
         }
 
-        // 2. Gliding Crimson Red Filter Chips (reusing StarSound IrideMoodChipsRow)
-        item(key = "library_filter_chips") {
+        // Five Filter Tabs with red underline beneath active tab (Starred default)
+        item(key = "lib_filter_tabs") {
             IrideMoodChipsRow(
                 chips = filterPairs,
                 currentValue = selectedFilter,
@@ -347,29 +300,28 @@ fun MikasaLibraryScreen(
             )
         }
 
-        // 3. Filter-specific StarSound Folio Views
         when (selectedFilter) {
             MikasaLibraryFilter.STARRED -> {
-                // Starred Tracks 2x2 Collage Hero Card
-                item(key = "library_starred_hero") {
-                    StarredLibraryHeroCard(
+                // Starred Collection Hero Card
+                item(key = "lib_starred_collection_card") {
+                    StarredCollectionCard(
                         starredTracks = filteredStarred,
-                        fallbackTracks = homeTracks,
+                        fallbackTracks = filteredTracks,
                         onPlay = {
-                            val pool = filteredStarred.ifEmpty { homeTracks }
+                            val pool = filteredStarred.ifEmpty { filteredTracks }
                             if (pool.isNotEmpty()) onPlayTracks(pool, 0)
                         },
                         onShuffle = {
-                            val pool = filteredStarred.ifEmpty { homeTracks }
+                            val pool = filteredStarred.ifEmpty { filteredTracks }
                             if (pool.isNotEmpty()) onShuffleTracks(pool)
                         },
                     )
                 }
 
-                // Circular Artists Strip
-                if (artistsList.isNotEmpty()) {
-                    item(key = "library_artists_strip") {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                // Artists Circle Row
+                if (filteredArtists.isNotEmpty()) {
+                    item(key = "lib_artists_row") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             SharedHomeSectionTitle(title = "Artists")
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = IrideFolio.HorizontalPadding),
@@ -377,10 +329,10 @@ fun MikasaLibraryScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 itemsIndexed(
-                                    items = artistsList.take(12),
-                                    key = { idx, artist -> "lib_artist_circle_${idx}_${artist.name}" },
+                                    items = filteredArtists.take(12),
+                                    key = { idx, artist -> "lib_artist_${idx}_${artist.name}" },
                                 ) { _, artist ->
-                                    LibraryArtistCircleItem(
+                                    LibraryArtistCircle(
                                         artist = artist,
                                         onClick = { onOpenArtist(artist) },
                                     )
@@ -390,40 +342,41 @@ fun MikasaLibraryScreen(
                     }
                 }
 
-                // Starred Tracks List
+                // Starred Track rows if user has starred tracks
                 if (filteredStarred.isNotEmpty()) {
-                    item(key = "library_starred_tracks_header") {
+                    item(key = "lib_starred_list_title") {
                         SharedHomeSectionTitle(title = "Starred tracks")
                     }
                     itemsIndexed(
-                        items = filteredStarred,
-                        key = { idx, track -> "lib_starred_${idx}_${track.videoId}" },
+                        items = filteredStarred.take(20),
+                        key = { idx, t -> "lib_star_track_${idx}_${t.videoId}" },
                     ) { idx, track ->
-                        Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+                        val active = playerState.currentTrack?.videoId == track.videoId
+                        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                             MikasaSongRow(
                                 track = track,
-                                isActive = playerState.currentTrack?.videoId == track.videoId,
-                                isPlaying = playerState.isPlaying,
-                                isStarred = true,
+                                isCurrentTrack = active,
+                                isPlaying = active && playerState.isPlaying,
+                                isStarred = track.videoId in starredVideoIds,
                                 onClick = { onPlayTracks(filteredStarred, idx) },
+                                onToggleStar = { onToggleStar(track) },
                                 onMoreClick = { onSongMoreClick(track) },
-                                onStarClick = { onToggleStar(track) },
                             )
                         }
                     }
                 }
 
-                // 2-Column Albums & Playlists Folio Cover Grid (always visible like StarSound library.webp)
-                if (albumsList.isNotEmpty()) {
-                    item(key = "library_albums_grid_header") {
+                // Albums & playlists 2-column cover cards
+                if (filteredAlbums.isNotEmpty()) {
+                    item(key = "lib_albums_header") {
                         SharedHomeSectionTitle(title = "Albums & playlists")
                     }
-                    val rows = albumsList.take(8).chunked(2)
+                    val albumRows = filteredAlbums.take(8).chunked(2)
                     itemsIndexed(
-                        items = rows,
-                        key = { rowIdx, _ -> "lib_default_grid_row_$rowIdx" },
+                        items = albumRows,
+                        key = { rowIdx, _ -> "lib_album_pair_$rowIdx" },
                     ) { _, pair ->
-                        LibraryTwoColumnAlbumRow(
+                        LibraryAlbumPairRow(
                             pair = pair,
                             onOpenAlbum = { activeAlbumSheet = it },
                         )
@@ -432,99 +385,62 @@ fun MikasaLibraryScreen(
             }
 
             MikasaLibraryFilter.ALBUMS -> {
-                if (albumsList.isEmpty()) {
-                    item(key = "library_albums_empty") {
-                        LibraryEmptyNotice("No albums match your filter.", onRefresh)
-                    }
+                if (filteredAlbums.isEmpty()) {
+                    item(key = "lib_empty_albums") { LibraryEmptyState("No albums found.", onRefresh) }
                 } else {
-                    val rows = albumsList.chunked(2)
-                    itemsIndexed(
-                        items = rows,
-                        key = { rowIdx, _ -> "lib_albums_row_$rowIdx" },
-                    ) { _, pair ->
-                        LibraryTwoColumnAlbumRow(
-                            pair = pair,
-                            onOpenAlbum = { activeAlbumSheet = it },
-                        )
+                    itemsIndexed(filteredAlbums.chunked(2), key = { idx, _ -> "tab_alb_$idx" }) { _, pair ->
+                        LibraryAlbumPairRow(pair = pair, onOpenAlbum = { activeAlbumSheet = it })
                     }
                 }
             }
 
             MikasaLibraryFilter.ARTISTS -> {
-                if (artistsList.isEmpty()) {
-                    item(key = "library_artists_empty") {
-                        LibraryEmptyNotice("No artists loaded yet.", onRefresh)
-                    }
+                if (filteredArtists.isEmpty()) {
+                    item(key = "lib_empty_artists") { LibraryEmptyState("No artists found.", onRefresh) }
                 } else {
-                    val rows = artistsList.chunked(3)
-                    itemsIndexed(
-                        items = rows,
-                        key = { rowIdx, _ -> "lib_artists_grid_row_$rowIdx" },
-                    ) { _, rowArtists ->
+                    itemsIndexed(filteredArtists.chunked(3), key = { idx, _ -> "tab_art_$idx" }) { _, row ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = IrideFolio.HorizontalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            rowArtists.forEach { artist ->
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    LibraryArtistCircleItem(
-                                        artist = artist,
-                                        size = 94.dp,
-                                        onClick = { onOpenArtist(artist) },
-                                    )
+                            row.forEach { artist ->
+                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    LibraryArtistCircle(artist = artist, onClick = { onOpenArtist(artist) })
                                 }
                             }
-                            repeat(3 - rowArtists.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                         }
                     }
                 }
             }
 
             MikasaLibraryFilter.PLAYLISTS -> {
-                if (playlistsList.isEmpty()) {
-                    item(key = "library_playlists_empty") {
-                        LibraryEmptyNotice("No playlists found.", onRefresh)
-                    }
+                if (filteredPlaylists.isEmpty()) {
+                    item(key = "lib_empty_pl") { LibraryEmptyState("No playlists found.", onRefresh) }
                 } else {
-                    val rows = playlistsList.chunked(2)
-                    itemsIndexed(
-                        items = rows,
-                        key = { rowIdx, _ -> "lib_playlists_row_$rowIdx" },
-                    ) { _, pair ->
-                        LibraryTwoColumnAlbumRow(
-                            pair = pair,
-                            onOpenAlbum = { activeAlbumSheet = it },
-                        )
+                    itemsIndexed(filteredPlaylists.chunked(2), key = { idx, _ -> "tab_pl_$idx" }) { _, pair ->
+                        LibraryAlbumPairRow(pair = pair, onOpenAlbum = { activeAlbumSheet = it })
                     }
                 }
             }
 
             MikasaLibraryFilter.ALL_TRACKS -> {
-                if (filteredAllTracks.isEmpty()) {
-                    item(key = "library_all_empty") {
-                        LibraryEmptyNotice("No tracks available yet.", onRefresh)
-                    }
+                if (filteredTracks.isEmpty()) {
+                    item(key = "lib_empty_all") { LibraryEmptyState("No tracks loaded yet.", onRefresh) }
                 } else {
-                    itemsIndexed(
-                        items = filteredAllTracks,
-                        key = { idx, track -> "lib_all_${idx}_${track.videoId}" },
-                    ) { idx, track ->
-                        Box(modifier = Modifier.padding(horizontal = 8.dp)) {
+                    itemsIndexed(filteredTracks, key = { idx, t -> "tab_all_${idx}_${t.videoId}" }) { idx, track ->
+                        val active = playerState.currentTrack?.videoId == track.videoId
+                        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                             MikasaSongRow(
                                 track = track,
-                                isActive = playerState.currentTrack?.videoId == track.videoId,
-                                isPlaying = playerState.isPlaying,
+                                isCurrentTrack = active,
+                                isPlaying = active && playerState.isPlaying,
                                 isStarred = track.videoId in starredVideoIds,
-                                onClick = { onPlayTracks(filteredAllTracks, idx) },
+                                onClick = { onPlayTracks(filteredTracks, idx) },
+                                onToggleStar = { onToggleStar(track) },
                                 onMoreClick = { onSongMoreClick(track) },
-                                onStarClick = { onToggleStar(track) },
                             )
                         }
                     }
@@ -533,17 +449,14 @@ fun MikasaLibraryScreen(
         }
     }
 
-    val sheetAlbum = activeAlbumSheet
-    if (sheetAlbum != null) {
+    val openSheetAlbum = activeAlbumSheet
+    if (openSheetAlbum != null) {
         MikasaCollectionTracksSheet(
-            album = sheetAlbum,
+            album = openSheetAlbum,
             playerState = playerState,
             starredVideoIds = starredVideoIds,
             onDismiss = { activeAlbumSheet = null },
-            onPlayTracks = { tracks, idx ->
-                onPlayTracks(tracks, idx)
-                activeAlbumSheet = null
-            },
+            onPlayTracks = onPlayTracks,
             onToggleStar = onToggleStar,
             onSongMoreClick = onSongMoreClick,
         )
@@ -551,49 +464,50 @@ fun MikasaLibraryScreen(
 }
 
 @Composable
-private fun LibrarySearchBox(
+private fun LibrarySearchInput(
     query: String,
     onQueryChange: (String) -> Unit,
 ) {
-    val boxShape = FolioShape(14.dp)
+    val shape = FolioShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(boxShape)
+            .height(46.dp)
+            .clip(shape)
             .background(MikasaColors.SurfaceCard)
-            .border(0.8.dp, MaterialTheme.colorScheme.strokeItemSoft, boxShape)
-            .padding(horizontal = 16.dp),
+            .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, shape)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.textTertiary,
-            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.textSecondary,
+            modifier = Modifier.size(19.dp),
         )
-        Spacer(modifier = Modifier.width(10.dp))
-        Box(modifier = Modifier.weight(1f)) {
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Search library",
+                    text = "Search library...",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = folioTypewriterFontFamily(),
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                     ),
                     color = MaterialTheme.colorScheme.textTertiary,
+                    maxLines = 1,
                 )
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
+                cursorBrush = SolidColor(MikasaColors.RedBright),
                 textStyle = TextStyle(
                     color = MaterialTheme.colorScheme.textPrimary,
                     fontFamily = folioTypewriterFontFamily(),
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                 ),
-                cursorBrush = SolidColor(MikasaColors.RedPrimary),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -614,23 +528,23 @@ private fun LibrarySearchBox(
 }
 
 @Composable
-private fun StarredLibraryHeroCard(
+private fun StarredCollectionCard(
     starredTracks: List<TrackItem>,
     fallbackTracks: List<TrackItem>,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
 ) {
-    val collageThumbs = remember(starredTracks, fallbackTracks) {
-        val primary = starredTracks.mapNotNull { it.thumbnail?.takeIf { u -> u.isNotBlank() } }
-        val extra = fallbackTracks.mapNotNull { it.thumbnail?.takeIf { u -> u.isNotBlank() } }
-        (primary + extra).distinct().take(4)
+    val covers = remember(starredTracks, fallbackTracks) {
+        val a = starredTracks.mapNotNull { it.thumbnail?.takeIf { u -> u.isNotBlank() } }
+        val b = fallbackTracks.mapNotNull { it.thumbnail?.takeIf { u -> u.isNotBlank() } }
+        (a + b).distinct().take(2)
     }
+    val shape = FolioShape(16.dp)
 
-    val cardShape = FolioShape(16.dp)
     Surface(
-        shape = cardShape,
+        shape = shape,
         color = MikasaColors.SurfaceCard,
-        border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = IrideFolio.HorizontalPadding),
@@ -640,72 +554,56 @@ private fun StarredLibraryHeroCard(
                 .fillMaxWidth()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF28070C), MikasaColors.SurfaceCard)
+                        listOf(Color(0xFF23080C), MikasaColors.SurfaceCard)
                     )
                 )
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 2x2 Starred Artwork Collage
-            val thumbShape = FolioShape(10.dp)
+            // Dual album cover artwork tile
+            val artShape = FolioShape(10.dp)
             Box(
                 modifier = Modifier
                     .size(86.dp)
-                    .clip(thumbShape)
+                    .clip(artShape)
                     .background(MikasaColors.Obsidian)
-                    .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, thumbShape),
+                    .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, artShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (collageThumbs.isEmpty()) {
+                if (covers.isEmpty()) {
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = null,
                         tint = MikasaColors.RedPrimary,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(34.dp),
                     )
                 } else {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            AsyncImage(
-                                model = collageThumbs[0],
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                            AsyncImage(
-                                model = collageThumbs.getOrElse(1) { collageThumbs[0] },
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
-                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            AsyncImage(
-                                model = collageThumbs.getOrElse(2) { collageThumbs[0] },
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                            AsyncImage(
-                                model = collageThumbs.getOrElse(3) { collageThumbs[0] },
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        AsyncImage(
+                            model = covers[0],
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        AsyncImage(
+                            model = covers.getOrElse(1) { covers[0] },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.28f)),
+                            .background(Color(0x40000000)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Star,
                             contentDescription = null,
-                            tint = MikasaColors.RedBright,
-                            modifier = Modifier.size(24.dp),
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
@@ -713,85 +611,100 @@ private fun StarredLibraryHeroCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "STARRED COLLECTION",
+                    text = "Starred Collection",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = folioTypewriterFontFamily(),
-                        letterSpacing = 1.sp,
-                    ),
-                    color = MikasaColors.RedBright,
-                )
-                Text(
-                    text = "Starred Tracks",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                        fontSize = 11.sp,
                     ),
-                    color = MaterialTheme.colorScheme.textPrimary,
+                    color = MikasaColors.RedSoft,
                     maxLines = 1,
                 )
                 Text(
-                    text = if (starredTracks.isNotEmpty()) "${starredTracks.size} saved songs"
-                    else "Tap ★ on any song to save",
+                    text = "Starred Tracks",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = SatoshiFontFamily,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Black,
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (starredTracks.isEmpty()) "${fallbackTracks.size} ready to play"
+                    else "${starredTracks.size} saved tracks",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = folioTypewriterFontFamily(),
+                        fontSize = 11.5.sp,
                     ),
                     color = MaterialTheme.colorScheme.textSecondary,
                     maxLines = 1,
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 2.dp),
                 ) {
                     Surface(
                         onClick = onPlay,
-                        shape = CircleShape,
+                        shape = FolioShape(10.dp),
                         color = MikasaColors.RedPrimary,
-                        contentColor = Color.White,
+                        modifier = Modifier.weight(1f).height(36.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxSize(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
                             )
                             Text(
                                 text = "Play",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = folioTypewriterFontFamily(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = SatoshiFontFamily,
                                     fontWeight = FontWeight.Bold,
                                 ),
+                                color = Color.White,
+                                maxLines = 1,
                             )
                         }
                     }
+
                     Surface(
                         onClick = onShuffle,
-                        shape = CircleShape,
-                        color = Color.Transparent,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.strokeCard),
-                        contentColor = MaterialTheme.colorScheme.textPrimary,
+                        shape = FolioShape(10.dp),
+                        color = MikasaColors.SurfaceElevated,
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
+                        modifier = Modifier.weight(1f).height(36.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxSize(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Shuffle,
                                 contentDescription = null,
+                                tint = Color.White,
                                 modifier = Modifier.size(15.dp),
                             )
                             Text(
                                 text = "Shuffle",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = folioTypewriterFontFamily(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = SatoshiFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
                                 ),
+                                color = Color.White,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -802,20 +715,19 @@ private fun StarredLibraryHeroCard(
 }
 
 @Composable
-private fun LibraryArtistCircleItem(
+private fun LibraryArtistCircle(
     artist: ArtistProfile,
     onClick: () -> Unit,
-    size: Dp = 84.dp,
 ) {
     Column(
         modifier = Modifier
-            .width(size + 6.dp)
+            .width(78.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(size)
+                .size(72.dp)
                 .clip(CircleShape)
                 .background(MikasaColors.SurfaceCard)
                 .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, CircleShape),
@@ -832,8 +744,8 @@ private fun LibraryArtistCircleItem(
                 Icon(
                     imageVector = Icons.Rounded.Person,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.textSecondary,
-                    modifier = Modifier.size(30.dp),
+                    tint = MaterialTheme.colorScheme.textTertiary,
+                    modifier = Modifier.size(28.dp),
                 )
             }
         }
@@ -841,7 +753,7 @@ private fun LibraryArtistCircleItem(
         Text(
             text = artist.name,
             style = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = folioTypewriterFontFamily(),
+                fontFamily = SatoshiFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             ),
@@ -853,12 +765,8 @@ private fun LibraryArtistCircleItem(
     }
 }
 
-/**
- * Exact 2-column square Folio cover grid matching StarSound library.webp:
- * 1:1 FolioShape(8dp) cover, hairline border, bold monospace title, muted monospace "Artist • Year".
- */
 @Composable
-private fun LibraryTwoColumnAlbumRow(
+private fun LibraryAlbumPairRow(
     pair: List<AlbumCardData>,
     onOpenAlbum: (AlbumCardData) -> Unit,
 ) {
@@ -866,10 +774,10 @@ private fun LibraryTwoColumnAlbumRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = IrideFolio.HorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         pair.forEach { album ->
-            LibraryFolioAlbumCard(
+            LibraryCoverCard(
                 album = album,
                 onClick = { onOpenAlbum(album) },
                 modifier = Modifier.weight(1f),
@@ -882,22 +790,20 @@ private fun LibraryTwoColumnAlbumRow(
 }
 
 @Composable
-private fun LibraryFolioAlbumCard(
+private fun LibraryCoverCard(
     album: AlbumCardData,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val coverShape = FolioShape(8.dp)
-    Column(
-        modifier = modifier.clickable(onClick = onClick),
-    ) {
+    val shape = FolioShape(10.dp)
+    Column(modifier = modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(coverShape)
+                .clip(shape)
                 .background(MikasaColors.SurfaceCard)
-                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, coverShape),
+                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, shape),
             contentAlignment = Alignment.Center,
         ) {
             if (!album.artworkUrl.isNullOrBlank()) {
@@ -912,15 +818,15 @@ private fun LibraryFolioAlbumCard(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.textTertiary,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(30.dp),
                 )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(7.dp))
         Text(
             text = album.title,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = folioTypewriterFontFamily(),
+                fontFamily = SatoshiFontFamily,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             ),
@@ -928,15 +834,12 @@ private fun LibraryFolioAlbumCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val subtitleText = listOfNotNull(
-            album.subtitle?.takeIf { it.isNotBlank() },
-            album.year?.toString(),
-        ).joinToString(" • ").ifBlank { if (album.isPlaylist) "Playlist" else "Album" }
         Text(
-            text = subtitleText,
+            text = album.subtitle?.takeIf { it.isNotBlank() }
+                ?: if (album.isPlaylist) "Playlist" else "Album",
             style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = folioTypewriterFontFamily(),
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
             ),
             color = MaterialTheme.colorScheme.textSecondary,
             maxLines = 1,
@@ -946,22 +849,20 @@ private fun LibraryFolioAlbumCard(
 }
 
 @Composable
-private fun LibraryEmptyNotice(
+private fun LibraryEmptyState(
     message: String,
     onRefresh: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = IrideFolio.HorizontalPadding, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             text = message,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = folioTypewriterFontFamily(),
-            ),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.textSecondary,
             textAlign = TextAlign.Center,
         )
@@ -969,13 +870,11 @@ private fun LibraryEmptyNotice(
             onClick = onRefresh,
             shape = FolioShape(10.dp),
             color = MaterialTheme.colorScheme.fillSelected,
-            border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
         ) {
             Text(
-                text = "Refresh feed",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = folioTypewriterFontFamily(),
-                ),
+                text = "Refresh",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MikasaColors.RedSoft,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )

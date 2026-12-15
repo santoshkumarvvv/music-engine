@@ -264,7 +264,8 @@ private fun MikasaAppRoot(
     }
 
     val hasMiniPlayer = playerState.currentTrack != null
-    val bottomChromeHeight = if (hasMiniPlayer) 154.dp else 86.dp
+    val systemNavBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomChromeHeight = (if (hasMiniPlayer) 156.dp else 88.dp) + systemNavBottom
 
     Box(
         modifier = Modifier
@@ -468,6 +469,8 @@ private fun MikasaBottomNavBar(
                         style = MaterialTheme.typography.labelSmall,
                         color = labelColor,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
