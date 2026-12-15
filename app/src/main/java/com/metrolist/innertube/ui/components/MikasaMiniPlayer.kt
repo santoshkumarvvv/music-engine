@@ -183,7 +183,7 @@ fun MikasaMiniPlayer(
                         .background(MikasaColors.SurfaceElevated)
                         .border(
                             width = 0.8.dp,
-                            color = if (state.isPlaying) MikasaColors.RedSubtleBorder else MaterialTheme.colorScheme.strokeCard,
+                            color = MaterialTheme.colorScheme.strokeCard,
                             shape = artShape,
                         )
                         .semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" }

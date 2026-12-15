@@ -304,7 +304,7 @@ fun MikasaLibraryScreen(
                         color = if (isStarredTab) MaterialTheme.colorScheme.fillSelected else MikasaColors.SurfaceCard,
                         border = BorderStroke(
                             width = 1.dp,
-                            color = if (isStarredTab) MikasaColors.RedPrimary else MikasaColors.RedSubtleBorder,
+                            color = if (isStarredTab) MikasaColors.RedPrimary else MaterialTheme.colorScheme.strokeCard,
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -630,7 +630,7 @@ private fun StarredLibraryHeroCard(
     Surface(
         shape = cardShape,
         color = MikasaColors.SurfaceCard,
-        border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = IrideFolio.HorizontalPadding),
@@ -969,7 +969,7 @@ private fun LibraryEmptyNotice(
             onClick = onRefresh,
             shape = FolioShape(10.dp),
             color = MaterialTheme.colorScheme.fillSelected,
-            border = BorderStroke(1.dp, MikasaColors.RedSubtleBorder),
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
         ) {
             Text(
                 text = "Refresh feed",

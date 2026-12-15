@@ -1207,7 +1207,7 @@ private fun StarredCollageCard(
                 .size(size)
                 .clip(cardShape)
                 .background(MikasaColors.SurfaceCard)
-                .border(1.dp, MikasaColors.RedSubtleBorder, cardShape),
+                .border(0.8.dp, MaterialTheme.colorScheme.strokeCard, cardShape),
         ) {
             if (thumbnails.isEmpty()) {
                 Box(
@@ -1332,7 +1332,7 @@ fun IrideFeatureCard(
                     .size(44.dp)
                     .border(
                         width = 1.dp,
-                        color = MikasaColors.RedSubtleBorder,
+                        color = MaterialTheme.colorScheme.strokeCard,
                         shape = FolioShape(5.dp),
                     )
                     .background(MaterialTheme.colorScheme.fillSelected, FolioShape(5.dp)),

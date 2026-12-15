@@ -202,33 +202,25 @@ fun DailyChartsWorldScreen(
                 )
             }
         }
-        itemsIndexed(ChartMarketCatalog.markets, key = { idx, m -> "world_m_${idx}_${m.code}" }) { idx, market ->
-            val matchedChart = charts.getOrNull(idx) ?: DailyChart(market, charts.firstOrNull()?.tracks.orEmpty())
-            Surface(
-                onClick = { onOpenChart(matchedChart) },
-                shape = FolioShape(14.dp),
-                color = MikasaColors.SurfaceCard,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = IrideFolio.HorizontalPadding),
+        val marketRows = ChartMarketCatalog.markets.chunked(2)
+        itemsIndexed(marketRows, key = { rowIdx, _ -> "world_row_$rowIdx" }) { rowIdx, pair ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = IrideFolio.HorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = market.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontFamily = folioTypewriterFontFamily(),
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = MaterialTheme.colorScheme.textPrimary,
+                pair.forEachIndexed { colIdx, market ->
+                    val idx = rowIdx * 2 + colIdx
+                    val matchedChart = charts.getOrNull(idx) ?: DailyChart(market, charts.firstOrNull()?.tracks.orEmpty())
+                    CountryChartGridCard(
+                        chart = matchedChart,
+                        onClick = { onOpenChart(matchedChart) },
+                        modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = market.code.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = folioTypewriterFontFamily()),
-                        color = MikasaColors.RedBright,
-                    )
+                }
+                if (pair.size == 1) {
+                    androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

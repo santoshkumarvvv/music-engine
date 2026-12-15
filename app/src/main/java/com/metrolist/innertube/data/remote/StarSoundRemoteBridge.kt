@@ -453,23 +453,26 @@ object ChartDirectoryRepository {
 
     fun buildDailyCharts(tracks: List<TrackItem>): List<DailyChart> {
         if (tracks.isEmpty()) return emptyList()
-        return listOf(
-            DailyChart(
-                market = ChartMarket("global", "Top 100 · Global", "${tracks.size} tracks"),
-                tracks = tracks.take(12),
-            ),
-            DailyChart(
-                market = ChartMarket("new_releases", "New Releases", "Fresh drops"),
-                tracks = tracks.drop(4).ifEmpty { tracks }.take(12),
-            ),
-            DailyChart(
-                market = ChartMarket("trending", "Trending Now", "In rotation"),
-                tracks = tracks.reversed().take(12),
-            ),
-            DailyChart(
-                market = ChartMarket("mikasa_daily", "Mikasa Daily", "Curated chart"),
-                tracks = tracks.shuffled(kotlin.random.Random(36)).take(12),
-            ),
+        val markets = listOf(
+            ChartMarket("in", "India", "Top 100"),
+            ChartMarket("global", "Global", "Top 100"),
+            ChartMarket("fr", "France", "Top 100"),
+            ChartMarket("jp", "Japan", "Top 100"),
+            ChartMarket("mx", "Mexico", "Top 100"),
+            ChartMarket("gb", "United Kingdom", "Top 100"),
+            ChartMarket("us", "United States", "Top 100"),
+            ChartMarket("ar", "Argentina", "Top 100"),
+            ChartMarket("au", "Australia", "Top 100"),
+            ChartMarket("by", "Belarus", "Top 100"),
+            ChartMarket("be", "Belgium", "Top 100"),
+            ChartMarket("br", "Brazil", "Top 100"),
         )
+        return markets.mapIndexed { idx, market ->
+            val rotated = if (idx == 0) tracks else tracks.shuffled(kotlin.random.Random(200 + idx * 19))
+            DailyChart(
+                market = market,
+                tracks = rotated.take(15),
+            )
+        }
     }
 }
