@@ -58,8 +58,8 @@ jobs:
 
           chmod +x ./gradlew
           if [ "${{ github.ref_name }}" = "output" ]; then
-            VER_NAME="1.0.51"
-            VER_CODE="51"
+            VER_NAME="1.0.52"
+            VER_CODE="52"
           else
             VER_NAME="1.0.${{ github.run_number }}"
             VER_CODE="${{ github.run_number }}"
@@ -95,8 +95,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ github.ref_name }}" = "output" ]; then
-            VER_NAME="1.0.51"
-            TAG="v1.0.51"
+            VER_NAME="1.0.52"
+            TAG="v1.0.52"
           else
             VER_NAME="1.0.${{ github.run_number }}"
             TAG="v1.0.${{ github.run_number }}"

@@ -235,7 +235,10 @@ object MusicPlayerController {
                     appContext?.let { MusicPlaybackService.syncPlayback(it) }
                 }
                 Player.STATE_ENDED -> {
-                    if (!isCrossfading && !isResolvingTransition) {
+                    if (isCrossfading) {
+                        cancelCrossfade()
+                    }
+                    if (!isResolvingTransition) {
                         _playerState.value = _playerState.value.copy(
                             isPlaying = false,
                             isBuffering = false,
