@@ -47,17 +47,12 @@
             android:name="org.apache.http.legacy"
             android:required="false" />
 
-        <!-- Clean launcher forwarding directly to Iride's verbatim MainActivity -->
+        <!-- Legacy internal recognition trampoline -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Metrolist.Splash">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/Theme.Metrolist.Transparent" />
 
         <!-- Verbatim Iride MainActivity hosting NavigationBuilder -->
         <activity
@@ -67,6 +62,10 @@
             android:theme="@style/Theme.Metrolist.Splash"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

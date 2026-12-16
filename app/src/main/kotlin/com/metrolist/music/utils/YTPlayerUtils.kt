@@ -78,6 +78,50 @@ object YTPlayerUtils {
      * Metadata like audioConfig and videoDetails are from [MAIN_CLIENT].
      * Format & stream can be from [MAIN_CLIENT] or [STREAM_FALLBACK_CLIENTS].
      */
+    private suspend fun resolveViaInnerTubeEngine(videoId: String): PlaybackData? =
+        try {
+            val resolved = com.metrolist.innertube.InnerTubeEngine.player(videoId)
+            com.metrolist.innertube.StreamSessionRegistry.register(videoId, resolved)
+            val isSabr = resolved.url.startsWith("sabr://", ignoreCase = true)
+            val mime = resolved.mimeType?.takeIf { it.isNotBlank() } ?: "audio/webm"
+            val format = PlayerResponse.StreamingData.Format(
+                itag = resolved.itag.takeIf { it > 0 } ?: 251,
+                url = if (isSabr) null else resolved.url,
+                mimeType = mime,
+                bitrate = resolved.bitrate ?: 128_000,
+                width = null,
+                height = null,
+                contentLength = resolved.contentLengthBytes,
+                quality = "tiny",
+                fps = null,
+                qualityLabel = null,
+                averageBitrate = resolved.bitrate,
+                audioQuality = "AUDIO_QUALITY_HIGH",
+                approxDurationMs = null,
+                audioSampleRate = 48_000,
+                audioChannels = 2,
+                loudnessDb = null,
+                lastModified = null,
+                signatureCipher = null,
+                cipher = null,
+                audioTrack = null,
+            )
+            Timber.tag(TAG).i("v1.0.42 InnerTubeEngine resolved videoId=$videoId via ${resolved.clientName} (sabr=$isSabr)")
+            PlaybackData(
+                audioConfig = null,
+                videoDetails = null,
+                playbackTracking = null,
+                format = format,
+                streamUrl = resolved.url,
+                streamExpiresInSeconds = 18_000,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "v1.0.42 InnerTubeEngine resolution failed for $videoId, falling back")
+            null
+        }
+
     suspend fun playerResponseForPlayback(
         videoId: String,
         playlistId: String? = null,
@@ -91,6 +135,9 @@ object YTPlayerUtils {
         Timber.tag(TAG).d("audioQuality: $audioQuality")
 
         val isUploadedTrack = playlistId == "MLPT" || playlistId?.contains("MLPT") == true
+        if (!isUploadedTrack) {
+            resolveViaInnerTubeEngine(videoId)?.let { return@runCatching it }
+        }
         Timber.tag(TAG).d("Content type detection (preliminary):")
         Timber.tag(TAG).d("  isUploadedTrack (from playlistId): $isUploadedTrack")
 
@@ -553,6 +600,10 @@ object YTPlayerUtils {
         audioQuality: AudioQuality,
         connectivityManager: ConnectivityManager,
     ): Result<PlaybackData> = runCatching {
+        val isUploadedTrack = playlistId == "MLPT" || playlistId?.contains("MLPT") == true
+        if (!isUploadedTrack) {
+            resolveViaInnerTubeEngine(videoId)?.let { return@runCatching it }
+        }
         val signatureTimestamp = getSignatureTimestampMuzzaOrNull(videoId)
         val sessionId = YouTube.visitorData
         val attemptLog = StringBuilder()

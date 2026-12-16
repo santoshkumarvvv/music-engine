@@ -3362,20 +3362,22 @@ class MusicService :
                     .setCache(playerCache)
                     .apply { if (readOnly) setCacheWriteDataSinkFactory(null) }
                     .setUpstreamDataSourceFactory(
-                        DefaultDataSource.Factory(
-                            this,
-                            OkHttpDataSource.Factory(
-                                OkHttpClient
-                                    .Builder()
-                                    .proxy(YouTube.proxy)
-                                    .proxyAuthenticator { _, response ->
-                                        YouTube.proxyAuth?.let { auth ->
-                                            response.request
-                                                .newBuilder()
-                                                .header("Proxy-Authorization", auth)
-                                                .build()
-                                        } ?: response.request
-                                    }.build(),
+                        com.metrolist.innertube.MikasaRoutingDataSourceFactory(
+                            DefaultDataSource.Factory(
+                                this,
+                                OkHttpDataSource.Factory(
+                                    OkHttpClient
+                                        .Builder()
+                                        .proxy(YouTube.proxy)
+                                        .proxyAuthenticator { _, response ->
+                                            YouTube.proxyAuth?.let { auth ->
+                                                response.request
+                                                    .newBuilder()
+                                                    .header("Proxy-Authorization", auth)
+                                                    .build()
+                                            } ?: response.request
+                                        }.build(),
+                                ),
                             ),
                         ),
                     ),
@@ -3494,7 +3496,7 @@ class MusicService :
         }
 
     private fun createDataSourceFactory(): DataSource.Factory {
-        val originalFactory = ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
+        val originalFactory = ResolvingDataSource.Factory(com.metrolist.innertube.MikasaRoutingDataSourceFactory(createCacheDataSource())) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
 
             val shouldBypassCache = bypassCacheForQualityChange.contains(mediaId)
@@ -3598,7 +3600,11 @@ class MusicService :
 
                 songUrlCache[mediaId] =
                     streamUrl to System.currentTimeMillis() + (nonNullPlayback.streamExpiresInSeconds * 1000L)
-                return@Factory dataSpec.withUri(streamUrl.toUri()).subrange(dataSpec.uriPositionOffset, CHUNK_LENGTH)
+                return@Factory if (streamUrl.startsWith("sabr://", ignoreCase = true)) {
+                    dataSpec.withUri(streamUrl.toUri())
+                } else {
+                    dataSpec.withUri(streamUrl.toUri()).subrange(dataSpec.uriPositionOffset, CHUNK_LENGTH)
+                }
             }
         }
         return originalFactory
