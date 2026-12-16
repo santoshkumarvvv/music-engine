@@ -54,6 +54,7 @@ class VideoPlayback(
     private val preloadArtwork: (MediaMetadata) -> Unit,
     private val preferredVideoHeight: () -> Int,
     private val transitionEdition: suspend (MediaItem, Long, () -> Unit) -> Unit,
+    private val isStrongNetwork: () -> Boolean = { false },
     private val canChangePlayback: () -> Boolean,
 ) {
     private val mutableState = MutableStateFlow(VideoPlaybackState())
@@ -65,8 +66,9 @@ class VideoPlayback(
     private val audioSources = android.util.LruCache<String, MediaMetadata>(24)
     private val videoSources = android.util.LruCache<String, MediaMetadata>(24)
     private var retryCount = 0
+    private var adaptiveDowngraded = false
     private val streamMutex = Mutex()
-    private val streams = android.util.LruCache<String, Pair<Long, YTPlayerUtils.VideoPlaybackData>>(6)
+    private val streams = android.util.LruCache<String, Pair<Long, YTPlayerUtils.VideoPlaybackData>>(24)
     private var videoSurface: android.view.TextureView? = null
     private var surfacePlayer: ExoPlayer? = null
     private val httpFactory by lazy {
@@ -116,6 +118,7 @@ class VideoPlayback(
         qualityRecoveryJob?.cancel()
         networkRecoveryJob?.cancel()
         retryCount = 0
+        adaptiveDowngraded = false
         maxVideoHeight = item?.localConfiguration?.uri?.getQueryParameter("height")?.toIntOrNull()
             ?: preferredVideoHeight()
         audioMatch?.cancel()
@@ -324,7 +327,23 @@ class VideoPlayback(
         if (playbackState == androidx.media3.common.Player.STATE_READY) {
             // A brief READY between failures must not give a broken stream unlimited retries.
             qualityRecoveryJob = scope.launch {
-                kotlinx.coroutines.delay(15_000)
+                kotlinx.coroutines.delay(VideoPlaybackPolicy.BUFFER_RECOVERY_WAIT_MS)
+                val active = player()
+                if (videoModeRequested && !adaptiveDowngraded && !state.value.loading &&
+                    active === expectedPlayer && expectedPlayer.currentMediaItem == expected &&
+                    expectedPlayer.playbackState == androidx.media3.common.Player.STATE_READY
+                ) {
+                    val upgraded = VideoPlaybackPolicy.upgradeHeight(maxVideoHeight, isStrongNetwork())
+                    if (upgraded != null) {
+                        maxVideoHeight = upgraded
+                        val current = active.currentMediaItem?.metadata
+                        if (current != null && canChangePlayback()) {
+                            switchEdition(current, audioSources.get(current.id) ?: current)
+                            return@launch
+                        }
+                    }
+                }
+                kotlinx.coroutines.delay(15_000 - VideoPlaybackPolicy.BUFFER_RECOVERY_WAIT_MS)
                 if (player() === expectedPlayer && expectedPlayer.currentMediaItem == expected &&
                     expectedPlayer.playbackState == androidx.media3.common.Player.STATE_READY
                 ) retryCount = 0
@@ -333,12 +352,13 @@ class VideoPlayback(
         }
         if (playbackState != androidx.media3.common.Player.STATE_BUFFERING) return
         qualityRecoveryJob = scope.launch {
-            kotlinx.coroutines.delay(6_000)
+            kotlinx.coroutines.delay(VideoPlaybackPolicy.BUFFER_RECOVERY_WAIT_MS)
             val active = player()
             if (!videoModeRequested || active !== expectedPlayer || active.currentMediaItem != expected || !active.playWhenReady ||
                 active.playbackState != androidx.media3.common.Player.STATE_BUFFERING || state.value.loading
             ) return@launch
             val lower = VideoPlaybackPolicy.lowerHeight(maxVideoHeight) ?: return@launch
+            adaptiveDowngraded = true
             maxVideoHeight = lower
             val current = active.currentMediaItem?.metadata ?: return@launch
             switchEdition(current, audioSources.get(current.id) ?: current)
@@ -455,6 +475,7 @@ class VideoPlayback(
         networkRecoveryJob?.cancel()
         val lower = VideoPlaybackPolicy.lowerHeight(maxVideoHeight)
         if (videoModeRequested && canChangePlayback() && lower != null && error.errorCode in 4001..4005) {
+            adaptiveDowngraded = true
             maxVideoHeight = lower
             val current = player().currentMediaItem?.metadata
             if (current != null) {

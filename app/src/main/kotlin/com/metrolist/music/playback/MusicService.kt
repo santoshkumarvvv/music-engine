@@ -338,6 +338,10 @@ class MusicService :
             },
             preferredVideoHeight = { videoQuality.maxHeight },
             transitionEdition = ::switchVideoEdition,
+            isStrongNetwork = {
+                ::connectivityManager.isInitialized &&
+                    VideoPlaybackPolicy.isStrongNetwork(connectivityManager)
+            },
         ) {
             !(listenTogetherManager.isInRoom && !listenTogetherManager.isHost) &&
                 castConnectionHandler?.isCasting?.value != true

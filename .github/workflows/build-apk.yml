@@ -1,4 +1,4 @@
-name: Build Mikasa StarSound Final APK
+name: Build Mikasa StarSound Ultimate APK
 
 on:
   push:
@@ -56,35 +56,35 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.42 -PversionCode=42
           ls -la app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/*-release*.apk mikasa-starsound-final.apk
-          ls -lh mikasa-starsound-final.apk
+          cp app/build/outputs/apk/release/*-release*.apk mikasa-starsound-ultimate.apk
+          ls -lh mikasa-starsound-ultimate.apk
 
       - name: Verify Signed Universal APK with aapt2 and apksigner
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
           echo "Using build-tools: $BUILD_TOOLS"
-          "$BUILD_TOOLS/aapt2" dump badging mikasa-starsound-final.apk | head -n 15
-          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-starsound-final.apk)
+          "$BUILD_TOOLS/aapt2" dump badging mikasa-starsound-ultimate.apk | head -n 15
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-starsound-ultimate.apk)
           echo "$VERIFY_OUT"
           echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
 
-      - name: Publish Mikasa StarSound Final Release as Latest
+      - name: Publish Mikasa StarSound Ultimate Release as Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="mikasa-starsound-final"
-          NOTES="Mikasa StarSound Final (version 1.0.42) on branch iride-verbatim. Byte-identical v1.0.42 engine preserved; legacy innertube/kizzy/stats folders removed while retaining pages; complete Iride UI, DI, ViewModels, Models, Repository, Discovery, Artist pages, and Video layout wired with MainActivity YouTube bridge and v1.0.42 SABR routing."
+          TAG="mikasa-starsound-ultimate"
+          NOTES="Mikasa StarSound Ultimate (version 1.0.42) on branch iride-verbatim. Byte-identical v1.0.42 engine preserved; innertube/kizzy/stats folders removed while keeping pages; video policy updated (480p default, 3s buffer recovery, 1080p adaptive upgrade on strong network, 24-entry stream cache); Play Core flexible in-app update integrated with existing updater fallback."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mikasa-starsound-final.apk --clobber
-            gh release edit "$TAG" --title "Mikasa StarSound Final" --notes "$NOTES" --latest
+            gh release upload "$TAG" mikasa-starsound-ultimate.apk --clobber
+            gh release edit "$TAG" --title "Mikasa StarSound Ultimate" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" mikasa-starsound-final.apk \
+            gh release create "$TAG" mikasa-starsound-ultimate.apk \
               --target iride-verbatim \
-              --title "Mikasa StarSound Final" \
+              --title "Mikasa StarSound Ultimate" \
               --notes "$NOTES" \
               --latest
           fi

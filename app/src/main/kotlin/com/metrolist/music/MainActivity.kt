@@ -12,13 +12,12 @@ import com.metrolist.innertube.R
 import com.metrolist.music.ui.component.IrideFolioDialog
 
 import android.annotation.SuppressLint
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.ServiceConnection
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -232,7 +231,9 @@ import com.metrolist.music.ui.component.invalidateFrostOnChanges
 import com.metrolist.music.ui.component.LocalScreenFrostBackground
 import com.metrolist.music.ui.component.IrideMiniPlayerHeight
 import com.metrolist.music.ui.component.IrideMiniPlayerNavigationSpacing
-import com.metrolist.music.ui.component.UpdateInterstitialScreen
+import com.metrolist.music.ui.component.InAppUpdateBanner
+import com.metrolist.music.utils.InAppUpdateUiState
+import com.metrolist.music.utils.PlayCoreUpdateCoordinator
 import com.metrolist.music.ui.component.BottomSheetMenu
 import com.metrolist.music.ui.component.BottomSheetPage
 import com.metrolist.music.ui.component.LocalBottomSheetPageState
@@ -263,8 +264,7 @@ import com.metrolist.music.ui.utils.IrideMotion
 import com.metrolist.music.ui.utils.rememberReducedMotion
 import com.metrolist.music.ui.utils.resetHeightOffset
 import com.metrolist.music.utils.SyncUtils
-import com.metrolist.music.utils.UpdateDownloadState
-import com.metrolist.music.utils.UpdateDownloader
+
 import com.metrolist.music.utils.Updater
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.get
@@ -328,7 +328,13 @@ class MainActivity : ComponentActivity() {
     private var playerConnection: PlayerConnection? = null
     private var playerConnectionSnapshot by mutableStateOf<PlayerConnection?>(null)
     private var isServiceBound = false
-    private var updateDownloadReceiver: BroadcastReceiver? = null
+    private var playCoreUpdateCoordinator: PlayCoreUpdateCoordinator? = null
+    private val inAppUpdateLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            if (result.resultCode != RESULT_OK) {
+                playCoreUpdateCoordinator?.dismiss()
+            }
+        }
 
     private val serviceConnection =
         object : ServiceConnection {
@@ -381,26 +387,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun registerUpdateDownloadReceiver() {
-        updateDownloadReceiver =
-            object : BroadcastReceiver() {
-                override fun onReceive(
-                    context: Context?,
-                    intent: Intent?,
-                ) {
-                    val downloadId = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: return
-                    if (UpdateDownloader.onDownloadCompleted(this@MainActivity, downloadId)) {
-                        UpdateDownloader.promptInstall(this@MainActivity)
-                    }
-                }
-            }
-        ContextCompat.registerReceiver(
-            this,
-            updateDownloadReceiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-    }
+
 
     override fun onStart() {
         super.onStart()
@@ -431,6 +418,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        playCoreUpdateCoordinator?.onResume()
         lifecycleScope.launch {
             val prefs = dataStore.data.first()
             val cookie = prefs[InnerTubeCookieKey]
@@ -460,10 +448,8 @@ class MainActivity : ComponentActivity() {
     private fun persistableAnchor(anchor: Int): Int = persistablePlayerAnchor(anchor)
 
     override fun onDestroy() {
-        updateDownloadReceiver?.let {
-            runCatching { unregisterReceiver(it) }
-        }
-        updateDownloadReceiver = null
+        playCoreUpdateCoordinator?.dispose()
+        playCoreUpdateCoordinator = null
         if (isFinishing) {
             listenTogetherManager.disconnect()
             val anchor = persistableAnchor(App.playerAnchorCache)
@@ -526,8 +512,7 @@ class MainActivity : ComponentActivity() {
         listenTogetherManager.initialize()
 
         if (BuildConfig.UPDATER_AVAILABLE) {
-            UpdateDownloader.cleanupStaleDownloads(this)
-            registerUpdateDownloadReceiver()
+            playCoreUpdateCoordinator = PlayCoreUpdateCoordinator(this, lifecycleScope)
         }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -629,116 +614,13 @@ class MainActivity : ComponentActivity() {
         // The Settings badge keeps working off latestVersionName.
         if (BuildConfig.UPDATER_AVAILABLE) {
             LaunchedEffect(checkForUpdates) {
-                if (!checkForUpdates) {
-                    onLatestVersionNameChange(BuildConfig.VERSION_NAME)
-                    return@LaunchedEffect
-                }
-
-                delay(20_000)
-
-                val lastCheckAt = withContext(Dispatchers.IO) { dataStore.get(LastUpdateCheckKey, 0L) }
-                if (System.currentTimeMillis() - lastCheckAt <= Updater.CHECK_INTERVAL_MILLIS) {
-                    onLatestVersionNameChange(BuildConfig.VERSION_NAME)
-                    return@LaunchedEffect
-                }
-
-                withContext(Dispatchers.IO) {
-                    Updater.checkForAnyUpdate(forceRefresh = false)
-                        .onSuccess { result ->
-                            val (releaseInfo, hasUpdate) = result
-                            dataStore.edit { prefs ->
-                                prefs[LastUpdateCheckKey] = System.currentTimeMillis()
-                            }
-                            val info = releaseInfo
-                            if (info == null) {
-                                onLatestVersionNameChange(BuildConfig.VERSION_NAME)
-                                return@onSuccess
-                            }
-                            onLatestVersionNameChange(info.versionName)
-
-                            val tag = info.tagName
-                            val forceTest = Updater.FORCE_UPDATE_ANNOUNCEMENT_FOR_TESTING
-                            // The test flag runs BEFORE the version comparison: while it is on
-                            // the announcement fires against the real latest release even when
-                            // this build is already current (that comparison would otherwise
-                            // bail first and nothing could ever be exercised).
-                            if (!forceTest && Updater.compareVersions(BuildConfig.VERSION_NAME, tag) >= 0) {
-                                // Genuinely up to date: clear any leftover announcement state
-                                // from an install that already happened.
-                                dataStore.edit { prefs ->
-                                    prefs.remove(PendingUpdateTagKey)
-                                    prefs.remove(PendingUpdateVersionNameKey)
-                                    prefs.remove(PendingUpdateNotesKey)
-                                }
-                                return@onSuccess
-                            }
-
-                            val effectiveHasUpdate = hasUpdate || forceTest
-                            if (!effectiveHasUpdate) return@onSuccess
-
-                            val downloadUrl =
-                                Updater.getDownloadUrlForCurrentVariant(info)
-                            if (downloadUrl == null) {
-                                Timber.tag("UpdateAnnouncement")
-                                    .w("Release %s has no APK asset for arch/variant", tag)
-                                return@onSuccess
-                            }
-                            if (!(dataStore[OnboardingCompletedKey] ?: false)) return@onSuccess
-
-                            val pendingTag = dataStore[PendingUpdateTagKey]
-                            if (pendingTag != tag) {
-                                Timber.tag("UpdateAnnouncement")
-                                    .i("Pending update %s (%s), starting silent download", info.versionName, tag)
-                                dataStore.edit { prefs ->
-                                    prefs[PendingUpdateTagKey] = tag
-                                    prefs[PendingUpdateVersionNameKey] = info.versionName
-                                    prefs[PendingUpdateNotesKey] = info.description.take(MAX_PENDING_UPDATE_NOTES_LENGTH)
-                                }
-                                UpdateDownloader.enqueueUpdate(
-                                    applicationContext,
-                                    downloadUrl,
-                                    info.versionName,
-                                )
-                            } else when (UpdateDownloader.queryDownloadState(applicationContext)) {
-                                // Same version already announced: only re-kick a download that
-                                // failed on a previous launch; a completed or running one is left alone.
-                                is UpdateDownloadState.Failed -> {
-                                    Timber.tag("UpdateAnnouncement")
-                                        .w("Previous download of %s failed, retrying", tag)
-                                    UpdateDownloader.enqueueUpdate(
-                                        applicationContext,
-                                        downloadUrl,
-                                        info.versionName,
-                                    )
-                                }
-                                else -> Unit
-                            }
-                        }
-                        .onFailure {
-                            Timber.tag("UpdateAnnouncement").w(it, "Silent update check failed")
-                        }
-                }
+                playCoreUpdateCoordinator?.checkForUpdates(
+                    enabled = checkForUpdates,
+                    onLatestVersionName = onLatestVersionNameChange,
+                )
             }
         }
-
-        // Full-screen "update ready" gate for this launch. Computed once, synchronously, from
-        // persisted state: no network involved, so the wall replaces the app immediately even
-        // before the check above completes. It only fires when a previous launch already
-        // detected and downloaded the update. The test flag bypasses BOTH the version
-        // comparison and the dismissed-version memory, so the announcement can be exercised
-        // repeatedly against the real latest release.
-        val showUpdateGateInitially = remember {
-            BuildConfig.UPDATER_AVAILABLE &&
-                isColdSessionLaunch() &&
-                (dataStore[OnboardingCompletedKey] ?: false) && run {
-                    val tag = dataStore[PendingUpdateTagKey]
-                    tag != null &&
-                        (Updater.FORCE_UPDATE_ANNOUNCEMENT_FOR_TESTING ||
-                            (Updater.compareVersions(BuildConfig.VERSION_NAME, tag) < 0 &&
-                                tag != dataStore[UpdateAnnouncementDismissedTagKey]))
-                }
-        }
-        var showUpdateInterstitial by rememberSaveable { mutableStateOf(showUpdateGateInitially) }
+        val inAppUpdateState by (playCoreUpdateCoordinator?.uiState ?: remember { MutableStateFlow<InAppUpdateUiState>(InAppUpdateUiState.Hidden) }).collectAsState()
 
         val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
         val enableHighRefreshRate by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
@@ -1635,17 +1517,14 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (showUpdateInterstitial) {
-                        UpdateInterstitialScreen(
-                            onDismiss = {
-                                showUpdateInterstitial = false
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    val tag = dataStore[PendingUpdateTagKey] ?: return@launch
-                                    dataStore.edit { it[UpdateAnnouncementDismissedTagKey] = tag }
-                                }
-                            },
-                        )
-                    }
+                    InAppUpdateBanner(
+                        state = inAppUpdateState,
+                        onUpdateClick = { playCoreUpdateCoordinator?.startFlexibleUpdate(inAppUpdateLauncher) },
+                        onDismiss = { playCoreUpdateCoordinator?.dismiss() },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(20f),
+                    )
 
                     DebugBubble()
                     if (artistTransitionTouchLocked) {
