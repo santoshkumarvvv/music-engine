@@ -1,4 +1,4 @@
-name: Build Mikasa Iride Verbatim APK
+name: Build Mikasa StarSound Final APK
 
 on:
   push:
@@ -53,39 +53,38 @@ jobs:
           trap 'rm -f "$KS_TMP"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
-
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.42 -PversionCode=42
           ls -la app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/*-release*.apk mikasa-iride-verbatim.apk
-          ls -lh mikasa-iride-verbatim.apk
+          cp app/build/outputs/apk/release/*-release*.apk mikasa-starsound-final.apk
+          ls -lh mikasa-starsound-final.apk
 
       - name: Verify Signed Universal APK with aapt2 and apksigner
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
           echo "Using build-tools: $BUILD_TOOLS"
-          "$BUILD_TOOLS/aapt2" dump badging mikasa-iride-verbatim.apk | head -n 15
-          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-iride-verbatim.apk)
+          "$BUILD_TOOLS/aapt2" dump badging mikasa-starsound-final.apk | head -n 15
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-starsound-final.apk)
           echo "$VERIFY_OUT"
           echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
 
-      - name: Publish Mikasa Iride Verbatim Release as Latest
+      - name: Publish Mikasa StarSound Final Release as Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="iride-verbatim"
-          NOTES="Mikasa Iride Verbatim (version 1.0.42) on branch iride-verbatim. Full verbatim copy of all 684 files from Fhox006/Iride (commit d6b2408e) app/src/main/kotlin/com/metrolist/music with untouched v1.0.42 engine files preserved. Signed universal APK (v1+v2+v3 verified)."
+          TAG="mikasa-starsound-final"
+          NOTES="Mikasa StarSound Final (version 1.0.42) on branch iride-verbatim. Byte-identical v1.0.42 engine preserved; legacy innertube/kizzy/stats folders removed while retaining pages; complete Iride UI, DI, ViewModels, Models, Repository, Discovery, Artist pages, and Video layout wired with MainActivity YouTube bridge and v1.0.42 SABR routing."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mikasa-iride-verbatim.apk --clobber
-            gh release edit "$TAG" --title "Mikasa Iride Verbatim" --notes "$NOTES" --latest
+            gh release upload "$TAG" mikasa-starsound-final.apk --clobber
+            gh release edit "$TAG" --title "Mikasa StarSound Final" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" mikasa-iride-verbatim.apk \
+            gh release create "$TAG" mikasa-starsound-final.apk \
               --target iride-verbatim \
-              --title "Mikasa Iride Verbatim" \
+              --title "Mikasa StarSound Final" \
               --notes "$NOTES" \
               --latest
           fi

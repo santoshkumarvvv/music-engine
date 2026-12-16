@@ -152,7 +152,11 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
-import com.iride.innertube.YouTube
+import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.cookie
+import com.metrolist.innertube.dataSyncId
+import com.metrolist.innertube.queue
+import com.metrolist.innertube.visitorData
 import com.iride.innertube.models.SongItem
 import com.iride.innertube.models.WatchEndpoint
 import com.metrolist.music.constants.AppBarHeight
@@ -1707,9 +1711,16 @@ class MainActivity : ComponentActivity() {
                             YouTube
                                 .albumSongs(playlistId)
                                 .onSuccess { songs ->
-                                    songs.firstOrNull()?.album?.id?.let { browseId ->
+                                    val browseId =
+                                        songs.firstOrNull()?.album?.id?.takeIf { it.isNotEmpty() }
+                                            ?: com.iride.innertube.YouTube.albumSongs(playlistId)
+                                                .getOrNull()
+                                                ?.firstOrNull()
+                                                ?.album
+                                                ?.id
+                                    browseId?.takeIf { it.isNotEmpty() }?.let { resolvedId ->
                                         withContext(Dispatchers.Main) {
-                                            navController.navigate("album/$browseId")
+                                            navController.navigate("album/$resolvedId")
                                         }
                                     }
                                 }.onFailure { reportException(it) }

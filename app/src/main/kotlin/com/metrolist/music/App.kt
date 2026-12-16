@@ -86,6 +86,7 @@ class App :
         super.onCreate()
 
         CrashHandler.install(this)
+        com.metrolist.innertube.InnerTubeEngine.attachContext(this)
 
         CipherDeobfuscator.initialize(this)
 
