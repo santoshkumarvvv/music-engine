@@ -1,9 +1,9 @@
-name: Build Mikasa Iride Verbatim APK
+name: Build Mikasa One Shot APK
 
 on:
   push:
     branches:
-      - iride-verbatim
+      - mikasa-one-shot
   workflow_dispatch:
 
 permissions:
@@ -53,39 +53,38 @@ jobs:
           trap 'rm -f "$KS_TMP"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
-
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.42 -PversionCode=42
           ls -la app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/*-release*.apk mikasa-iride-verbatim.apk
-          ls -lh mikasa-iride-verbatim.apk
+          cp app/build/outputs/apk/release/*-release*.apk mikasa-one-shot.apk
+          ls -lh mikasa-one-shot.apk
 
       - name: Verify Signed Universal APK with aapt2 and apksigner
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
           echo "Using build-tools: $BUILD_TOOLS"
-          "$BUILD_TOOLS/aapt2" dump badging mikasa-iride-verbatim.apk | head -n 15
-          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-iride-verbatim.apk)
+          "$BUILD_TOOLS/aapt2" dump badging mikasa-one-shot.apk | head -n 15
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-one-shot.apk)
           echo "$VERIFY_OUT"
           echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
 
-      - name: Publish Mikasa Iride Verbatim Release as Latest
+      - name: Publish Mikasa One Shot Release as Latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="iride-verbatim"
-          NOTES="Mikasa Iride Verbatim (version 1.0.42) on branch iride-verbatim. Full verbatim copy of all 684 files from Fhox006/Iride (commit d6b2408e) app/src/main/kotlin/com/metrolist/music with untouched v1.0.42 engine files preserved. Signed universal APK (v1+v2+v3 verified)."
+          TAG="mikasa-one-shot"
+          NOTES="Mikasa One Shot (version 1.0.42) on branch mikasa-one-shot. Unifies byte-identical v1.0.42 Mikasa engine (InnerTubeEngine, SabrDataSource, MusicPlayerController, MusicPlaybackService, UpdateChecker, MiniPlayerBinder, ai, betterlyrics, constants, data/remote) with Iride's complete UI, DI, ViewModels, Models, Repository, and Discovery layers."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mikasa-iride-verbatim.apk --clobber
-            gh release edit "$TAG" --title "Mikasa Iride Verbatim" --notes "$NOTES" --latest
+            gh release upload "$TAG" mikasa-one-shot.apk --clobber
+            gh release edit "$TAG" --title "Mikasa One Shot" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" mikasa-iride-verbatim.apk \
-              --target iride-verbatim \
-              --title "Mikasa Iride Verbatim" \
+            gh release create "$TAG" mikasa-one-shot.apk \
+              --target mikasa-one-shot \
+              --title "Mikasa One Shot" \
               --notes "$NOTES" \
               --latest
           fi
