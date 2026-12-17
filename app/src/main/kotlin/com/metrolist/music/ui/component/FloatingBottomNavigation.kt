@@ -38,8 +38,10 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -159,6 +161,7 @@ fun FloatingBottomNavigation(
         topRadius = 0.dp,
         panelBoundsOnScreen = panelBounds,
         fallbackBottomRadius = IrideFolio.ControlsCornerRadius,
+        simpleOutline = true,
         cornerInfo = cornerInfo,
     )
     BoxWithConstraints(
@@ -247,7 +250,8 @@ fun FloatingBottomNavigation(
         val contentInsetPx = with(density) { IrideMiniPlayerContentInset.roundToPx().toFloat() }
         val selectionRadius = IrideFolio.ControlsCornerRadius - IrideMiniPlayerContentInset - BottomDockSelectionInset
         val contentHeightPx = with(density) { maxHeight.roundToPx().toFloat() }
-        val selectionClip = remember(panelShape, contentWidthPx, contentHeightPx, contentInsetPx, indicatorInsetPx, layoutDirection, density) {
+        val selectionRadiusPx = with(density) { selectionRadius.toPx() }
+        val selectionClip = remember(panelShape, contentWidthPx, contentHeightPx, contentInsetPx, indicatorInsetPx, selectionRadiusPx, layoutDirection, density) {
             val outline = panelShape.createOutline(
                 Size(contentWidthPx + contentInsetPx * 2, contentHeightPx + contentInsetPx * 2),
                 layoutDirection,
@@ -262,8 +266,26 @@ fun FloatingBottomNavigation(
             }
             // Removing an inward half-stroke produces a parallel contour, including for the
             // display's noncircular corners. Reducing both ellipse radii would vary the gap.
-            outlinePath.parallelInset(contentInsetPx + indicatorInsetPx).apply {
+            val insetPath = outlinePath.parallelInset(contentInsetPx + indicatorInsetPx).apply {
                 translate(Offset(-contentInsetPx, -contentInsetPx))
+            }
+            if (!insetPath.isEmpty) {
+                insetPath
+            } else {
+                Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            0f,
+                            0f,
+                            contentWidthPx.toFloat(),
+                            contentHeightPx,
+                            CornerRadius(selectionRadiusPx),
+                            CornerRadius(selectionRadiusPx),
+                            CornerRadius(selectionRadiusPx),
+                            CornerRadius(selectionRadiusPx),
+                        ),
+                    )
+                }
             }
         }
         val position = animatedPosition.coerceIn(0f, navigationItems.lastIndex.toFloat())
@@ -293,7 +315,7 @@ fun FloatingBottomNavigation(
                             layoutDirection,
                             this,
                         ),
-                        color = contentColor.copy(alpha = 0.10f),
+                        color = contentColor.copy(alpha = 0.12f),
                     )
                 }
             }
