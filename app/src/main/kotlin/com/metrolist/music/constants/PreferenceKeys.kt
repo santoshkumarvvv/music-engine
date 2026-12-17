@@ -127,6 +127,15 @@ val PendingUpdateTagKey = stringPreferencesKey("pendingUpdateTag")
 val PendingUpdateVersionNameKey = stringPreferencesKey("pendingUpdateVersionName")
 val PendingUpdateNotesKey = stringPreferencesKey("pendingUpdateNotes")
 val UpdateAnnouncementDismissedTagKey = stringPreferencesKey("updateAnnouncementDismissedTag")
+val UpdateCooldownUntilKey = longPreferencesKey("updateCooldownUntil")
+val UpdateDismissedVersionKey = stringPreferencesKey("updateDismissedVersion")
+val UpdateCheckETagKey = stringPreferencesKey("updateCheckETag")
+val UpdateCheckCachedTagKey = stringPreferencesKey("updateCheckCachedTag")
+val UpdateCheckCachedVersionKey = stringPreferencesKey("updateCheckCachedVersion")
+val UpdateCheckCachedNotesKey = stringPreferencesKey("updateCheckCachedNotes")
+val UpdateCheckCachedUrlKey = stringPreferencesKey("updateCheckCachedUrl")
+val UpdateCheckCachedSizeKey = longPreferencesKey("updateCheckCachedSize")
+val UpdateCheckCachedSha256Key = stringPreferencesKey("updateCheckCachedSha256")
 
 // Wall-clock timestamp of the last time the activity left the foreground; a launch after a
 // gap of many hours counts as a fresh session (splash branding + update announcement),

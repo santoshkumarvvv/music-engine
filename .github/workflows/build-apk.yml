@@ -71,20 +71,22 @@ jobs:
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
 
-      - name: Publish Mikasa StarSound Ultimate Release as Latest
+      - name: Generate SHA-256 Checksum and Publish Latest Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="mikasa-starsound-ultimate"
-          NOTES="Mikasa StarSound Ultimate (version 1.0.42) on branch iride-verbatim. Byte-identical v1.0.42 engine preserved; innertube/kizzy/stats folders removed while keeping pages; video policy updated (480p default, 3s buffer recovery, 1080p adaptive upgrade on strong network, 24-entry stream cache); Play Core flexible in-app update integrated with existing updater fallback."
+          sha256sum mikasa-starsound-ultimate.apk > mikasa-starsound-ultimate.apk.sha256
+          cat mikasa-starsound-ultimate.apk.sha256
+          TAG="v1.0.42-ultimate"
+          NOTES="Mikasa StarSound Ultimate (1.0.42) on branch iride-verbatim. Includes AppUpdateChecker with Range resume, 5x exponential backoff, SHA-256 and signing-certificate verification, low-storage precheck, 48h cooldown, and iOS-style UpdateAvailableDialog while preserving byte-identical v1.0.42 engine."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mikasa-starsound-ultimate.apk --clobber
-            gh release edit "$TAG" --title "Mikasa StarSound Ultimate" --notes "$NOTES" --latest
+            gh release upload "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 --clobber
+            gh release edit "$TAG" --title "Mikasa StarSound Ultimate (v1.0.42)" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" mikasa-starsound-ultimate.apk \
+            gh release create "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 \
               --target iride-verbatim \
-              --title "Mikasa StarSound Ultimate" \
+              --title "Mikasa StarSound Ultimate (v1.0.42)" \
               --notes "$NOTES" \
               --latest
           fi

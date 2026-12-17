@@ -16,8 +16,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -231,9 +229,8 @@ import com.metrolist.music.ui.component.invalidateFrostOnChanges
 import com.metrolist.music.ui.component.LocalScreenFrostBackground
 import com.metrolist.music.ui.component.IrideMiniPlayerHeight
 import com.metrolist.music.ui.component.IrideMiniPlayerNavigationSpacing
-import com.metrolist.music.ui.component.InAppUpdateBanner
-import com.metrolist.music.utils.InAppUpdateUiState
-import com.metrolist.music.utils.PlayCoreUpdateCoordinator
+import com.metrolist.music.ui.component.UpdateAvailableDialog
+import com.metrolist.music.viewmodels.MainViewModel
 import com.metrolist.music.ui.component.BottomSheetMenu
 import com.metrolist.music.ui.component.BottomSheetPage
 import com.metrolist.music.ui.component.LocalBottomSheetPageState
@@ -265,7 +262,6 @@ import com.metrolist.music.ui.utils.rememberReducedMotion
 import com.metrolist.music.ui.utils.resetHeightOffset
 import com.metrolist.music.utils.SyncUtils
 
-import com.metrolist.music.utils.Updater
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.get
 import com.metrolist.music.utils.rememberEnumPreference
@@ -328,13 +324,7 @@ class MainActivity : ComponentActivity() {
     private var playerConnection: PlayerConnection? = null
     private var playerConnectionSnapshot by mutableStateOf<PlayerConnection?>(null)
     private var isServiceBound = false
-    private var playCoreUpdateCoordinator: PlayCoreUpdateCoordinator? = null
-    private val inAppUpdateLauncher =
-        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-            if (result.resultCode != RESULT_OK) {
-                playCoreUpdateCoordinator?.dismiss()
-            }
-        }
+
 
     private val serviceConnection =
         object : ServiceConnection {
@@ -418,7 +408,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        playCoreUpdateCoordinator?.onResume()
         lifecycleScope.launch {
             val prefs = dataStore.data.first()
             val cookie = prefs[InnerTubeCookieKey]
@@ -448,8 +437,6 @@ class MainActivity : ComponentActivity() {
     private fun persistableAnchor(anchor: Int): Int = persistablePlayerAnchor(anchor)
 
     override fun onDestroy() {
-        playCoreUpdateCoordinator?.dispose()
-        playCoreUpdateCoordinator = null
         if (isFinishing) {
             listenTogetherManager.disconnect()
             val anchor = persistableAnchor(App.playerAnchorCache)
@@ -510,10 +497,6 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         listenTogetherManager.initialize()
-
-        if (BuildConfig.UPDATER_AVAILABLE) {
-            playCoreUpdateCoordinator = PlayCoreUpdateCoordinator(this, lifecycleScope)
-        }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             val locale =
@@ -612,15 +595,24 @@ class MainActivity : ComponentActivity() {
         // is shown during this session — the announcement interstitial surfaces on the NEXT
         // launch, driven purely by the persisted state so it renders instantly, offline too.
         // The Settings badge keeps working off latestVersionName.
-        if (BuildConfig.UPDATER_AVAILABLE) {
-            LaunchedEffect(checkForUpdates) {
-                playCoreUpdateCoordinator?.checkForUpdates(
-                    enabled = checkForUpdates,
-                    onLatestVersionName = onLatestVersionNameChange,
-                )
-            }
+        val mainViewModel: MainViewModel = hiltViewModel()
+        val updateState by mainViewModel.updateState.collectAsState()
+        val vmLatestVersion by mainViewModel.latestVersionName.collectAsState()
+        LaunchedEffect(vmLatestVersion, checkForUpdates) {
+            onLatestVersionNameChange(
+                if (checkForUpdates) vmLatestVersion else BuildConfig.VERSION_NAME
+            )
         }
-        val inAppUpdateState by (playCoreUpdateCoordinator?.uiState ?: remember { MutableStateFlow<InAppUpdateUiState>(InAppUpdateUiState.Hidden) }).collectAsState()
+        val appLifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(appLifecycleOwner, mainViewModel) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    mainViewModel.onHostResume()
+                }
+            }
+            appLifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { appLifecycleOwner.lifecycle.removeObserver(observer) }
+        }
 
         val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
         val enableHighRefreshRate by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
@@ -1517,13 +1509,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    InAppUpdateBanner(
-                        state = inAppUpdateState,
-                        onUpdateClick = { playCoreUpdateCoordinator?.startFlexibleUpdate(inAppUpdateLauncher) },
-                        onDismiss = { playCoreUpdateCoordinator?.dismiss() },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .zIndex(20f),
+                    UpdateAvailableDialog(
+                        state = updateState,
+                        onDownloadNow = { mainViewModel.downloadUpdate(it) },
+                        onInstallNow = { mainViewModel.installUpdate() },
+                        onRemindLater = { mainViewModel.remindMeLater() },
+                        onDismissError = { mainViewModel.dismissError() },
                     )
 
                     DebugBubble()

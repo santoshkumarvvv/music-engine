@@ -10,4 +10,7 @@
     <cache-path
         name="crash_reports"
         path="crashes/" />
+    <cache-path
+        name="updates_apk"
+        path="updates/" />
 </paths>
