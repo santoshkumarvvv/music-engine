@@ -43,7 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
+import androidx.core.content.fileprovider
 import com.metrolist.innertube.R
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.ui.component.IridePageFrame
@@ -95,7 +95,7 @@ class CrashActivity : ComponentActivity() {
             val uri =
                 FileProvider.getUriForFile(
                     this,
-                    "${packageName}.FileProvider",
+                    "${packageName}.fileprovider",
                     crashFile,
                 )
             val shareIntent =

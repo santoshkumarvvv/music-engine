@@ -25,7 +25,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import androidx.core.content.fileprovider
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -634,7 +634,7 @@ object ComposeToImage {
             }
             FileProvider.getUriForFile(
                 context,
-                "${context.packageName}.FileProvider",
+                "${context.packageName}.fileprovider",
                 imageFile,
             )
         }

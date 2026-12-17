@@ -6,7 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.core.content.FileProvider
+import androidx.core.content.fileprovider
 import com.iride.innertube.models.SongItem
 import com.metrolist.music.db.entities.PlaylistSong
 import java.io.File
@@ -167,7 +167,7 @@ private fun getFileUri(
 ): Uri =
     FileProvider.getUriForFile(
         context,
-        "${context.packageName}.FileProvider",
+        "${context.packageName}.fileprovider",
         file,
     )
 

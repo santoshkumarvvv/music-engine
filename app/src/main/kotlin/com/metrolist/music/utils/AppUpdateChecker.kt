@@ -8,7 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
-import androidx.core.content.FileProvider
+import androidx.core.content.fileprovider
 import androidx.datastore.preferences.core.edit
 import com.metrolist.innertube.BuildConfig
 import com.metrolist.music.constants.CheckForUpdatesKey
@@ -839,7 +839,7 @@ class AppUpdateChecker @Inject constructor(
                 runCatching {
                     val uri = FileProvider.getUriForFile(
                         context,
-                        "${context.packageName}.FileProvider",
+                        "${context.packageName}.fileprovider",
                         apkFile,
                     )
                     val intent = Intent(Intent.ACTION_VIEW)

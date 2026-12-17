@@ -3,10 +3,25 @@
     <external-files-path
         name="apk_downloads"
         path="Download/" />
+    <external-files-path
+        name="external_files_documents"
+        path="Documents/MetrolistExports/" />
+    <external-files-path
+        name="update_apk"
+        path="update/" />
     <external-path
         name="external_downloads"
         path="Download/" />
     <files-path
         name="internal_files"
         path="." />
+    <cache-path
+        name="reverie_images"
+        path="reverie/" />
+    <cache-path
+        name="crash_reports"
+        path="crashes/" />
+    <cache-path
+        name="updates_apk"
+        path="updates/" />
 </paths>

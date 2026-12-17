@@ -49,7 +49,7 @@ sealed class Screens(
         titleId = R.string.account,
         iconIdInactive = R.drawable.account,
         iconIdActive = R.drawable.account,
-        route = "settings"
+        route = "settings_hub"
     )
 
     object SpotifyImport : Screens(
@@ -60,6 +60,6 @@ sealed class Screens(
     )
 
     companion object {
-        val MainScreens = listOf(Home, Library, Account, Search)
+        val MainScreens = listOf(Home, Library, Search)
     }
 }

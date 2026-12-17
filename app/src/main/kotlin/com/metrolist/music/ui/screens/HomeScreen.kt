@@ -129,6 +129,7 @@ import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.innertube.R
 import com.metrolist.music.constants.AccountNameKey
+import com.metrolist.music.constants.AccountPhotoUrlKey
 import com.metrolist.music.constants.HideExplicitKey
 import com.metrolist.music.constants.HideVideoSongsKey
 import com.metrolist.music.constants.HideYoutubeShortsKey
@@ -164,7 +165,8 @@ import com.metrolist.music.ui.component.LocalHomeContentSnapshot
 import com.metrolist.music.ui.component.LocalItemHorizontalPadding
 import com.metrolist.music.ui.component.MixPosterPlaceholder
 import com.metrolist.music.ui.component.PlaylistGridItem
-import com.metrolist.music.ui.component.ReverieHomeCard
+import com.metrolist.music.ui.component.ProfileStatusButton
+import com.metrolist.music.ui.component.iridePageStatusBarTopPadding
 import com.metrolist.music.ui.component.SharedHomeSectionTitle
 import com.metrolist.music.ui.component.SharedQuickPicksCarousel
 import com.metrolist.music.ui.component.SharedYouTubePlaylistRow
@@ -210,7 +212,6 @@ import com.metrolist.music.utils.isInternetAvailable
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.viewmodels.ChartDirectoryViewModel
 import com.metrolist.music.viewmodels.HomeViewModel
-import com.metrolist.music.viewmodels.MonthlyReverieViewModel
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -403,9 +404,7 @@ private fun HomeScreenContent(
 ) {
     val menuState = com.metrolist.music.ui.component.LocalMenuState.current
     val chartViewModel: ChartDirectoryViewModel = hiltViewModel()
-    val reverieViewModel: MonthlyReverieViewModel = hiltViewModel()
-    val reverieMonths by reverieViewModel.archiveMonths.collectAsStateWithLifecycle()
-    val firstFullReverieMonth by reverieViewModel.firstFullMonth.collectAsStateWithLifecycle()
+
     PreloadHomeCharts(chartViewModel)
     val followedReleasesPosition = rememberSaveable { kotlin.random.Random.nextInt(1, 6) }
     val playerConnection = LocalPlayerConnection.current
@@ -498,7 +497,10 @@ private fun HomeScreenContent(
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
     val isLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
     val accountNamePref by rememberPreference(AccountNameKey, "")
+    val accountPhotoUrlPref by rememberPreference(AccountPhotoUrlKey, "")
+    val accountImageUrlFlow by viewModel.accountImageUrl.collectAsStateWithLifecycle()
     val accountName = if (accountNameFlow != "Guest") accountNameFlow else accountNamePref
+    val accountImageUrl = accountImageUrlFlow ?: accountPhotoUrlPref.takeIf { it.isNotBlank() }
 
     val irideStart = 20.dp
     val irideListItemStart = 20.dp
@@ -709,7 +711,7 @@ private fun HomeScreenContent(
                     val title = indexed.value.title.lowercase()
                     when {
                         title.contains("trending") || title.contains("top 100") -> 0
-                        title.contains("new release") || title.contains("nuove uscite") -> 1
+                        title.contains("new release") -> 1
                         else -> 2
                     }
                 }
@@ -1241,6 +1243,7 @@ private fun HomeScreenContent(
                         listModifier =
                             Modifier.irideDepthEnter({ screenProgress }, intensity = 0.4f),
                         overlay = {
+                            val topBarPadding = iridePageStatusBarTopPadding() + IrideFolio.ControlsTopSpacing
                             if (
                                 isLoggedIn &&
                                     syncState.overallStatus == SyncStatus.Syncing &&
@@ -1252,10 +1255,9 @@ private fun HomeScreenContent(
                                     color = MaterialTheme.colorScheme.textSecondary,
                                     modifier =
                                         Modifier.align(Alignment.TopEnd)
-                                            .windowInsetsPadding(WindowInsets.statusBars)
                                             .padding(
-                                                horizontal = IrideFolio.HorizontalPadding,
-                                                vertical = 8.dp,
+                                                top = topBarPadding + 10.dp,
+                                                end = IrideFolio.HorizontalPadding + 54.dp,
                                             )
                                             .background(
                                                 MaterialTheme.colorScheme.background,
@@ -1264,6 +1266,22 @@ private fun HomeScreenContent(
                                             .padding(4.dp),
                                 )
                             }
+                            ProfileStatusButton(
+                                isSignedIn = isLoggedIn,
+                                accountName = accountName,
+                                accountImageUrl = accountImageUrl,
+                                onClick = {
+                                    navController.navigate("settings_hub") {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                modifier =
+                                    Modifier.align(Alignment.TopEnd)
+                                        .padding(
+                                            top = topBarPadding,
+                                            end = IrideFolio.HorizontalPadding,
+                                        ),
+                            )
                         },
                     ) {
                         val shelfOrder = HomeShelfOrder()
@@ -2503,131 +2521,6 @@ private fun HomeScreenContent(
                         item(key = "home_charts") {
                             NewReleaseChartsShelf(navController, chartViewModel, preload = false)
                         }
-                        item(key = "reverie_section") {
-                            IrideFolioSection(
-                                sectionKey = "reverie_section",
-                                modifier =
-                                    Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec =
-                                            if (homeReducedMotion) null
-                                            else IrideMotion.PlacementSpec,
-                                        fadeOutSpec = null,
-                                    ),
-                            ) {
-                                SharedHomeSectionTitle(
-                                    title = stringResource(R.string.reverie_archive_title)
-                                )
-
-                                if (reverieMonths.isNotEmpty()) {
-                                    val archiveState = rememberLazyListState()
-                                    LazyRow(
-                                        state = archiveState,
-                                        overscrollEffect = null,
-                                        modifier =
-                                            Modifier.fillMaxWidth()
-                                                .padding(bottom = 24.dp)
-                                                .rubberBandOverscroll(
-                                                    Orientation.Horizontal,
-                                                    archiveState,
-                                                ),
-                                        contentPadding =
-                                            PaddingValues(
-                                                horizontal = IrideFolio.HorizontalPadding
-                                            ),
-                                        horizontalArrangement =
-                                            Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
-                                    ) {
-                                        items(reverieMonths, key = { it.toString() }) { month ->
-                                            ReverieHomeCard(
-                                                month = month,
-                                                onClick = {
-                                                    navController.navigate("reverie/$month")
-                                                },
-                                                modifier = Modifier.width(300.dp),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    com.metrolist.music.ui.component.ReverieAvailabilityCard(
-                                        java.time.YearMonth.now(),
-                                        firstFullReverieMonth,
-                                        Modifier.padding(horizontal = IrideFolio.HorizontalPadding)
-                                            .padding(bottom = 24.dp),
-                                    )
-                                }
-                            }
-                        }
-                        item(key = "iride_features_section") {
-                            IrideFolioSection(
-                                sectionKey = "iride_features_section",
-                                modifier =
-                                    Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        placementSpec =
-                                            if (homeReducedMotion) null
-                                            else IrideMotion.PlacementSpec,
-                                        fadeOutSpec = null,
-                                    ),
-                            ) {
-                                SharedHomeSectionTitle(
-                                    title = stringResource(R.string.home_iride_features_title)
-                                )
-
-                                val featuresState = rememberLazyListState()
-                                LazyRow(
-                                    state = featuresState,
-                                    overscrollEffect = null,
-                                    modifier =
-                                        Modifier.fillMaxWidth()
-                                            .padding(bottom = 24.dp)
-                                            .rubberBandOverscroll(
-                                                Orientation.Horizontal,
-                                                featuresState,
-                                            ),
-                                    contentPadding =
-                                        PaddingValues(horizontal = IrideFolio.HorizontalPadding),
-                                    horizontalArrangement =
-                                        Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
-                                ) {
-                                    items(2) { index ->
-                                        if (index == 0) {
-                                            IrideFeatureCard(
-                                                title =
-                                                    stringResource(
-                                                        R.string.home_iride_feature_stats_title
-                                                    ),
-                                                subtitle =
-                                                    stringResource(
-                                                        R.string
-                                                            .home_iride_feature_stats_description
-                                                    ),
-                                                iconRes = R.drawable.stats,
-                                                onClick = { navController.navigate("stats") },
-                                                modifier = Modifier.width(300.dp),
-                                            )
-                                        } else {
-                                            IrideFeatureCard(
-                                                title =
-                                                    stringResource(
-                                                        R.string.home_iride_feature_spotify_title
-                                                    ),
-                                                subtitle =
-                                                    stringResource(
-                                                        R.string
-                                                            .home_iride_feature_spotify_description
-                                                    ),
-                                                iconRes = R.drawable.playlist_add,
-                                                onClick = {
-                                                    navController.navigate("music_import")
-                                                },
-                                                modifier = Modifier.width(300.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -2642,72 +2535,6 @@ private fun HomeFeedLoadingShelf(thumbnailSize: Dp) {
         ready = false,
         placeholder = { IrideFolioSectionSkeleton(thumbnailSize, songs = true) },
     ) {}
-}
-
-@Composable
-private fun IrideFeatureCard(
-    title: String,
-    subtitle: String,
-    iconRes: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = FolioShape(6.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.strokeCard),
-    ) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .height(112.dp)
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier.size(44.dp)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.strokeCard,
-                            FolioShape(5.dp),
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.textPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.textPrimary,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.textSecondary,
-                )
-            }
-            Icon(
-                painter = painterResource(R.drawable.arrow_forward),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.textSecondary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
 }
 
 @Composable

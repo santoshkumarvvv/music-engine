@@ -209,7 +209,9 @@ import com.metrolist.music.ui.component.PillPlayerRow
 import com.metrolist.music.ui.component.PillProgressState
 import com.metrolist.music.ui.component.PlaceholderMediaMetadata
 import com.metrolist.music.ui.component.IrideMiniPlayerPreview
+import com.metrolist.music.ui.component.FloatingBottomNavigationHeight
 import com.metrolist.music.ui.component.IrideMiniPlayerHeight
+import com.metrolist.music.ui.component.irideBottomDockEdgeInset
 import com.metrolist.music.utils.MiniPlayerSnapshotStore
 import com.metrolist.music.ui.component.PlayerSliderTrack
 import com.metrolist.music.ui.component.SquigglySlider
@@ -1059,7 +1061,12 @@ fun BottomSheetPlayer(
                         modifier = Modifier
                             .fillMaxSize()
                             .align(Alignment.BottomStart)
-                            .padding(bottom = (state.collapsedBound - IrideMiniPlayerHeight).coerceAtLeast(0.dp)),
+                            .padding(
+                                bottom = maxOf(
+                                    (state.collapsedBound - IrideMiniPlayerHeight).coerceAtLeast(0.dp),
+                                    irideBottomDockEdgeInset() + FloatingBottomNavigationHeight,
+                                ),
+                            ),
                         verticalArrangement = Arrangement.Bottom,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {

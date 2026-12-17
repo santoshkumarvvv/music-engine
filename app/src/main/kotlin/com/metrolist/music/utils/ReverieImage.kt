@@ -9,7 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
 import androidx.compose.ui.geometry.Size
-import androidx.core.content.FileProvider
+import androidx.core.content.fileprovider
 import androidx.palette.graphics.Palette
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -124,7 +124,7 @@ internal suspend fun writeReverieImage(context: Context, month: String, image: B
     val file = File(folder, "Iride-$month-${UUID.randomUUID()}.png")
     try {
         file.outputStream().buffered().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     } catch (error: Throwable) { file.delete(); throw error }
 }
 

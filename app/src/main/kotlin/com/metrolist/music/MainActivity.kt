@@ -474,22 +474,7 @@ class MainActivity : ComponentActivity() {
         // DataStore operator: after App.onCreate has warmed the store they never touch disk,
         // so unlike the previous runBlocking round trip they cannot stall the main thread
         // even on a cold process.
-        val darkModeRaw = dataStore[DarkModeKey]
-        val pureBlackPreferred = dataStore[PureBlackKey] ?: false
-        val systemDark =
-            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val useDark = when (darkModeRaw) {
-            "ON" -> true
-            "OFF" -> false
-            else -> systemDark
-        }
-        // Light theme is hidden while ForceDarkTheme is on: always boot with the dark splash.
-        if (!ForceDarkTheme && !useDark && !pureBlackPreferred) {
-            setTheme(R.style.Theme_Metrolist_Splash_Light)
-        } else {
-            setTheme(R.style.Theme_Metrolist_Splash)
-        }
+        setTheme(R.style.Theme_Metrolist_Splash)
         installSplashScreen()
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -645,13 +630,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
-        val isSystemInDarkTheme = isSystemInDarkTheme()
-        val useDarkTheme =
-            remember(darkTheme, isSystemInDarkTheme) {
-                ForceDarkTheme ||
-                    if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
-            }
+        val useDarkTheme = true
 
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val pureBlack =
@@ -852,6 +831,7 @@ class MainActivity : ComponentActivity() {
                             Screens.Library.route,
                             Screens.ListenTogether.route,
                             "settings",
+                            "settings_hub",
                         )
                     }
 
@@ -959,7 +939,7 @@ class MainActivity : ComponentActivity() {
                 val irideBridgeState = remember { IrideBridgeState() }
 
                 val playerAwareWindowInsets =
-                    remember(bottomInset, dockEdgeInset, showRail, isTopLevelRoute, curtainActive, playerBottomSheetState.isDismissed) {
+                    remember(bottomInset, dockEdgeInset, showRail, isTopLevelRoute, curtainActive, playerBottomSheetState.isDismissed, playerBottomSheetState.collapsedBound) {
                         var bottom = bottomInset
                         if (curtainActive) {
                             bottom = playerBottomSheetState.collapsedBound + 6.dp

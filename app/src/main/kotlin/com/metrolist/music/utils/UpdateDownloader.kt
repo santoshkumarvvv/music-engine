@@ -9,7 +9,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.content.FileProvider
+import androidx.core.content.fileprovider
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.edit
 import com.metrolist.innertube.BuildConfig
@@ -118,7 +118,7 @@ object UpdateDownloader {
 
     fun promptInstall(context: Context) {
         val apk = findNewestApk(context) ?: return
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", apk)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
         context.startActivity(
             Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, APK_MIME_TYPE)

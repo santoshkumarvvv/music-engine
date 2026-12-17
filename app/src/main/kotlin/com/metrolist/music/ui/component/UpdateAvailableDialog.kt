@@ -25,6 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -34,7 +37,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogProperties
+import com.metrolist.innertube.R
 import com.metrolist.music.utils.AppUpdateRelease
 import com.metrolist.music.utils.AppUpdateUiState
 import java.util.Locale
@@ -82,11 +87,11 @@ fun UpdateAvailableDialog(
                 ) {
                     Text(
                         text = when (state) {
-                            is AppUpdateUiState.Available -> "Update Available"
-                            is AppUpdateUiState.Downloading -> "Downloading Update"
-                            is AppUpdateUiState.Verifying -> "Verifying Package"
-                            is AppUpdateUiState.ReadyToInstall -> "Ready to Install"
-                            is AppUpdateUiState.Error -> "Update Error"
+                            is AppUpdateUiState.Available -> stringResource(R.string.update_dialog_title_available)
+                            is AppUpdateUiState.Downloading -> stringResource(R.string.update_dialog_title_downloading)
+                            is AppUpdateUiState.Verifying -> stringResource(R.string.update_dialog_title_verifying)
+                            is AppUpdateUiState.ReadyToInstall -> stringResource(R.string.update_dialog_title_ready)
+                            is AppUpdateUiState.Error -> stringResource(R.string.update_dialog_title_error)
                             is AppUpdateUiState.Hidden -> ""
                         },
                         style = MaterialTheme.typography.titleMedium,
@@ -130,8 +135,10 @@ fun UpdateAvailableDialog(
 
                     when (state) {
                         is AppUpdateUiState.Available -> {
-                            val notes = remember(state.release.releaseNotes) {
-                                formatReleaseNotesMarkdown(state.release.releaseNotes)
+                            val fallbackNotes = stringResource(R.string.update_dialog_empty_notes)
+                            val notes = remember(state.release.releaseNotes, fallbackNotes) {
+                                val formatted = formatReleaseNotesMarkdown(state.release.releaseNotes)
+                                if (formatted.text.isEmpty()) AnnotatedString(fallbackNotes) else formatted
                             }
                             Column(
                                 modifier = Modifier
@@ -204,9 +211,9 @@ fun UpdateAvailableDialog(
                         is AppUpdateUiState.ReadyToInstall -> {
                             Text(
                                 text = if (state.needsPermission) {
-                                    "Update verified. Allow app installs from this source to continue."
+                                    stringResource(R.string.update_dialog_ready_needs_permission)
                                 } else {
-                                    "Update verified and ready. Tap Install Now to apply the update."
+                                    stringResource(R.string.update_dialog_ready_install)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -235,7 +242,7 @@ fun UpdateAvailableDialog(
                 when (state) {
                     is AppUpdateUiState.Available -> {
                         IosAlertButton(
-                            label = "Download Now",
+                            label = stringResource(R.string.update_dialog_btn_download),
                             isPrimary = true,
                             onClick = { onDownloadNow(state.release) },
                         )
@@ -244,7 +251,7 @@ fun UpdateAvailableDialog(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                         )
                         IosAlertButton(
-                            label = "Remind Me Later",
+                            label = stringResource(R.string.update_dialog_btn_remind),
                             isPrimary = false,
                             onClick = onRemindLater,
                         )
@@ -253,7 +260,7 @@ fun UpdateAvailableDialog(
                     is AppUpdateUiState.Downloading,
                     is AppUpdateUiState.Verifying -> {
                         IosAlertButton(
-                            label = "Remind Me Later",
+                            label = stringResource(R.string.update_dialog_btn_remind),
                             isPrimary = false,
                             onClick = onRemindLater,
                         )
@@ -261,7 +268,7 @@ fun UpdateAvailableDialog(
 
                     is AppUpdateUiState.ReadyToInstall -> {
                         IosAlertButton(
-                            label = if (state.needsPermission) "Allow & Install" else "Install Now",
+                            label = stringResource(if (state.needsPermission) R.string.update_dialog_btn_allow_install else R.string.update_dialog_btn_install),
                             isPrimary = true,
                             onClick = onInstallNow,
                         )
@@ -270,7 +277,7 @@ fun UpdateAvailableDialog(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                         )
                         IosAlertButton(
-                            label = "Remind Me Later",
+                            label = stringResource(R.string.update_dialog_btn_remind),
                             isPrimary = false,
                             onClick = onRemindLater,
                         )
@@ -280,7 +287,7 @@ fun UpdateAvailableDialog(
                         val rel = state.release
                         if (state.canRetry && rel != null) {
                             IosAlertButton(
-                                label = "Download Now",
+                                label = stringResource(R.string.update_dialog_btn_download),
                                 isPrimary = true,
                                 onClick = { onDownloadNow(rel) },
                             )
@@ -290,7 +297,7 @@ fun UpdateAvailableDialog(
                             )
                         }
                         IosAlertButton(
-                            label = "Remind Me Later",
+                            label = stringResource(R.string.update_dialog_btn_remind),
                             isPrimary = false,
                             onClick = if (rel != null) onRemindLater else onDismissError,
                         )
@@ -313,7 +320,8 @@ private fun IosAlertButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 16.dp),
     ) {
         Text(
@@ -329,7 +337,7 @@ private fun IosAlertButton(
 private fun formatReleaseNotesMarkdown(raw: String): AnnotatedString {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) {
-        return AnnotatedString("Bug fixes and performance improvements.")
+        return AnnotatedString("")
     }
     return buildAnnotatedString {
         val lines = trimmed.lines()

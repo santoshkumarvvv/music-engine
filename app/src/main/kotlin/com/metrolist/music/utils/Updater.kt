@@ -39,7 +39,7 @@ object Updater {
     private var cachedReleaseInfo: ReleaseInfo? = null
     private var cachedAllReleases: List<ReleaseInfo> = emptyList()
     const val CHECK_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L
-    private const val GITHUB_API_BASE = "https://api.github.com/repos/Fhox006/Iride"
+    private const val GITHUB_API_BASE = "https://api.github.com/repos/santoshkumarvvv/music-engine"
 
     /**
      * TEST-ONLY override for the silent update announcement. While true, checks report an
@@ -129,10 +129,10 @@ object Updater {
             val downloadUrl = asset.getString("browser_download_url")
             val size = asset.getLong("size")
             val (arch, variant) = when {
-                name == "Iride.apk" -> "universal" to "foss"
-                name == "Iride-GMS.apk" -> "universal" to "gms"
-                name.startsWith("app-foss") && name.endsWith("-release.apk") -> "universal" to "foss"
-                name.startsWith("app-gms") && name.endsWith("-release.apk") -> "universal" to "gms"
+                name.endsWith(".apk") && !name.contains("unsigned", ignoreCase = true) -> {
+                    val curVariant = if (BuildConfig.CAST_AVAILABLE) "gms" else "foss"
+                    "universal" to curVariant
+                }
                 else -> null to null
             }
             if (arch != null && variant != null) {

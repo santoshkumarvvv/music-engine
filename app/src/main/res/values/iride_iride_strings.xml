@@ -253,7 +253,7 @@
     <string name="default_links">Open supported links</string>
     <string name="open_app_settings_error">Couldn\'t open the app settings</string>
     <string name="changelog_empty">No changelogs available</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">View on GitHub</string>
     <string name="current_version">Current version</string>
@@ -267,7 +267,7 @@
     <string name="view_changelog">View changelog</string>
     <string name="failed_to_check_updates">Failed to check for updates: %s</string>
     <string name="update_dialog_title_new_version">New version available</string>
-    <string name="update_dialog_version_available">Iride %s is available.</string>
+    <string name="update_dialog_version_available">Mikasa %s is available.</string>
     <string name="update_dialog_experimental_build">This build may be experimental.</string>
     <string name="update_dialog_no_compatible_package">No compatible package found for this build.</string>
     <string name="update_dialog_back">Back</string>
@@ -276,7 +276,7 @@
     <string name="update_action_retry">Retry</string>
     <string name="update_state_downloading_percent">Downloading… %d%%</string>
     <string name="update_state_ready_to_install">Update downloaded — tap to install</string>
-    <string name="update_permission_explanation">To install the update, allow Iride to install apps on the next screen.</string>
+    <string name="update_permission_explanation">To install the update, allow Mikasa to install apps on the next screen.</string>
     <string name="update_action_allow">Allow</string>
     <string name="update_download_started">Update download started</string>
     <string name="update_download_failed">Could not download the update</string>
@@ -470,7 +470,7 @@
     <string name="enable_scrobbling">Enable scrobbling</string>
     <string name="lastfm_now_playing">Send Now Playing status</string>
     <string name="last_fm_send_likes">Sync Loved and Unloved</string>
-    <string name="last_fm_send_likes_description">Love or unlove songs in Last.fm when you like or unlike them in Iride</string>
+    <string name="last_fm_send_likes_description">Love or unlove songs in Last.fm when you like or unlike them in Mikasa</string>
     <string name="logging_in">Logging in…</string>
 
     <string name="scrobbling_configuration">Scrobbling configuration</string>
@@ -541,15 +541,15 @@
     <string name="wrapped_total_artists_subtitle">unique artists!</string>
     <string name="wrapped_total_songs_title">You\'ve listened to</string>
     <string name="wrapped_total_songs_subtitle">unique songs!</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">Mikasa</string>
     <string name="wrapped_intro_subtitle">it\'s time to see what you\'ve been listening to all this year…</string>
     <string name="wrapped_intro_button">let\'s go!</string>
-    <string name="wrapped_logo_content_description">Iride Logo</string>
+    <string name="wrapped_logo_content_description">Mikasa Logo</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">YOUR WRAPPED IS READY!</string>
     <string name="wrapped_ready_subtitle">Time to see what you loved all this year…</string>
     <string name="wrapped_thank_you">Thank you for listening!</string>
-    <string name="wrapped_special_thanks">Special thanks to MO Agamy for creating Iride</string>
+    <string name="wrapped_special_thanks">Special thanks to MO Agamy for creating Mikasa</string>
     <string name="wrapped_close">Close Wrapped</string>
     <string name="wrapped_playlist_title">Your %s Wrapped</string>
     <string name="wrapped_create_playlist">Create playlist</string>
@@ -630,7 +630,7 @@
     <string name="plays">plays</string>
     <string name="casting_to">Casting to %s</string>
     <string name="progress_percent">Progress %s%%</string>
-    <string name="listening_to_metrolist">Listening to Iride</string>
+    <string name="listening_to_metrolist">Listening to Mikasa</string>
     <string name="open">Open</string>
     <string name="failed_to_create_image">Failed to create image: %s</string>
     <string name="copied_title">Title copied</string>
@@ -648,13 +648,13 @@
     
     <string name="album_art">Album art</string>
     <string name="no_song_playing">No song playing</string>
-    <string name="tap_to_open">Tap to open Iride</string>
+    <string name="tap_to_open">Tap to open Mikasa</string>
     <string name="previous">Previous</string>
     <string name="play_pause">Play/Pause</string>
     <string name="next">Next</string>
     <string name="like">Like</string>
     <string name="not_playing">No song playing</string>
-    <string name="tap_to_play">Tap to open Iride</string>
+    <string name="tap_to_play">Tap to open Mikasa</string>
     <string name="widget_music_player">Music Player</string>
     <string name="widget_turntable">Turntable</string>
 
@@ -818,7 +818,7 @@
     <string name="crash_description">An unexpected error occurred. Please share the crash report to help us fix the issue</string>
     <string name="crash_share_logs">Share logs</string>
     <string name="crash_share_title">Share crash report</string>
-    <string name="crash_report_subject">Iride crash report</string>
+    <string name="crash_report_subject">Mikasa crash report</string>
     <string name="crash_close">Close</string>
     <string name="crash_no_log">No crash log available</string>
 
@@ -882,7 +882,7 @@
     <string name="clear_recognition_history_confirm">Are you sure you want to clear all recognition history?</string>
     <string name="delete_from_history">Delete from history</string>
     <string name="re_listen">Re-listen</string>
-    <string name="play_on_app">Play on Iride</string>
+    <string name="play_on_app">Play on Mikasa</string>
     <string name="qs_tile_music_recognizer">Recognize music</string>
     <string name="map_csv_columns">Map CSV columns</string>
     <string name="first_row_is_header">First row is header</string>
@@ -915,9 +915,9 @@
     <string name="discord_rpc_preview">Rich Presence preview</string>
     <string name="discord_presence">Presence</string>
     <string name="discord_connect_description">Sign in with Discord to share what you\'re listening to</string>
-    <string name="discord_playing_metrolist">Playing Iride</string>
-    <string name="discord_watching_metrolist">Watching Iride</string>
-    <string name="discord_competing_metrolist">Competing in Iride</string>
+    <string name="discord_playing_metrolist">Playing Mikasa</string>
+    <string name="discord_watching_metrolist">Watching Mikasa</string>
+    <string name="discord_competing_metrolist">Competing in Mikasa</string>
     <string name="discord_activity_name">Activity name</string>
     <string name="discord_activity_name_description">Custom name for the activity. Leave empty to use the default</string>
     <string name="discord_advanced_mode">Advanced mode</string>
@@ -952,7 +952,7 @@
 
     
     <string name="credits_lead_developer">Lead developer</string>
-    <string name="about_creator_role">Creator of Iride</string>
+    <string name="about_creator_role">Creator of Mikasa</string>
     <string name="about_release_badge">First release soon</string>
     <string name="credits_special_thanks">Special thanks</string>
     <string name="credits_collaborator">Collaborator</string>
@@ -971,7 +971,7 @@
     <string name="like_what_i_do">Like what I do?</string>
     <string name="buy_mo_a_coffee">Buy me a coffee!</string>
     <string name="community_and_info">Community &amp; Info</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="metrolist">Mikasa</string>
     <string name="wanna_play_favorite_song">Want to play their favorite song?</string>
     <string name="yeah">Yeah!</string>
     <string name="stands_with_palestine">This project stands with Palestine 🇵🇸</string>
@@ -1101,7 +1101,7 @@
     
     <string name="compact_top_navigation_bar">Compact top bar</string>
     <string name="compact_top_navigation_bar_desc">Home and Library as text on the left, Search and your profile picture as icons on the right. Turn off to go back to the classic bar with every tab spelled out</string>
-    <string name="iride_animations">Iride animations</string>
+    <string name="iride_animations">Mikasa animations</string>
     <string name="iride_animations_desc">Typewriter titles, parallax and entrance transitions. Turn off if the app stutters</string>
     <string name="player_auto_hide_top_panel">Auto-hide return panel</string>
     <string name="player_auto_hide_top_panel_desc">Fades out the top return-to-app panel after 5s idle in the expanded player. Scrolling down brings it back</string>

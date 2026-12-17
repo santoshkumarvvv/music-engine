@@ -54,7 +54,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.42 -PversionCode=42
+          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.43 -PversionCode=43
           ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*-release*.apk mikasa-starsound-ultimate.apk
           ls -lh mikasa-starsound-ultimate.apk
@@ -78,15 +78,15 @@ jobs:
           set -euo pipefail
           sha256sum mikasa-starsound-ultimate.apk > mikasa-starsound-ultimate.apk.sha256
           cat mikasa-starsound-ultimate.apk.sha256
-          TAG="v1.0.42-ultimate"
-          NOTES="Mikasa StarSound Ultimate (1.0.42) on branch iride-verbatim. Includes AppUpdateChecker with Range resume, 5x exponential backoff, SHA-256 and signing-certificate verification, low-storage precheck, 48h cooldown, and iOS-style UpdateAvailableDialog while preserving byte-identical v1.0.42 engine."
+          TAG="v1.0.43"
+          NOTES="Mikasa (v1.0.43) on branch iride-verbatim. Adds unified 7-card dark Settings Hub, live ProfileStatusButton on Home, single FileProvider authority, pure OLED dark theme, full English/Mikasa strings cleanup, and hardened in-app updater while keeping v1.0.42 engine byte-identical."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 --clobber
-            gh release edit "$TAG" --title "Mikasa StarSound Ultimate (v1.0.42)" --notes "$NOTES" --latest
+            gh release edit "$TAG" --title "Mikasa (v1.0.43)" --notes "$NOTES" --latest
           else
             gh release create "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 \
               --target iride-verbatim \
-              --title "Mikasa StarSound Ultimate (v1.0.42)" \
+              --title "Mikasa (v1.0.43)" \
               --notes "$NOTES" \
               --latest
           fi

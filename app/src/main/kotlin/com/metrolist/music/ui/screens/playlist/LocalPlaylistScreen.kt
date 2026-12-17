@@ -90,7 +90,7 @@ import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastForEachReversed
 import androidx.compose.ui.util.fastSumBy
 import androidx.compose.ui.util.lerp
-import androidx.core.content.FileProvider
+import androidx.core.content.fileprovider
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.viewModelScope
@@ -1314,7 +1314,7 @@ fun LocalPlaylistHeader(
                 val destUri =
                     FileProvider.getUriForFile(
                         context,
-                        "${context.packageName}.FileProvider",
+                        "${context.packageName}.fileprovider",
                         destFile,
                     )
                 pendingCropDestUri = destUri

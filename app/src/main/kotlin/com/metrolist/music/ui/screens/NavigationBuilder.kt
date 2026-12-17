@@ -70,6 +70,7 @@ import com.metrolist.music.ui.screens.settings.NotesScreen
 import com.metrolist.music.ui.screens.settings.PrivacySettings
 import com.metrolist.music.ui.screens.settings.RomanizationSettings
 import com.metrolist.music.ui.screens.settings.SettingsScreen
+import com.metrolist.music.ui.screens.settings.UnifiedSettingsHubScreen
 import com.metrolist.music.ui.screens.settings.StorageSettings
 import com.metrolist.music.ui.screens.settings.UpdaterScreen
 import com.metrolist.music.ui.screens.SpotifyImportScreen
@@ -106,13 +107,7 @@ fun NavGraphBuilder.NavigationBuilder(
         route = Screens.Search.route,
     ) { backStackEntry ->
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
-        val isSystemInDarkTheme = isSystemInDarkTheme()
-
-        val useDarkTheme = remember(darkTheme, isSystemInDarkTheme) {
-            ForceDarkTheme ||
-                if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
-        }
+        val useDarkTheme = true
         val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
             pureBlackEnabled && useDarkTheme
         }
@@ -361,12 +356,28 @@ fun NavGraphBuilder.NavigationBuilder(
         YouTubeBrowseScreen(navController)
     }
 
-    portraitComposable("settings") {
-        SettingsScreen(navController, latestVersionName, activity, snackbarHostState)
+    portraitComposable(
+        route = "settings_hub?section={section}",
+        arguments = listOf(
+            navArgument("section") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }
+        ),
+    ) { entry ->
+        UnifiedSettingsHubScreen(
+            navController = navController,
+            initialSection = entry.arguments?.getString("section"),
+        )
     }
 
-    portraitComposable("settings/my_account") {
-        MyAccountScreen(navController)
+    portraitComposable("settings") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = null)
+    }
+
+    portraitComposable("settings/my_account") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = "account")
     }
 
     portraitComposable("music_import") {
@@ -377,12 +388,12 @@ fun NavGraphBuilder.NavigationBuilder(
         AppleMusicImportScreen(navController)
     }
 
-    portraitComposable("settings/interface") {
-        InterfaceSettings(navController, activity)
+    portraitComposable("settings/interface") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = null)
     }
 
-    portraitComposable("settings/content") {
-        ContentSettings(navController)
+    portraitComposable("settings/content") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = "track")
     }
 
     portraitComposable("settings/content/design-test") {
@@ -393,16 +404,16 @@ fun NavGraphBuilder.NavigationBuilder(
         RomanizationSettings(navController)
     }
 
-    portraitComposable("settings/ai") {
-        AiSettings(navController)
+    portraitComposable("settings/ai") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = null)
     }
 
-    portraitComposable("settings/player") {
-        PlayerSettings(navController)
+    portraitComposable("settings/player") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = "track")
     }
 
-    portraitComposable("settings/storage") {
-        StorageSettings(navController)
+    portraitComposable("settings/storage") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = "storage")
     }
 
     portraitComposable("settings/privacy") {
@@ -433,12 +444,12 @@ fun NavGraphBuilder.NavigationBuilder(
         DiscordLoginScreen(navController)
     }
 
-    portraitComposable("settings/updater") {
-        UpdaterScreen(navController)
+    portraitComposable("settings/updater") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = "update")
     }
 
-    portraitComposable("settings/about") {
-        AboutScreen(navController)
+    portraitComposable("settings/about") { entry ->
+        RedirectToSettingsHub(navController, entry.destination.id, section = "about")
     }
 
     portraitComposable("settings/equalizer") {
@@ -509,6 +520,21 @@ private fun NavGraphBuilder.portraitComposable(
     composable(route = route, arguments = arguments) { entry ->
         CompositionLocalProvider(LocalAnimatedVisibilityScope provides this, LocalCollectionSourceEntry provides entry.id) {
             CollectionExpansionPage(entry) { content(entry) }
+        }
+    }
+}
+
+@Composable
+private fun RedirectToSettingsHub(
+    navController: NavHostController,
+    destinationId: Int,
+    section: String?,
+) {
+    LaunchedEffect(destinationId, section) {
+        val target = if (section != null) "settings_hub?section=$section" else "settings_hub"
+        navController.navigate(target) {
+            popUpTo(destinationId) { inclusive = true }
+            launchSingleTop = true
         }
     }
 }

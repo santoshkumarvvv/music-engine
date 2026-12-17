@@ -550,8 +550,13 @@ internal fun SearchScene(
                         .then(if (result && !editing) Modifier.semantics { heading() } else Modifier),
                 )
                 if (!editing) {
+                    val openSearchLabel = stringResource(R.string.search)
                     Box(Modifier.matchParentSize().clickable(
-                        interactionSource = interactions, indication = null, onClick = onOpen,
+                        interactionSource = interactions,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = openSearchLabel,
+                        onClick = onOpen,
                     ))
                 }
                 val arrowAlpha = searchSceneArrowAlpha(lift) * (1f - collapsed)
