@@ -895,6 +895,14 @@ constructor(
                     .filterVideoSongs(hideVideoSongs)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val likedSongs = context.dataStore.data
+        .map { Pair(it[HideExplicitKey] ?: false, it[HideVideoSongsKey] ?: false) }
+        .distinctUntilChanged()
+        .flatMapLatest { (hideExplicit, hideVideoSongs) ->
+            database.likedSongs(SongSortType.CREATE_DATE, true).map {
+                it.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs)
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val localSongs = database.localSongs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     var uploadedSongs = database

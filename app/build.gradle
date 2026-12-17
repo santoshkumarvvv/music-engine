@@ -14,8 +14,8 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 43
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.43"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 44
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.44"
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField "String", "LASTFM_API_KEY", "\"\""

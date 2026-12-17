@@ -534,7 +534,7 @@ internal fun SearchScene(
                     textStyle = queryStyle,
                     placeholder = if (collapsed < 0.5f) stringResource(
                         if (searchSource == SearchSource.LOCAL) R.string.search_library
-                        else R.string.iride_search_online_hint,
+                        else R.string.search_on_mikasa,
                     ) else "",
                     placeholderStyle = TextStyle(
                         color = fieldSecondary, fontFamily = IBMPlexMonoFontFamily, fontSize = 15.sp,

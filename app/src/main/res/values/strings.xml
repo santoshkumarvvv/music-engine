@@ -87,4 +87,10 @@
     <string name="update_dialog_btn_allow_install">Allow &amp; Install</string>
     <string name="update_dialog_btn_install">Install Now</string>
     <string name="update_dialog_empty_notes">Bug fixes and performance improvements.</string>
+    <string name="search_on_mikasa">Search on Mikasa</string>
+    <string name="starred_empty_hint">Star songs from the mini player to see them here</string>
+    <string name="cd_all_tracks_card">All Tracks, %1$d songs</string>
+    <string name="cd_starred_card">Starred, %1$d songs</string>
+    <string name="cd_unstar_song">Remove from Starred</string>
+    <string name="cd_open_settings">Open Settings</string>
 </resources>

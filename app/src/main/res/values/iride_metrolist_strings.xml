@@ -133,7 +133,7 @@
     <string name="library_dense_grid">Dense grid</string>
     <string name="quick_picks_section_title">Picked for you</string>
     <string name="search_songs_recommendations">Songs &amp; recommendations</string>
-    <string name="iride_search_online_hint">Search songs, artists, albums…</string>
+    <string name="iride_search_online_hint">Search on Mikasa</string>
     <string name="search_track_artists">Artists on these tracks</string>
     <string name="search_similar_artists">Similar artists</string>
     <string name="search_albums_to_explore">Albums to explore</string>

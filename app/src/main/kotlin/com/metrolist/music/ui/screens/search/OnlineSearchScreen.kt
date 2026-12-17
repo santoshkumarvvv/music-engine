@@ -65,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -891,7 +892,7 @@ fun OnlineSearchScreen(
             titleRes = R.string.search,
             state = lazyListState,
             bottomPadding =
-                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
+                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 16.dp,
             showTopBar = true,
             modifier = pageModifier,
             contentHorizontalPadding = 0.dp,
@@ -903,7 +904,7 @@ fun OnlineSearchScreen(
             titleRes = R.string.search,
             state = lazyListState,
             bottomPadding =
-                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
+                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 16.dp,
             modifier = pageModifier,
             content = suggestionContent,
         )
@@ -925,7 +926,7 @@ private fun SearchGenreCard(
                 .height(72.dp)
                 .clip(FolioShape(18.dp))
                 .background(MaterialTheme.colorScheme.fillSubtle)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(12.dp),
     ) {
         Text(
@@ -987,7 +988,7 @@ private fun DiscoveryWeeklyCard(
                             FolioShape(18.dp),
                         )
                 )
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
     ) {
         if (mosaicThumbnails.isNotEmpty()) {
             Box(
@@ -1117,7 +1118,7 @@ fun SuggestionItem(
                         else -> MaterialTheme.colorScheme.surface
                     }
                 )
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {
         if (thumbnailUrl != null) {

@@ -28,8 +28,8 @@ internal object SearchGenrePersonalization {
     val catalog = listOf(
         "Pop" to "pop", "Rap" to "rap", "Rock" to "rock", "R&B" to "soul",
         "Electronic" to "electronic", "Dance" to "electronic", "EDM" to "electronic",
-        "Alternative" to "rock", "Indie" to "indie", "Metal" to "metal", "Punk" to "punk",
-        "Jazz" to "jazz", "Blues" to "blues", "Soul" to "soul", "Funk" to "funk",
+        "Alternative" to "rock", "India" to "world", "Metal" to "metal", "Punk" to "punk",
+        "Jazz" to "jazz", "Blues" to "blues", "Soul" to "soul", "Indie" to "indie", "Funk" to "funk",
         "Reggae" to "reggae", "Reggaeton" to "latin", "Latin" to "latin", "Country" to "country",
         "Folk" to "folk", "Classical" to "classical", "Ambient" to "ambient", "Soundtrack" to "classical",
         "Acoustic" to "folk", "Afrobeat" to "world", "Afrobeats" to "world", "Amapiano" to "world",

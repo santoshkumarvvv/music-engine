@@ -9,6 +9,17 @@ package com.metrolist.music.ui.screens.library
 import com.metrolist.music.ui.component.IrideFolioPrimaryButton
 import com.metrolist.music.ui.component.IrideFolioSecondaryButton
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import coil3.compose.AsyncImage
+import com.metrolist.music.ui.component.GlassPlaylistCover
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -1949,9 +1960,9 @@ fun LibraryMixScreen(
     LaunchedEffect(scrollToTop?.value, scrollLibraryRootToTop?.value) {
         if (scrollToTop?.value == true || scrollLibraryRootToTop?.value == true) {
             if (reducedMotion) {
-                if (isListView) lazyListState.scrollToItem(0) else lazyGridState.scrollToItem(0)
+                lazyListState.scrollToItem(0)
             } else {
-                if (isListView) lazyListState.animateScrollToItem(0) else lazyGridState.animateScrollToItem(0)
+                lazyListState.animateScrollToItem(0)
             }
             backStackEntry.savedStateHandle.set("scrollToTop", false)
             backStackEntry.savedStateHandle.set("scrollLibraryRootToTop", false)
@@ -1967,22 +1978,23 @@ fun LibraryMixScreen(
         }
     }
 
-    val pageMenuSections = listOf(
-        listOf(
-            LibraryPageMenuAction(
-                label = stringResource(R.string.filter_library),
-                icon = if (isLibraryFilter) R.drawable.bookmark_filled else R.drawable.bookmark_outlined,
-                selected = isLibraryFilter,
-                onClick = { isLibraryFilter = true },
-            ),
-            LibraryPageMenuAction(
-                label = stringResource(R.string.filter_downloaded),
-                icon = R.drawable.storage,
-                selected = !isLibraryFilter,
-                onClick = { isLibraryFilter = false },
-            ),
-        ),
-    )
+    val likedSongs by viewModel.likedSongs.collectAsState()
+    val allSongsList = songs.value
+    val firstRecentThumbnail = remember(allSongsList) {
+        allSongsList.firstOrNull { !it.song.thumbnailUrl.isNullOrBlank() }?.song?.thumbnailUrl
+    }
+    val starredThumbnails = remember(lastLikedThumbnails, likedSongs) {
+        lastLikedThumbnails.ifEmpty {
+            likedSongs.mapNotNull { it.song.thumbnailUrl }.distinct().take(4)
+        }
+    }
+    var showStarredSongs by rememberSaveable { mutableStateOf(true) }
+    val openSettingsLabel = stringResource(R.string.cd_open_settings)
+    val allTracksTitle = stringResource(R.string.all_tracks)
+    val allTracksCd = stringResource(R.string.cd_all_tracks_card, allSongsList.size)
+    val starredCd = stringResource(R.string.cd_starred_card, likedSongs.size)
+    val unstarCd = stringResource(R.string.cd_unstar_song)
+    val safeBottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 16.dp
 
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
@@ -2002,553 +2014,335 @@ fun LibraryMixScreen(
     CompositionLocalProvider(LocalContentColor provides Color.White) {
     Scaffold(
         modifier = Modifier,
-        containerColor = Color.Transparent,
+        containerColor = Color.Black,
         contentWindowInsets = WindowInsets(0),
-    ) { paddingValues ->
+    ) { _ ->
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black),
         ) {
             CompositionLocalProvider(LocalItemHorizontalPadding provides false) {
-                if (isListView) {
-                    IridePageLayout(
-                        titleRes = R.string.filter_library,
-                        state = lazyListState,
-                        menuSections = pageMenuSections,
-                        reducedMotion = reducedMotion,
-                        listModifier = Modifier
-                            .graphicsLayer { alpha = screenProgress },
-                        contentHorizontalPadding = 20.dp,
-                        bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
-                    ) {
-                        item(key = "categories") {
-                            CategoriesContent(
-                                navController = navController,
-                                showUploads = uploadedSongs.isNotEmpty(),
-                                showLocalSongs = localSongs.isNotEmpty(),
-                                showDownloadedPlaylists = downloadedPlaylistIds.isNotEmpty(),
-                                showDownloadedAlbums = downloadedAlbums.isNotEmpty(),
-                                showDownloadedSongs = downloadedSongs.isNotEmpty(),
-                                showOfflineReady = cachedSongs.isNotEmpty(),
-                                isOffline = !isLibraryFilter,
-                                onSelectCategory = onSelectCategory,
-                                useIrideStyle = true,
-                            )
-                        }
-                        if (normalizedQuery.isBlank() && hasRecentItems) {
-                            item(key = "recently_added_label", contentType = CONTENT_TYPE_HEADER) {
-                                LibrarySectionLabel(
-                                    text = if (isOffline && downloadedSongs.isEmpty() && localSongs.isEmpty()) {
-                                        stringResource(R.string.download_songs_to_see_recent)
-                                    } else {
-                                        stringResource(if (isLibraryFilter) R.string.recently_added else R.string.recently_downloaded)
-                                    },
-                                    modifier = Modifier.padding(top = 20.dp),
-                                    useHomeTitleFont = true,
-                                )
-                            }
-                        }
-                        if (showDownloadedPlaylist) item(key = "downloadedPlaylist") {
-                            PlaylistListItem(
-                                playlist = downloadPlaylist,
-                                autoPlaylist = true,
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (onSelectCategory != null) onSelectCategory(LibraryCategory.SONGS, true)
-                                    else navController.navigate("auto_playlist/downloaded")
-                                },
-                            )
-                        }
-                        if (showCachedPlaylists) item(key = "cachedPlaylist") {
-                            PlaylistListItem(
-                                playlist = cachedPlaylist,
-                                autoPlaylist = true,
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    if (onSelectCategory != null) onSelectCategory(LibraryCategory.CACHE, true)
-                                    else navController.navigate("cache_playlist/cached")
-                                },
-                            )
-                        }
-                        if (showTopPlaylists) item(key = "TopPlaylist") {
-                            PlaylistListItem(
-                                playlist = topPlaylist,
-                                autoPlaylist = true,
-                                modifier = Modifier.fillMaxWidth().clickable { navController.navigate("top_playlist/$topSize") },
-                            )
-                        }
-                        if (showUploadedPlaylists) item(key = "uploadedPlaylist") {
-                            PlaylistListItem(
-                                playlist = uploadedPlaylist,
-                                autoPlaylist = true,
-                                modifier = Modifier.fillMaxWidth().clickable { navController.navigate("auto_playlist/uploaded") },
-                            )
-                        }
-                        listItems(filteredItems) { item ->
-                            when (item) {
-                                is Playlist -> {
-                                    if (item.id == PlaylistEntity.LIKED_PLAYLIST_ID) {
-                                        PlaylistListItem(
-                                            playlist = item,
-                                            autoPlaylist = true,
-                                            modifier = Modifier.fillMaxWidth().clickable { navController.navigate("auto_playlist/liked") },
-                                        )
-                                    } else {
-                                        LibraryPlaylistListItem(navController, menuState, coroutineScope, item)
-                                    }
-                                }
-                                is Album -> LibraryAlbumListItem(
-                                    navController = navController,
-                                    menuState = menuState,
-                                    album = item,
-                                    isActive = item.id == mediaMetadata?.album?.id,
-                                    isPlaying = isPlaying,
-                                )
-                                is Artist -> LibraryArtistListItem(navController, menuState, coroutineScope, item)
-                                is Song -> {
-                                    val onClick = {
-                                        if (item.id == mediaMetadata?.id) {
-                                            playerConnection.togglePlayPause()
-                                        } else {
-                                            val filteredSongs = filteredItems.filterIsInstance<Song>()
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    sourceRoute = "library",
-                                                    title = queueSearchedSongsStr,
-                                                    items = filteredSongs.map { it.toMediaItem() },
-                                                    startIndex = filteredSongs.indexOfFirst { it.id == item.id },
-                                                ),
-                                            )
-                                        }
-                                    }
-                                    SongListItem(
-                                        song = item,
-                                        isActive = item.id == mediaMetadata?.id,
-                                        isPlaying = isPlaying,
-                                        modifier = Modifier.fillMaxWidth().irideFolioCombinedClickable(
-                                            onClick = onClick,
-                                            onLongClick = {
-                                                menuState.show(anchored = true) {
-                                                    SongMenu(
-                                                        originalSong = item,
-                                                        navController = navController,
-                                                        onDismiss = menuState::dismiss,
-                                                    )
-                                                }
-                                            },
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                        if (filteredItems.isEmpty() && !showDownloadedPlaylist && !showCachedPlaylists &&
-                            !showTopPlaylists && !showUploadedPlaylists && searchQuery.isNotBlank()
-                        ) item(key = "empty_search_result") {
-                            LibrarySearchEmptyPlaceholder()
-                        }
-                    }
-                } else {
                 IridePageLayout(
                     titleRes = R.string.filter_library,
-                    state = lazyGridState,
-                    menuSections = pageMenuSections,
-                    reducedMotion = reducedMotion,
-                    gridModifier = Modifier
-                        .graphicsLayer { alpha = screenProgress },
-                    columns = when (viewType) {
-                        LibraryViewType.GRID_WIDE -> GridCells.Fixed(3)
-                        else -> GridCells.Adaptive(
-                            minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp,
-                        )
-                    },
-                    bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item(key = "categories", span = { GridItemSpan(maxLineSpan) }) {
-                        CategoriesContent(
-                            navController = navController,
-                            showUploads = uploadedSongs.isNotEmpty(),
-                            showLocalSongs = localSongs.isNotEmpty(),
-                            showDownloadedPlaylists = downloadedPlaylistIds.isNotEmpty(),
-                            showDownloadedAlbums = downloadedAlbums.isNotEmpty(),
-                            showDownloadedSongs = downloadedSongs.isNotEmpty(),
-                            showOfflineReady = cachedSongs.isNotEmpty(),
-                            isOffline = !isLibraryFilter,
-                            onSelectCategory = onSelectCategory,
-                            useIrideStyle = true,
-                            modifier = Modifier.animateItem(placementSpec = IrideMotion.PlacementSpec),
-                        )
-                    }
-
-                    if (normalizedQuery.isBlank() && hasRecentItems) {
-                        item(
-                            key = "recently_added_label",
-                            span = { GridItemSpan(maxLineSpan) },
-                            contentType = CONTENT_TYPE_HEADER,
+                    state = lazyListState,
+                    showTopBar = true,
+                    menuSections = emptyList(),
+                    actions = {
+                        IconButton(
+                            onClick = { navController.navigate("settings_hub") },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics { contentDescription = openSettingsLabel },
                         ) {
-                            LibrarySectionLabel(
-                                text = if (isOffline && downloadedSongs.isEmpty() && localSongs.isEmpty()) {
-                                    stringResource(R.string.download_songs_to_see_recent)
-                                } else if (isLibraryFilter) {
-                                    stringResource(R.string.recently_added)
-                                } else {
-                                    stringResource(R.string.recently_downloaded)
-                                },
-                                modifier = Modifier
-                                    .padding(top = 20.dp)
-                                    .animateItem(placementSpec = IrideMotion.PlacementSpec)
-                                    .revealMask(rememberSectionEnter("recently_added_label", revealedSections)),
-                                useHomeTitleFont = true,
+                            Icon(
+                                painter = painterResource(R.drawable.more_vert),
+                                contentDescription = openSettingsLabel,
+                                tint = Color.White,
                             )
                         }
-                    }
-
-                    if (showDownloadedPlaylist) {
-                        item(key = "downloadedPlaylist", contentType = { CONTENT_TYPE_PLAYLIST }) {
+                    },
+                    reducedMotion = reducedMotion,
+                    listModifier = Modifier
+                        .graphicsLayer { alpha = screenProgress }
+                        .animateContentSize(animationSpec = tween(durationMillis = 220)),
+                    contentHorizontalPadding = 20.dp,
+                    bottomPadding = safeBottomPadding,
+                ) {
+                    item(key = "all_tracks_card") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .padding(bottom = contentGutter)
-                                    .irideEnter(rememberSectionEnter("downloadedPlaylist", revealedSections)),
-                            ) {
-                                if (isListView) {
-                                    PlaylistListItem(
-                                        playlist = downloadPlaylist,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                if (onSelectCategory != null) onSelectCategory(LibraryCategory.SONGS, true)
-                                                else navController.navigate("auto_playlist/downloaded")
-                                            }
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                } else {
-                                    PlaylistGridItem(
-                                        playlist = downloadPlaylist,
-                                        fillMaxWidth = true,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .irideFolioCombinedClickable(
-                                                onClick = {
-                                                    if (onSelectCategory != null) onSelectCategory(LibraryCategory.SONGS, true)
-                                                    else navController.navigate("auto_playlist/downloaded")
-                                                },
-                                            )
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (showCachedPlaylists) {
-                        item(key = "cachedPlaylist", contentType = { CONTENT_TYPE_PLAYLIST }) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(bottom = contentGutter)
-                                    .irideEnter(rememberSectionEnter("cachedPlaylist", revealedSections)),
-                            ) {
-                                if (isListView) {
-                                    PlaylistListItem(
-                                        playlist = cachedPlaylist,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                if (onSelectCategory != null) onSelectCategory(LibraryCategory.CACHE, true)
-                                                else navController.navigate("cache_playlist/cached")
-                                            }
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                } else {
-                                    PlaylistGridItem(
-                                        playlist = cachedPlaylist,
-                                        fillMaxWidth = true,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .irideFolioCombinedClickable(
-                                                onClick = {
-                                                    if (onSelectCategory != null) onSelectCategory(LibraryCategory.CACHE, true)
-                                                    else navController.navigate("cache_playlist/cached")
-                                                },
-                                            )
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (showTopPlaylists) {
-                        item(key = "TopPlaylist", contentType = { CONTENT_TYPE_PLAYLIST }) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(bottom = contentGutter)
-                                    .irideEnter(rememberSectionEnter("TopPlaylist", revealedSections)),
-                            ) {
-                                if (isListView) {
-                                    PlaylistListItem(
-                                        playlist = topPlaylist,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { navController.navigate("top_playlist/$topSize") }
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                } else {
-                                    PlaylistGridItem(
-                                        playlist = topPlaylist,
-                                        fillMaxWidth = true,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .irideFolioCombinedClickable(
-                                                onClick = { navController.navigate("top_playlist/$topSize") },
-                                            )
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (showUploadedPlaylists) {
-                        item(key = "uploadedPlaylist", contentType = { CONTENT_TYPE_PLAYLIST }) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(bottom = contentGutter)
-                                    .irideEnter(rememberSectionEnter("uploadedPlaylist", revealedSections)),
-                            ) {
-                                if (isListView) {
-                                    PlaylistListItem(
-                                        playlist = uploadedPlaylist,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { navController.navigate("auto_playlist/uploaded") }
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                } else {
-                                    PlaylistGridItem(
-                                        playlist = uploadedPlaylist,
-                                        fillMaxWidth = true,
-                                        autoPlaylist = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { navController.navigate("auto_playlist/uploaded") }
-                                            .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    items(
-                        items = filteredItems,
-                        contentType = { CONTENT_TYPE_PLAYLIST },
-                    ) { item ->
-                        Box(modifier = Modifier.padding(bottom = contentGutter)) {
-                            when (item) {
-                                is Playlist -> {
-                                    if (isListView) {
-                                        if (item.id == PlaylistEntity.LIKED_PLAYLIST_ID) {
-                                            PlaylistListItem(
-                                                playlist = item,
-                                                autoPlaylist = true,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable { navController.navigate("auto_playlist/liked") }
-                                                    .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                            )
+                                    .weight(1f)
+                                    .heightIn(min = 132.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Color(0xFF141414))
+                                    .border(1.dp, Color(0xFF262626), RoundedCornerShape(18.dp))
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = allTracksCd
+                                    }
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = allTracksTitle,
+                                    ) {
+                                        if (onSelectCategory != null) {
+                                            onSelectCategory(LibraryCategory.SONGS, false)
                                         } else {
-                                            LibraryPlaylistListItem(
-                                                navController = navController,
-                                                menuState = menuState,
-                                                coroutineScope = coroutineScope,
-                                                playlist = item,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .animateItem(placementSpec = IrideMotion.PlacementSpec),
+                                            navController.navigate("library_songs")
+                                        }
+                                    }
+                                    .padding(16.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = allTracksTitle,
+                                            color = Color.White,
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF282828)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.navigate_next),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp),
                                             )
                                         }
-                                    } else {
-                                        PlaylistGridItem(
-                                            playlist = item,
-                                            fillMaxWidth = true,
-                                            autoPlaylist = item.id == PlaylistEntity.LIKED_PLAYLIST_ID,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .irideFolioCombinedClickable(
-                                                    onClick = {
-                                                        if (item.id == PlaylistEntity.LIKED_PLAYLIST_ID) {
-                                                            navController.navigate("auto_playlist/liked")
-                                                        } else if (!item.playlist.isEditable && item.songCount == 0 &&
-                                                            item.playlist.browseId != null
-                                                        ) {
-                                                            navController.navigate("online_playlist/${item.playlist.browseId}")
-                                                        } else {
-                                                            navController.navigate("local_playlist/${item.id}")
-                                                        }
-                                                    },
-                                                    onLongClick = {
-                                                        if (item.id != PlaylistEntity.LIKED_PLAYLIST_ID) {
-                                                            menuState.show(anchored = true) {
-                                                                PlaylistMenu(
-                                                                    playlist = item,
-                                                                    coroutineScope = coroutineScope,
-                                                                    onDismiss = menuState::dismiss,
-                                                                )
-                                                            }
-                                                        }
-                                                    },
-                                                )
-                                                .animateItem(placementSpec = IrideMotion.PlacementSpec),
+                                    }
+                                    Spacer(Modifier.height(14.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Bottom,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = allSongsList.size.toString(),
+                                            color = Color(0xFF7D7D7D),
+                                            fontSize = 36.sp,
+                                            fontWeight = FontWeight.Medium,
                                         )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFF1F1F1F)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (!firstRecentThumbnail.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = firstRecentThumbnail,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            } else {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.music_note),
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF666666),
+                                                    modifier = Modifier.size(26.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
 
-                                is Song -> {
-                                    val onClick = {
-                                        if (item.id == mediaMetadata?.id) {
+                    item(key = "recently_added_label", contentType = CONTENT_TYPE_HEADER) {
+                        LibrarySectionLabel(
+                            text = stringResource(R.string.recently_added),
+                            modifier = Modifier.padding(top = 24.dp, bottom = 12.dp),
+                            useHomeTitleFont = true,
+                        )
+                    }
+
+                    item(key = "starred_card", contentType = { CONTENT_TYPE_PLAYLIST }) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = starredCd
+                                    }
+                                    .clickable(
+                                        role = Role.Button,
+                                        onClickLabel = likedPlaylistName,
+                                    ) {
+                                        showStarredSongs = !showStarredSongs
+                                        if (showStarredSongs && likedSongs.isNotEmpty()) {
+                                            coroutineScope.launch {
+                                                lazyListState.animateScrollToItem(2)
+                                            }
+                                        }
+                                    },
+                            ) {
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f),
+                                ) {
+                                    GlassPlaylistCover(
+                                        thumbnails = starredThumbnails,
+                                        icon = R.drawable.star,
+                                        size = maxWidth,
+                                        shape = RoundedCornerShape(12.dp),
+                                        iconSizeFraction = 0.54f,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.playlist_play),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(10.dp)
+                                            .size(22.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = likedPlaylistName,
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.n_song,
+                                        likedSongs.size,
+                                        likedSongs.size,
+                                    ),
+                                    color = Color(0xFFB3B3B3),
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (likedSongs.isEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.starred_empty_hint),
+                                        color = Color(0xFF8A8A8A),
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+
+                    if (showStarredSongs && likedSongs.isNotEmpty()) {
+                        itemsIndexed(
+                            items = likedSongs,
+                            key = { _, song -> "starred_${song.id}" },
+                            contentType = { _, _ -> CONTENT_TYPE_SONG },
+                        ) { index, song ->
+                            val artistNames = remember(song) {
+                                song.orderedArtists
+                                    .joinToString(", ") { it.name }
+                                    .ifBlank { song.song.albumName.orEmpty() }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = if (index == 0) 16.dp else 4.dp, bottom = 4.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF101010))
+                                    .clickable(role = Role.Button) {
+                                        if (song.id == mediaMetadata?.id) {
                                             playerConnection.togglePlayPause()
                                         } else {
-                                            val filteredSongs = filteredItems.filterIsInstance<Song>()
                                             playerConnection.playQueue(
                                                 ListQueue(
                                                     sourceRoute = "library",
-                                                    title = queueSearchedSongsStr,
-                                                    items = filteredSongs.map { it.toMediaItem() },
-                                                    startIndex = filteredSongs.indexOfFirst { it.id == item.id },
+                                                    title = likedPlaylistName,
+                                                    items = likedSongs.map { it.toMediaItem() },
+                                                    startIndex = index,
                                                 ),
                                             )
                                         }
                                     }
-                                    val onLongClick = {
-                                        menuState.show(anchored = true) {
-                                            SongMenu(
-                                                originalSong = item,
-                                                navController = navController,
-                                                onDismiss = menuState::dismiss,
-                                            )
-                                        }
-                                    }
-                                    if (isListView) {
-                                        CompositionLocalProvider(LocalItemHorizontalPadding provides true) {
-                                            SongListItem(
-                                                song = item,
-                                                isActive = item.id == mediaMetadata?.id,
-                                                isPlaying = isPlaying,
-                                                showLikedIcon = true,
-                                                showDivider = true,
-                                                hairlineBorder = false,
-                                                softBorder = true,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .irideFolioCombinedClickable(onClick = onClick, onLongClick = onLongClick)
-                                                    .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                            )
-                                        }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF1F1F1F)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (!song.song.thumbnailUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = song.song.thumbnailUrl,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
                                     } else {
-                                        SongGridItem(
-                                            song = item,
-                                            isActive = item.id == mediaMetadata?.id,
-                                            isPlaying = isPlaying,
-                                            showLikedIcon = false,
-                                            fillMaxWidth = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .irideFolioCombinedClickable(onClick = onClick, onLongClick = onLongClick)
-                                                .animateItem(placementSpec = IrideMotion.PlacementSpec),
+                                        Icon(
+                                            painter = painterResource(R.drawable.music_note),
+                                            contentDescription = null,
+                                            tint = Color(0xFF666666),
+                                            modifier = Modifier.size(22.dp),
                                         )
                                     }
                                 }
-
-                                is Album -> {
-                                    if (isListView) {
-                                        LibraryAlbumListItem(
-                                            navController = navController,
-                                            menuState = menuState,
-                                            album = item,
-                                            isActive = item.id == mediaMetadata?.album?.id,
-                                            isPlaying = isPlaying,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                        )
-                                    } else {
-                                        AlbumGridItem(
-                                            album = item,
-                                            showLikedIcon = false,
-                                            isActive = item.id == mediaMetadata?.album?.id,
-                                            isPlaying = isPlaying,
-                                            coroutineScope = coroutineScope,
-                                            fillMaxWidth = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .irideFolioCombinedClickable(
-                                                    onClick = { navController.navigate("album/${item.id}") },
-                                                    onLongClick = {
-                                                        menuState.show(anchored = true) {
-                                                            AlbumMenu(
-                                                                originalAlbum = item,
-                                                                navController = navController,
-                                                                onDismiss = menuState::dismiss,
-                                                            )
-                                                        }
-                                                    },
-                                                )
-                                                .animateItem(placementSpec = IrideMotion.PlacementSpec),
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 12.dp),
+                                ) {
+                                    Text(
+                                        text = song.song.title,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (artistNames.isNotBlank()) {
+                                        Text(
+                                            text = artistNames,
+                                            color = Color(0xFFA0A0A0),
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
-
-                                is Artist -> {
-                                    if (!isListView) {
-                                        ArtistGridItem(
-                                            artist = item,
-                                            showLikedIcon = false,
-                                            fillMaxWidth = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .irideFolioCombinedClickable(
-                                                    onClick = { navController.navigate("artist/${item.id}") },
-                                                    onLongClick = {
-                                                        menuState.show(anchored = true) {
-                                                            ArtistMenu(
-                                                                originalArtist = item,
-                                                                coroutineScope = coroutineScope,
-                                                                onDismiss = menuState::dismiss,
-                                                            )
-                                                        }
-                                                    },
-                                                )
-                                                .animateItem(placementSpec = IrideMotion.PlacementSpec),
-                                        )
-                                    }
+                                IconButton(
+                                    onClick = {
+                                        coroutineScope.launch(Dispatchers.IO) {
+                                            database.query {
+                                                update(song.song.toggleLike())
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .semantics { contentDescription = unstarCd },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.star),
+                                        contentDescription = unstarCd,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp),
+                                    )
                                 }
                             }
                         }
                     }
-
-                    if (
-                        filteredItems.isEmpty() &&
-                        !showDownloadedPlaylist &&
-                        !showCachedPlaylists &&
-                        !showTopPlaylists &&
-                        !showUploadedPlaylists &&
-                        searchQuery.isNotBlank()
-                    ) {
-                        item(
-                            key = "empty_search_result",
-                            span = { GridItemSpan(maxLineSpan) },
-                        ) {
-                            LibrarySearchEmptyPlaceholder(
-                                modifier = Modifier
-                                    .animateItem(placementSpec = IrideMotion.PlacementSpec)
-                                    .irideEnter(rememberEnterProgress(play = true, durationMillis = IrideMotion.Short)),
-                            )
-                        }
-                    }
-                }
                 }
             }
         }
