@@ -111,7 +111,7 @@ class AppUpdateChecker @Inject constructor(
         private const val STORAGE_MULTIPLIER = 2.5
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private val SHA256_REGEX = Regex("([a-fA-F0-9]{64})")
-        private val SEMVER_REGEX = Regex("v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?")
+        private val SEMVER_REGEX = Regex("v?(\\d+(?:\\.\\d+)*)(?:-([0-9A-Za-z.-]+))?")
 
         internal data class SemVer(
             val numbers: List<Int>,
@@ -521,6 +521,7 @@ class AppUpdateChecker @Inject constructor(
 
             var attempt = 0
             while (isActive && attempt < MAX_RETRY_ATTEMPTS) {
+                var progressedInAttempt = false
                 try {
                     val existingMeta = readMeta(meta)
                     var resumeOffset = if (part.exists() && existingMeta?.sha256 == expectedSha) part.length() else 0L
@@ -541,7 +542,6 @@ class AppUpdateChecker @Inject constructor(
                         }
                     }
 
-                    var progressedInAttempt = false
                     downloadClient.newCall(reqBuilder.build()).execute().use { resp ->
                         if (resp.code == 416) {
                             part.delete()

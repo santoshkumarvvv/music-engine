@@ -357,15 +357,14 @@ private fun formatReleaseNotesMarkdown(raw: String): AnnotatedString {
                 }
                 else -> appendInlineBold(line)
             }
-            if (idx < lines.lastIndex) append('
-')
+            if (idx < lines.lastIndex) append('\n')
         }
     }
 }
 
 private fun AnnotatedString.Builder.appendInlineBold(text: String) {
     var cursor = 0
-    val regex = Regex("\*\*(.+?)\*\*")
+    val regex = Regex("\\*\\*(.+?)\\*\\*")
     for (match in regex.findAll(text)) {
         if (match.range.first > cursor) {
             append(text.substring(cursor, match.range.first))

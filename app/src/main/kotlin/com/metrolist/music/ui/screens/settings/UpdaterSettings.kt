@@ -90,7 +90,7 @@ fun UpdaterScreen(navController: NavController) {
             if (mainTopGradient) {
                 TopScreenGradientBackground(
                     mediaMetadata = mediaMetadata,
-                    playerBackgroundStyle = playerBackgroundStyle,
+                    playerBackground = playerBackgroundStyle,
                 )
             } else {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
