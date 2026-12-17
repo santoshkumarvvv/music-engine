@@ -9,7 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
 import androidx.compose.ui.geometry.Size
-import androidx.core.content.fileprovider
+import androidx.core.content.FileProvider
 import androidx.palette.graphics.Palette
 import coil3.imageLoader
 import coil3.request.ImageRequest
