@@ -82,9 +82,9 @@ jobs:
           done
           awk '/Class descriptor.*MusicPlayerController/{flag=1; print; next} /Class descriptor/{flag=0} flag{print}' /tmp/dex_check/all.txt > /tmp/dex_check/mpc.txt
           wc -l /tmp/dex_check/mpc.txt
-          grep -E "Ljava/lang/Math;->(sin|cos)|MathKt" /tmp/dex_check/mpc.txt || true
-          grep -qE "Ljava/lang/Math;->sin|MathKt.*sin" /tmp/dex_check/mpc.txt
-          grep -qE "Ljava/lang/Math;->cos|MathKt.*cos" /tmp/dex_check/mpc.txt
+          grep -E "Math;\.(sin|cos)|MathKt|\bsin:|\bcos:" /tmp/dex_check/mpc.txt | head -n 20 || true
+          grep -qE "Math;\.sin|MathKt.*sin|\bsin:\(" /tmp/dex_check/mpc.txt
+          grep -qE "Math;\.cos|MathKt.*cos|\bcos:\(" /tmp/dex_check/mpc.txt
           rm -rf /tmp/dex_check
 
       - name: Generate SHA-256 Checksum and Publish Latest Release
