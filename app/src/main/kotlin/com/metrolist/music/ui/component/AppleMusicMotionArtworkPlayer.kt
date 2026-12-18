@@ -52,7 +52,8 @@ internal fun AppleMusicMotionArtworkPlayer(
     val latestOnFirstFrame = rememberUpdatedState(onFirstFrame)
     val latestOnError = rememberUpdatedState(onError)
     val latestActive = rememberUpdatedState(active)
-    val player = remember(context, url, lifecycle) {
+    // Player created once per context/lifecycle — url changes swap media item, never recreate
+    val player = remember(context, lifecycle) {
         try {
             ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
                 .setLoadControl(DefaultLoadControl.Builder()
@@ -112,11 +113,9 @@ internal fun AppleMusicMotionArtworkPlayer(
                 .setMaxVideoSize(1280, 1280)
                 .setPreferredVideoMimeType(MimeTypes.VIDEO_H264)
                 .build()
-            player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
             updatePlayback()
-            player.prepare()
         } catch (error: RuntimeException) {
-            Timber.w(error, "Unable to prepare artist motion playback")
+            Timber.w(error, "Unable to configure artist motion playback")
             latestOnError.value()
         }
         onDispose {
@@ -135,6 +134,18 @@ internal fun AppleMusicMotionArtworkPlayer(
                     }
                 }
             }
+        }
+    }
+    // Swap media item when url changes — same player instance, no recreate
+    LaunchedEffect(player, url) {
+        if (released.get()) return@LaunchedEffect
+        try {
+            player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+            player.prepare()
+            player.playWhenReady = latestActive.value && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        } catch (error: RuntimeException) {
+            Timber.w(error, "Unable to prepare artist motion playback")
+            latestOnError.value()
         }
     }
     LaunchedEffect(player, lifecycle, active) {
