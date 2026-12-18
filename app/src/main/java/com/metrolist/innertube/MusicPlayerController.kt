@@ -420,12 +420,6 @@ object MusicPlayerController {
                 }
                 StreamSessionRegistry.register(nextTrack.videoId, resolved)
 
-                // Swap active/standby pointers so UI and MediaSession immediately reflect incoming track
-                currentQueueIndex = nextQueueIndex
-                crossfadeTriggeredForVideoId = null
-                activePlayer = incoming
-                standbyPlayer = outgoing
-
                 requestAudioFocus()
                 incoming.stop()
                 incoming.volume = 0f
@@ -433,15 +427,6 @@ object MusicPlayerController {
                 incoming.prepare()
                 incoming.play()
 
-                _playerState.value = PlayerUiState(
-                    currentTrack = nextTrack,
-                    isPlaying = true,
-                    isBuffering = true,
-                    positionMs = 0L,
-                    durationMs = 0L,
-                    queueIndex = nextQueueIndex,
-                    queueSize = playbackQueue.size,
-                )
                 // Wait briefly until incoming buffer is ready before starting the 3s ramp (up to 10s cap)
                 var waitedMs = 0L
                 while (incoming.playbackState == Player.STATE_BUFFERING && waitedMs < 10_000L) {
@@ -467,6 +452,20 @@ object MusicPlayerController {
                 }
                 outgoing.clearMediaItems()
                 outgoing.volume = 1f
+                // Swap active/standby pointers, clear trigger guard, and rebind MediaSession once after ramp cleanup
+                currentQueueIndex = nextQueueIndex
+                activePlayer = incoming
+                standbyPlayer = outgoing
+                crossfadeTriggeredForVideoId = null
+                _playerState.value = PlayerUiState(
+                    currentTrack = nextTrack,
+                    isPlaying = incoming.isPlaying,
+                    isBuffering = incoming.playbackState == Player.STATE_BUFFERING,
+                    positionMs = incoming.currentPosition.coerceAtLeast(0L),
+                    durationMs = incoming.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
+                    queueIndex = nextQueueIndex,
+                    queueSize = playbackQueue.size,
+                )
                 MusicPlaybackService.updateActivePlayer(incoming)
                 appContext?.let { MusicPlaybackService.syncPlayback(it) }
                 consecutiveFailures = 0

@@ -54,7 +54,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.46 -PversionCode=46
+          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.47 -PversionCode=47
           ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*-release*.apk mikasa-starsound-ultimate.apk
           ls -lh mikasa-starsound-ultimate.apk
@@ -94,12 +94,12 @@ jobs:
           set -euo pipefail
           sha256sum mikasa-starsound-ultimate.apk > mikasa-starsound-ultimate.apk.sha256
           cat mikasa-starsound-ultimate.apk.sha256
-          TAG="v1.0.46"
+          TAG="v1.0.47"
           NOTES="Crossfade fixed with equal-power volume ramp, null-safe duration handling, ten-second buffer wait, single MediaSession rebuild, plus three-tab bottom dock."
           gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
           git push origin --delete "$TAG" >/dev/null 2>&1 || true
           gh release create "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 \
             --target iride-verbatim \
-            --title "Mikasa v1.0.46" \
+            --title "Mikasa v1.0.47" \
             --notes "$NOTES" \
             --latest
