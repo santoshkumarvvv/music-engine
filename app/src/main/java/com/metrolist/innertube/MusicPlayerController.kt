@@ -32,6 +32,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 data class PlayerUiState(
     val currentTrack: TrackItem? = null,
@@ -237,10 +240,11 @@ object MusicPlayerController {
                 val currentTrack = _playerState.value.currentTrack
                 if (player != null && currentTrack != null) {
                     val pos = player.currentPosition.coerceAtLeast(0L)
-                    val dur = player.duration.coerceAtLeast(0L)
+                    val dur = player.duration
+                    val durKnown = dur != C.TIME_UNSET && dur > 0L
                     _playerState.value = _playerState.value.copy(
                         positionMs = pos,
-                        durationMs = dur,
+                        durationMs = if (durKnown) dur else 0L,
                         isPlaying = player.isPlaying,
                     )
 
@@ -249,11 +253,16 @@ object MusicPlayerController {
                         player.isPlaying &&
                         !isCrossfading &&
                         !isResolvingTransition &&
-                        dur >= MIN_TRACK_DURATION_FOR_CROSSFADE_MS &&
+                        ((durKnown && dur >= MIN_TRACK_DURATION_FOR_CROSSFADE_MS) || (!durKnown && pos > 30_000L)) &&
                         crossfadeTriggeredForVideoId != currentTrack.videoId
                     ) {
-                        val remainingMs = dur - pos
-                        if (remainingMs in 1L..(CROSSFADE_DURATION_MS + 400L)) {
+                        val shouldTrigger = if (durKnown) {
+                            val remainingMs = dur - pos
+                            remainingMs in 1L..(CROSSFADE_DURATION_MS + 400L)
+                        } else {
+                            true
+                        }
+                        if (shouldTrigger) {
                             val nextTarget = peekNextTrackIndex()
                             if (nextTarget != null) {
                                 crossfadeTriggeredForVideoId = currentTrack.videoId
@@ -433,28 +442,33 @@ object MusicPlayerController {
                     queueIndex = nextQueueIndex,
                     queueSize = playbackQueue.size,
                 )
-                MusicPlaybackService.updateActivePlayer(incoming)
-                appContext?.let { MusicPlaybackService.syncPlayback(it) }
-
-                // Wait briefly until incoming buffer is ready before starting the 3s ramp (up to 4s cap)
+                // Wait briefly until incoming buffer is ready before starting the 3s ramp (up to 10s cap)
                 var waitedMs = 0L
-                while (incoming.playbackState == Player.STATE_BUFFERING && waitedMs < 4_000L) {
+                while (incoming.playbackState == Player.STATE_BUFFERING && waitedMs < 10_000L) {
                     delay(100L)
                     waitedMs += 100L
                 }
 
-                val stepDelayMs = CROSSFADE_DURATION_MS / CROSSFADE_STEPS
-                for (step in 1..CROSSFADE_STEPS) {
-                    val progress = step.toFloat() / CROSSFADE_STEPS.toFloat()
-                    incoming.volume = progress.coerceIn(0f, 1f)
-                    outgoing.volume = (1f - progress).coerceIn(0f, 1f)
-                    delay(stepDelayMs)
-                }
+                val timedOut = waitedMs >= 10_000L
+                if (timedOut) {
+                    outgoing.stop()
+                    incoming.volume = 1f
+                } else {
+                    val stepDelayMs = CROSSFADE_DURATION_MS / CROSSFADE_STEPS
+                    for (step in 1..CROSSFADE_STEPS) {
+                        val t = step.toFloat() / CROSSFADE_STEPS
+                        incoming.volume = sin(t * PI.toFloat() / 2f).coerceIn(0f, 1f)
+                        outgoing.volume = cos(t * PI.toFloat() / 2f).coerceIn(0f, 1f)
+                        delay(stepDelayMs)
+                    }
 
-                incoming.volume = 1f
-                outgoing.stop()
+                    incoming.volume = 1f
+                    outgoing.stop()
+                }
                 outgoing.clearMediaItems()
                 outgoing.volume = 1f
+                MusicPlaybackService.updateActivePlayer(incoming)
+                appContext?.let { MusicPlaybackService.syncPlayback(it) }
                 consecutiveFailures = 0
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

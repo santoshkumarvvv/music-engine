@@ -150,6 +150,16 @@ class MusicPlaybackService : Service() {
 
     private fun bindMediaSession(player: Player) {
         if (boundPlayer === player && mediaSession != null) return
+        val existingSession = mediaSession
+        if (existingSession != null) {
+            try {
+                existingSession.player = player
+                boundPlayer = player
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to rebind existing MediaSession player: ${e.message}")
+            }
+        }
         releaseMediaSession()
         boundPlayer = player
         try {
