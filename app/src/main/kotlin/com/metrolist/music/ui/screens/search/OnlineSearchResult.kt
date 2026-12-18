@@ -250,10 +250,10 @@ fun OnlineSearchResultsBody(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        IconButton(onClick = longClick) {
+                        SongMenuIconButton(onClick = longClick) {
                             Icon(
                                 painter = painterResource(R.drawable.more_vert),
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.more_options),
                             )
                         }
                     }

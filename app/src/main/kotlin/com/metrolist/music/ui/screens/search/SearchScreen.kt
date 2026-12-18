@@ -51,6 +51,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavController
+import org.json.JSONObject
+import com.metrolist.music.utils.dataStore
+import androidx.datastore.preferences.core.edit
+import androidx.compose.ui.platform.LocalContext
 import com.iride.innertube.models.WatchEndpoint
 import com.iride.innertube.models.ArtistItem
 import com.iride.innertube.YouTube
@@ -95,6 +99,7 @@ fun SearchScreen(
     onlineSearchResultViewModel: OnlineSearchViewModel = hiltViewModel(),
 ) {
     val database = LocalDatabase.current
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -400,6 +405,22 @@ fun SearchScreen(
                     tint = Color.White)
             }
         })
+        val selectGenre: (String) -> Unit = { genre ->
+            cancelCompletion()
+            searchSource = SearchSource.ONLINE
+            coroutineScope.launch {
+                runCatching {
+                    context.dataStore.edit { prefs ->
+                        val raw = prefs[SearchGenrePersonalization.tapScoresKey]
+                        val json = runCatching { JSONObject(raw ?: "{}") }.getOrDefault(JSONObject())
+                        val updated = json.keys().asSequence().associateWith { json.optInt(it) } +
+                            (genre to (json.optInt(genre, 0) + 1))
+                        prefs[SearchGenrePersonalization.tapScoresKey] = JSONObject(updated).toString()
+                    }
+                }
+            }
+            handleSearch(genre)
+        }
         SearchScene(
             query = query,
             submittedQuery = submittedQuery,
@@ -434,6 +455,7 @@ fun SearchScreen(
             },
             artistArtwork = artistArtwork,
             navigationIcon = searchBack,
+            onSelectGenre = selectGenre,
         ) { irideHeader ->
             if (searchSource == SearchSource.ONLINE) {
                 OnlineSearchResultsBody(
@@ -442,7 +464,7 @@ fun SearchScreen(
                     viewModel = onlineSearchResultViewModel,
                     pureBlack = pureBlack,
                     useIrideStyle = true,
-                    isSearchFocused = false,
+                    isSearchFocused = isFocused,
                     queryText = query.text,
                     submittedQuery = submittedQuery,
                     onQueryChange = { cancelCompletion(); setQuery(it) },
@@ -463,6 +485,7 @@ fun SearchScreen(
                     header = irideHeader,
                     pageMenuSections = pageMenuSections,
                     lazyListState = lazyListState,
+                    onSelectGenre = selectGenre,
                 )
             }
         }

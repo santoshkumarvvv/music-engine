@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import com.metrolist.music.ui.theme.FolioShape
+import com.metrolist.music.ui.component.SearchGenreChipsGrid
+import com.metrolist.music.ui.component.DefaultSearchGenreChips
+import com.metrolist.music.LocalPlayerAwareWindowInsets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -145,6 +148,8 @@ internal fun SearchScene(
     onOpenArtist: (String) -> Unit,
     artistArtwork: IrideArtistArtwork? = null,
     navigationIcon: (@Composable () -> Unit)? = null,
+    genreChips: List<String> = DefaultSearchGenreChips,
+    onSelectGenre: ((String) -> Unit)? = null,
     content: @Composable (header: @Composable () -> Unit) -> Unit,
 ) {
     val editing = event.mode == SearchSceneMode.Editing
@@ -222,6 +227,8 @@ internal fun SearchScene(
     SideEffect {
         if (imeTargetBottom > 0) knownKeyboardBottom = imeTargetBottom
     }
+    val showGenresBelow = editing && query.text.isBlank()
+    val editingTopForGenres = (headerStart + with(density) { 8.dp.toPx() })
     // Use the IME's destination, never its changing animation frames. The field has one motion.
     val placement = searchScenePlacement(
         viewportHeight = fullHeight,
@@ -233,6 +240,7 @@ internal fun SearchScene(
         fieldHeight = with(density) { 52.dp.toPx() },
         resultHeight = resultHeightPx,
         gap = with(density) { 24.dp.toPx() },
+        editingFieldTopOverride = if (showGenresBelow) editingTopForGenres else null,
     )
     val restingTop = if (result) placement.resultTop else headerStart + titleGapPx
     val restingHeightPx = if (result) resultHeightPx else editorHeightPx
@@ -601,7 +609,25 @@ internal fun SearchScene(
                     modifier = Modifier.size(24.dp),
                 )
             }
-            if (editing && searchSource == SearchSource.ONLINE && lift > 0.65f) {
+            if (editing && query.text.isBlank() && lift > 0.25f) {
+                val dockBottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+                val imeBottomDp = with(density) { imeVisibleBottom.coerceAtLeast(0).toDp() }
+                val gridTopPx = (safeFieldTop() + fieldHeightPx + with(density) { 12.dp.toPx() }).roundToInt()
+                val gridHeightPx = (fullHeight - gridTopPx).coerceAtLeast(0f)
+                Box(
+                    Modifier.offset {
+                        IntOffset(0, gridTopPx)
+                    }.fillMaxWidth().height(with(density) { gridHeightPx.toDp() })
+                        .graphicsLayer { alpha = ((lift - 0.25f) / 0.75f).coerceIn(0f, 1f) },
+                ) {
+                    SearchGenreChipsGrid(
+                        genres = genreChips,
+                        onGenreClick = { genre -> onSelectGenre?.invoke(genre) ?: onSubmit(genre) },
+                        bottomPadding = maxOf(dockBottomPadding, imeBottomDp),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else if (editing && searchSource == SearchSource.ONLINE && lift > 0.65f) {
                 val recallGapPx = with(density) { 12.dp.toPx() }
                 val availableRecallHeight = (fieldTop - headerStart - recallGapPx * 2f).coerceAtLeast(0f)
                 Box(

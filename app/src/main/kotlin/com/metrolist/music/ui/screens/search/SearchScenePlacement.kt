@@ -61,10 +61,13 @@ internal fun searchScenePlacement(
     fieldHeight: Float,
     resultHeight: Float,
     gap: Float,
+    editingFieldTopOverride: Float? = null,
 ): SearchScenePlacement {
     val resultTop = ((viewportHeight - resultHeight) * 0.5f).coerceAtLeast(0f)
     val restingTop = if (hasResult) resultTop else initialFieldTop
-    val fieldTop = if (editing && (keyboardTargetBottom > 0 || keyboardFallbackReady)) {
+    val fieldTop = if (editing && editingFieldTopOverride != null) {
+        editingFieldTopOverride.coerceAtLeast(0f)
+    } else if (editing && (keyboardTargetBottom > 0 || keyboardFallbackReady)) {
         val availableBottom = if (keyboardTargetBottom > 0) {
             viewportHeight - keyboardTargetBottom
         } else {

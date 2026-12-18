@@ -91,6 +91,8 @@ class VideoPlayback(
 
     fun isVideoItem(item: MediaItem?): Boolean = item?.localConfiguration?.uri?.scheme == "iride-video"
 
+    fun canonicalTrackId(mediaId: String?): String? = mediaId?.let { audioSources.get(it)?.id ?: it }
+
     fun refreshQualityPreference() {
         maxVideoHeight = preferredVideoHeight()
         val current = player().currentMediaItem ?: return

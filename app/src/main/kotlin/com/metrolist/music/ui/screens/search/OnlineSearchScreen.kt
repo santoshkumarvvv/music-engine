@@ -95,6 +95,7 @@ import com.metrolist.music.constants.SuggestionItemHeight
 import com.metrolist.music.models.toMediaMetadata
 import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.ui.component.IridePageLayout
+import com.metrolist.music.ui.component.searchGenreChipsGridItems
 import com.metrolist.music.ui.component.LibraryListPage
 import com.metrolist.music.ui.component.LocalArtworkBackgroundColor
 import com.metrolist.music.ui.component.LibraryPageMenuAction
@@ -257,53 +258,30 @@ fun OnlineSearchScreen(
         }
         if (query.isNotEmpty() && !viewState.isUrlQuery) {
             resultsContent()
-        } else if (query.isEmpty() && !isFocused) {
-            val gridRows = searchGenres.chunked(2)
-            itemsIndexed(
-                items = gridRows,
-                key = { _, row -> "genre_row_${row.firstOrNull()?.name.orEmpty()}" },
-            ) { _, row ->
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(
-                                horizontal = 20.dp,
-                                vertical = 4.dp,
-                            )
-                            .animateItem(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    row.forEach { genre ->
-                        SearchGenreCard(
-                            genre = genre,
-                            onClick = {
-                                coroutineScope.launch {
-                                    var updated = tappedGenreScores
-                                    context.dataStore.edit {
-                                        val latest =
-                                            decodeGenreTapScores(
-                                                it[SearchGenrePersonalization.tapScoresKey]
-                                            )
-                                        updated =
-                                            latest + (genre.name to ((latest[genre.name] ?: 0) + 1))
-                                        it[SearchGenrePersonalization.tapScoresKey] =
-                                            JSONObject(updated).toString()
-                                    }
-                                    tappedGenreScores = updated
-                                    onQueryChange(
-                                        TextFieldValue(genre.name, TextRange(genre.name.length))
-                                    )
-                                    onSearch(genre.name)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
+        } else if (query.isEmpty()) {
+            searchGenreChipsGridItems(
+                genres = searchGenres.map { it.name },
+                onGenreClick = { genreName ->
+                    coroutineScope.launch {
+                        var updated = tappedGenreScores
+                        context.dataStore.edit {
+                            val latest =
+                                decodeGenreTapScores(
+                                    it[SearchGenrePersonalization.tapScoresKey]
+                                )
+                            updated =
+                                latest + (genreName to ((latest[genreName] ?: 0) + 1))
+                            it[SearchGenrePersonalization.tapScoresKey] =
+                                JSONObject(updated).toString()
+                        }
+                        tappedGenreScores = updated
+                        onQueryChange(
+                            TextFieldValue(genreName, TextRange(genreName.length))
                         )
+                        onSearch(genreName)
                     }
-                    if (row.size < 2) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
+                },
+            )
         } else {
 
             if (viewState.isUrlQuery && viewState.parsedUrlItem != null) {

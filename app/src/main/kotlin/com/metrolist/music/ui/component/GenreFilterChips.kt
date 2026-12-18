@@ -5,6 +5,18 @@
 
 package com.metrolist.music.ui.component
 
+import com.metrolist.music.ui.theme.fillSubtle
+import com.metrolist.music.ui.theme.FolioShape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 
 import androidx.compose.animation.AnimatedVisibility
@@ -308,5 +320,99 @@ private fun GenrePillsPlaceholder(modifier: Modifier = Modifier) {
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha * 0.7f)),
             )
         }
+    }
+}
+
+
+internal val DefaultSearchGenreChips: List<String> = listOf(
+    "Pop", "Rap", "Rock", "R&B",
+    "Electronic", "Dance", "EDM", "Alternative",
+    "India", "Metal", "Punk", "Jazz",
+    "Blues", "Soul", "Indie", "Funk",
+    "Reggae", "Reggaeton", "Latin", "Country",
+    "Folk", "Classical", "Ambient", "Soundtrack",
+)
+
+@Composable
+internal fun SearchGenreChipTile(
+    genre: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        contentAlignment = Alignment.BottomStart,
+        modifier =
+            modifier
+                .height(72.dp)
+                .clip(FolioShape(18.dp))
+                .background(MaterialTheme.colorScheme.fillSubtle)
+                .semantics { contentDescription = genre }
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(12.dp),
+    ) {
+        Text(
+            text = genre,
+            style =
+                MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = IBMPlexMonoFontFamily,
+                    fontSize = 13.sp,
+                    letterSpacing = (-0.1).sp,
+                ),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+internal fun LazyListScope.searchGenreChipsGridItems(
+    genres: List<String>,
+    onGenreClick: (String) -> Unit,
+    animateRows: Boolean = true,
+) {
+    val rows = genres.chunked(2)
+    itemsIndexed(
+        items = rows,
+        key = { _, row -> "genre_row_${row.firstOrNull().orEmpty()}" },
+    ) { _, row ->
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .let { if (animateRows) it.animateItem() else it },
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            row.forEach { genre ->
+                SearchGenreChipTile(
+                    genre = genre,
+                    onClick = { onGenreClick(genre) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (row.size < 2) {
+                Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SearchGenreChipsGrid(
+    genres: List<String> = DefaultSearchGenreChips,
+    onGenreClick: (String) -> Unit,
+    bottomPadding: Dp = 0.dp,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding + 16.dp),
+    ) {
+        searchGenreChipsGridItems(
+            genres = genres,
+            onGenreClick = onGenreClick,
+            animateRows = false,
+        )
     }
 }

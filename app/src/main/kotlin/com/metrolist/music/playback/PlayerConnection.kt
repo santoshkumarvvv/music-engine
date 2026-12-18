@@ -363,6 +363,11 @@ class PlayerConnection(
                     castHandler.play()
                 }
             } else {
+                if (player.playWhenReady) {
+                    service.recordPausedPosition()
+                } else {
+                    service.restorePausedPositionIfReset()
+                }
                 player.togglePlayPause()
             }
         } catch (e: Exception) {
@@ -379,6 +384,7 @@ class PlayerConnection(
             if (castHandler?.isCasting?.value == true) {
                 castHandler.play()
             } else {
+                service.restorePausedPositionIfReset()
                 if (player.playbackState == Player.STATE_IDLE) {
                     player.prepare()
                 }
@@ -398,6 +404,7 @@ class PlayerConnection(
             if (castHandler?.isCasting?.value == true) {
                 castHandler.pause()
             } else {
+                service.recordPausedPosition()
                 player.playWhenReady = false
             }
         } catch (e: Exception) {

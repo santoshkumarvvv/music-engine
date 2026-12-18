@@ -122,7 +122,7 @@ internal fun IrideAnchoredSongMenu(
         controlsBottom = controlsBottom,
         footerTop = windowSize.height - footerHeight,
         margin = margin,
-        horizontalMargin = with(density) { IrideFolio.HorizontalPadding.roundToPx() },
+        horizontalMargin = with(density) { minOf(IrideFolio.HorizontalPadding, IrideFolio.SongRowHorizontalPadding).roundToPx() },
     )
     if (viewport.width <= 0 || viewport.height <= 0) return
     val anchor = anchorBounds?.let {
@@ -168,7 +168,7 @@ internal fun IrideAnchoredSongMenu(
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = focusable),
+        properties = PopupProperties(focusable = focusable, clippingEnabled = false),
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.textPrimary) {
             Box(

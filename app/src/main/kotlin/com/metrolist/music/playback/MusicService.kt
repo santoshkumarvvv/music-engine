@@ -295,6 +295,7 @@ class MusicService :
     private var isPausedByVolumeMute = false
 
     private var switchingVideoEdition = false
+    private val pausedTrackPositions = android.util.LruCache<String, Long>(24)
     private var crossfadeEnabled = false
     private var crossfadeDuration = 5000f
     private var crossfadeGapless = true
@@ -1339,6 +1340,9 @@ class MusicService :
                     saveQueueToDisk()
                 }
                 val currentMetadata = player.currentMediaItem?.metadata
+                if (player.isPlaying && player.currentPosition > 0) {
+                    recordPausedPosition()
+                }
                 if (currentMetadata?.isEpisode == true && player.isPlaying && player.currentPosition > 0) {
                     previousEpisodePosition = player.currentPosition
                     saveEpisodePosition(currentMetadata.id, player.currentPosition)
@@ -1542,9 +1546,10 @@ class MusicService :
         retryJob?.cancel()
 
         if (player.currentMediaItem != null) {
-            if (retryCount > 3) {
-                Timber.tag(TAG).d("Retry count > 3, attempting to refresh stream URL")
-                val currentPosition = player.currentPosition
+            val currentPosition = player.currentPosition.takeIf { it > 0L }
+                ?: savedPausedPositionFor(player.currentMediaItem?.mediaId)
+            if (retryCount > 3 || currentPosition > 0L) {
+                Timber.tag(TAG).d("Retry restoring position ${currentPosition}ms")
                 player.seekTo(player.currentMediaItemIndex, currentPosition)
             }
             player.prepare()
@@ -1685,6 +1690,7 @@ class MusicService :
 
         finiteQueueLoadJob?.cancel()
         finiteQueueLoadJob = null
+        pausedTrackPositions.evictAll()
         queuePlaybackRequested = playWhenReady
         currentQueue = queue
         queueTitle = null
@@ -2491,6 +2497,41 @@ class MusicService :
      * Save podcast episode playback position to database.
      * Only saves if the item is an episode and position is meaningful (> 3 seconds).
      */
+    fun recordPausedPosition(positionOverride: Long? = null) {
+        if (!::player.isInitialized) return
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        val pos = positionOverride ?: player.currentPosition
+        if (pos <= 0L) return
+        pausedTrackPositions.put(mediaId, pos)
+        videoPlayback.canonicalTrackId(mediaId)?.takeIf { it != mediaId }?.let {
+            pausedTrackPositions.put(it, pos)
+        }
+    }
+
+    private fun savedPausedPositionFor(mediaId: String?): Long {
+        mediaId ?: return 0L
+        pausedTrackPositions.get(mediaId)?.takeIf { it > 0L }?.let { return it }
+        return videoPlayback.canonicalTrackId(mediaId)?.let { pausedTrackPositions.get(it) } ?: 0L
+    }
+
+    private fun clearSavedPausedPosition(mediaId: String?) {
+        mediaId ?: return
+        pausedTrackPositions.remove(mediaId)
+        videoPlayback.canonicalTrackId(mediaId)?.let { pausedTrackPositions.remove(it) }
+    }
+
+    fun restorePausedPositionIfReset() {
+        if (!::player.isInitialized) return
+        val item = player.currentMediaItem ?: return
+        val mediaId = item.mediaId
+        val savedPos = savedPausedPositionFor(mediaId)
+        if (savedPos > 0L && player.currentPosition <= 500L &&
+            (videoPlayback.state.value.isVideo || videoPlayback.isVideoItem(item) || savedPos > 1000L)
+        ) {
+            player.seekTo(savedPos)
+        }
+    }
+
     private fun saveEpisodePosition(
         episodeId: String,
         positionMs: Long,
@@ -2702,6 +2743,7 @@ class MusicService :
         }
 
         if (!playWhenReady) {
+            recordPausedPosition()
             val currentMetadata = player.currentMediaItem?.metadata
             if (currentMetadata?.isEpisode == true && player.currentPosition > 0) {
                 saveEpisodePosition(currentMetadata.id, player.currentPosition)
@@ -2710,6 +2752,7 @@ class MusicService :
         }
 
         if (playWhenReady) {
+            restorePausedPositionIfReset()
             setupLoudnessEnhancer()
         }
     }
@@ -2722,6 +2765,8 @@ class MusicService :
                 Player.EVENT_PLAYBACK_STATE_CHANGED,
                 Player.EVENT_PLAY_WHEN_READY_CHANGED,
                 Player.EVENT_IS_PLAYING_CHANGED,
+                Player.EVENT_TIMELINE_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
             )
         ) {
             scheduleCrossfade()
@@ -3182,7 +3227,7 @@ class MusicService :
 
                     val currentIndex = player.currentMediaItemIndex
                     if (currentIndex != C.INDEX_UNSET) {
-                        val currentPosition = player.currentPosition
+                        val currentPosition = player.currentPosition.takeIf { it > 0L } ?: savedPausedPositionFor(mediaId)
                         player.seekTo(currentIndex, currentPosition)
                         player.prepare()
 
@@ -3216,7 +3261,7 @@ class MusicService :
             scope.launch {
                 performAggressiveCacheClear(mediaId)
 
-                val currentPosition = player.currentPosition
+                val currentPosition = player.currentPosition.takeIf { it > 0L } ?: savedPausedPositionFor(mediaId)
                 val currentIndex = player.currentMediaItemIndex
 
                 delay(RETRY_DELAY_MS)
@@ -3249,7 +3294,7 @@ class MusicService :
 
                 delay(RETRY_DELAY_MS * 2)
 
-                val currentPosition = player.currentPosition
+                val currentPosition = player.currentPosition.takeIf { it > 0L } ?: savedPausedPositionFor(mediaId)
                 val currentIndex = player.currentMediaItemIndex
                 player.seekTo(currentIndex, currentPosition)
                 player.prepare()
@@ -3283,7 +3328,7 @@ class MusicService :
             scope.launch {
                 delay(RETRY_DELAY_MS)
 
-                val currentPosition = player.currentPosition
+                val currentPosition = player.currentPosition.takeIf { it > 0L } ?: savedPausedPositionFor(mediaId)
                 val currentIndex = player.currentMediaItemIndex
                 player.seekTo(currentIndex, currentPosition)
                 player.prepare()
@@ -4099,6 +4144,12 @@ class MusicService :
             vocalState.update { it.copy(audioReady = ready) }
         }
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            val mediaId = player.currentMediaItem?.mediaId
+            if (newPosition.positionMs <= 500L) {
+                clearSavedPausedPosition(mediaId)
+            } else {
+                recordPausedPosition(newPosition.positionMs)
+            }
             cancelActiveDissolve()
             scheduleCrossfade()
         }
@@ -4189,6 +4240,7 @@ class MusicService :
 
     fun playQueueItem(index: Int) {
         if (index !in 0 until player.mediaItemCount) return
+        clearSavedPausedPosition(player.getMediaItemAt(index).mediaId)
         if (!tryManualDissolve(null, index, 0, true)) {
             player.seekToDefaultPosition(index)
             if (player.playbackState == STATE_IDLE || player.playbackState == Player.STATE_ENDED) player.prepare()
@@ -4226,13 +4278,17 @@ class MusicService :
     private fun scheduleCrossfade() {
         crossfadeTriggerJob?.cancel()
         crossfadeTriggerJob = null
+        val trackDurationMs = if (::player.isInitialized) {
+            player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+                ?: (player.currentMediaItem?.metadata?.duration?.takeIf { it > 0 }?.let { it * 1000L } ?: C.TIME_UNSET)
+        } else C.TIME_UNSET
         if (!::player.isInitialized || !player.isPlaying || isCrossfading ||
             videoPlayback.state.value.isVideo || reveriePreviewOwners > 0 || karaokeRequested ||
-            !crossfadeEnabled || player.duration == C.TIME_UNSET || player.duration <= crossfadeDuration) return
+            !crossfadeEnabled || trackDurationMs == C.TIME_UNSET || trackDurationMs <= crossfadeDuration) return
         if (crossfadeGapless && isNextItemGapless()) return
         if (!player.hasNextMediaItem() && player.repeatMode != REPEAT_MODE_ONE) return
 
-        val triggerTime = player.duration - crossfadeDuration.toLong()
+        val triggerTime = trackDurationMs - crossfadeDuration.toLong()
         val delayMs = ((triggerTime - player.currentPosition).coerceAtLeast(0) /
             player.playbackParameters.speed).toLong()
 
@@ -4303,6 +4359,8 @@ class MusicService :
     private suspend fun switchVideoEdition(item: MediaItem, targetDuration: Long, onCommit: () -> Unit) {
         val outgoing = player
         val expected = outgoing.currentMediaItem ?: return
+        val basePosition = outgoing.currentPosition.takeIf { it > 0L } ?: savedPausedPositionFor(expected.mediaId)
+        val initialSeek = proportionalVideoPosition(basePosition, outgoing.duration, targetDuration)
         val incoming = createExoPlayer()
         var adopted = false
         try {
@@ -4310,7 +4368,7 @@ class MusicService :
             incoming.setOffloadEnabled(false)
             incoming.skipSilenceEnabled = false
             incoming.playbackParameters = outgoing.playbackParameters
-            incoming.setMediaItem(item, proportionalVideoPosition(outgoing.currentPosition, outgoing.duration, targetDuration))
+            incoming.setMediaItem(item, initialSeek)
             incoming.prepare()
             suspend fun awaitReady() {
                 kotlinx.coroutines.withTimeout(20_000) {
@@ -4323,7 +4381,8 @@ class MusicService :
             }
             awaitReady()
             if (player !== outgoing || outgoing.currentMediaItem != expected) return
-            incoming.seekTo(proportionalVideoPosition(outgoing.currentPosition, outgoing.duration, targetDuration))
+            val finalBasePosition = outgoing.currentPosition.takeIf { it > 0L } ?: basePosition
+            incoming.seekTo(proportionalVideoPosition(finalBasePosition, outgoing.duration, targetDuration))
             awaitReady()
             if (player !== outgoing || outgoing.currentMediaItem != expected) return
             crossfadeTriggerJob?.cancel()
@@ -4409,10 +4468,10 @@ class MusicService :
             scope.launch {
                 val duration = fadeDuration.toLong()
                 runPlaybackDissolve(duration, isPlaying = { nextPlayer.isPlaying }) { progress ->
-                    val fadeIn = playbackFadeInGain(progress)
+                    val angle = progress.coerceIn(0f, 1f) * (kotlin.math.PI.toFloat() / 2f)
                     val volume = calculateEffectiveVolume()
-                    nextPlayer.volume = volume * fadeIn
-                    currentPlayer.volume = volume * (1f - fadeIn)
+                    nextPlayer.volume = volume * kotlin.math.sin(angle)
+                    currentPlayer.volume = volume * kotlin.math.cos(angle)
                 }
                 if (player === nextPlayer && fadingPlayer === currentPlayer) {
                     cleanupCrossfade()

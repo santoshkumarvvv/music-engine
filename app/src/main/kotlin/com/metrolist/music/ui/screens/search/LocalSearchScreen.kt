@@ -56,6 +56,8 @@ import com.metrolist.music.ui.component.ArtistListItem
 import com.metrolist.music.ui.component.ChipsRow
 import com.metrolist.music.ui.component.EmptyPlaceholder
 import com.metrolist.music.ui.component.IridePageLayout
+import com.metrolist.music.ui.component.searchGenreChipsGridItems
+import com.metrolist.music.ui.component.DefaultSearchGenreChips
 import com.metrolist.music.ui.component.LibraryListPage
 import com.metrolist.music.ui.component.LibraryPageMenuAction
 import com.metrolist.music.ui.component.SongMenuIconButton
@@ -87,6 +89,7 @@ fun LocalSearchScreen(
     onScrollChanged: (Boolean) -> Unit = {},
     pageMenuSections: List<List<LibraryPageMenuAction>> = emptyList(),
     lazyListState: LazyListState = rememberLazyListState(),
+    onSelectGenre: ((String) -> Unit)? = null,
     viewModel: LocalSearchViewModel = hiltViewModel(),
 ) {
     val queueSearchedSongsStr = stringResource(R.string.queue_searched_songs)
@@ -172,6 +175,12 @@ fun LocalSearchScreen(
         ) {
             item(key = "search_header") { header() }
             item(key = "local_search_chips") { chipsRow() }
+            if (query.isBlank() && onSelectGenre != null) {
+                searchGenreChipsGridItems(
+                    genres = DefaultSearchGenreChips,
+                    onGenreClick = onSelectGenre,
+                )
+            }
             localSearchResultItems(
                 result = result,
                 navController = navController,

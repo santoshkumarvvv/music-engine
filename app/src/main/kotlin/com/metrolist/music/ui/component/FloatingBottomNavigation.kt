@@ -155,10 +155,12 @@ fun FloatingBottomNavigation(
     if (!visible) return
     var panelBounds by remember { mutableStateOf<Rect?>(null) }
     val cornerInfo = rememberDeviceCornerInfo()
+    val dockEdgeInset = irideBottomDockEdgeInset()
     val panelShape = rememberDeviceMatchedBottomPanelShape(
-        horizontalPadding = IrideFolio.HorizontalPadding,
+        horizontalPadding = dockEdgeInset,
         additionalBottomSpacing = 0.dp,
         topRadius = 0.dp,
+        bottomSpacing = dockEdgeInset,
         panelBoundsOnScreen = panelBounds,
         fallbackBottomRadius = IrideFolio.ControlsCornerRadius,
         simpleOutline = true,
@@ -238,7 +240,7 @@ fun FloatingBottomNavigation(
                 }
             },
     ) {
-        val contentWidthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
+        val contentWidthPx = constraints.maxWidth
         // Layout and drawing share integer edges so weighted rounding cannot shift the highlight.
         val tabEdges = remember(contentWidthPx, navigationItems.size) {
             IntArray(navigationItems.size + 1) { index ->
@@ -249,7 +251,7 @@ fun FloatingBottomNavigation(
         val indicatorInsetPx = with(density) { BottomDockSelectionInset.roundToPx().toFloat() }
         val contentInsetPx = with(density) { IrideMiniPlayerContentInset.roundToPx().toFloat() }
         val selectionRadius = IrideFolio.ControlsCornerRadius - IrideMiniPlayerContentInset - BottomDockSelectionInset
-        val contentHeightPx = with(density) { maxHeight.roundToPx().toFloat() }
+        val contentHeightPx = constraints.maxHeight.toFloat()
         val selectionRadiusPx = with(density) { selectionRadius.toPx() }
         val selectionClip = remember(panelShape, contentWidthPx, contentHeightPx, contentInsetPx, indicatorInsetPx, selectionRadiusPx, layoutDirection, density) {
             val outline = panelShape.createOutline(
@@ -275,10 +277,10 @@ fun FloatingBottomNavigation(
                 Path().apply {
                     addRoundRect(
                         RoundRect(
-                            0f,
-                            0f,
-                            contentWidthPx.toFloat(),
-                            contentHeightPx,
+                            indicatorInsetPx,
+                            indicatorInsetPx,
+                            (contentWidthPx.toFloat() - indicatorInsetPx).coerceAtLeast(indicatorInsetPx),
+                            (contentHeightPx - indicatorInsetPx).coerceAtLeast(indicatorInsetPx),
                             CornerRadius(selectionRadiusPx),
                             CornerRadius(selectionRadiusPx),
                             CornerRadius(selectionRadiusPx),

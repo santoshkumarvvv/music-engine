@@ -125,6 +125,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -1390,8 +1392,10 @@ fun BottomSheetPlayer(
                     ) { panelState ->
                         val show = panelState != "none"
                         if (!show) {
+                            var moreAnchorBounds by remember { mutableStateOf<Rect?>(null) }
                             FilledIconButton(
                                 onClick = {
+                                    menuState.pointerAnchor = moreAnchorBounds
                                     menuState.show(anchored = true) {
                                         PlayerMenu(
                                             mediaMetadata = mediaMetadata,
@@ -1419,7 +1423,7 @@ fun BottomSheetPlayer(
                                         containerColor = textButtonColor,
                                         contentColor = iconButtonColor,
                                     ),
-                                modifier = Modifier.size(42.dp),
+                                modifier = Modifier.size(42.dp).onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.more_horiz),
