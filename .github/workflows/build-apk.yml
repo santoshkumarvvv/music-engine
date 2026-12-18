@@ -75,12 +75,17 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
-          "$BUILD_TOOLS/dexdump" -d mikasa-starsound-ultimate.apk > /tmp/dexdump.txt
-          awk '/Class descriptor.*MusicPlayerController/{flag=1; print; next} /Class descriptor/{flag=0} flag{print}' /tmp/dexdump.txt > /tmp/mpc_dex.txt
-          grep -E "invoke-static.*(Ljava/lang/Math;->(sin|cos)|Lkotlin/math/MathKt)" /tmp/mpc_dex.txt | head -n 20
-          grep -qE "Ljava/lang/Math;->sin|MathKt.*sin|invoke-static.*sin" /tmp/mpc_dex.txt
-          grep -qE "Ljava/lang/Math;->cos|MathKt.*cos|invoke-static.*cos" /tmp/mpc_dex.txt
-          rm -f /tmp/dexdump.txt /tmp/mpc_dex.txt
+          rm -rf /tmp/dex_check && mkdir -p /tmp/dex_check
+          unzip -q mikasa-starsound-ultimate.apk "classes*.dex" -d /tmp/dex_check
+          for f in /tmp/dex_check/classes*.dex; do
+            "$BUILD_TOOLS/dexdump" -d "$f" >> /tmp/dex_check/all.txt
+          done
+          awk '/Class descriptor.*MusicPlayerController/{flag=1; print; next} /Class descriptor/{flag=0} flag{print}' /tmp/dex_check/all.txt > /tmp/dex_check/mpc.txt
+          wc -l /tmp/dex_check/mpc.txt
+          grep -E "Ljava/lang/Math;->(sin|cos)|MathKt" /tmp/dex_check/mpc.txt || true
+          grep -qE "Ljava/lang/Math;->sin|MathKt.*sin" /tmp/dex_check/mpc.txt
+          grep -qE "Ljava/lang/Math;->cos|MathKt.*cos" /tmp/dex_check/mpc.txt
+          rm -rf /tmp/dex_check
 
       - name: Generate SHA-256 Checksum and Publish Latest Release
         env:
