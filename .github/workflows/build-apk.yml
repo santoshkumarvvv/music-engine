@@ -54,7 +54,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.45 -PversionCode=45
+          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.46 -PversionCode=46
           ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*-release*.apk mikasa-starsound-ultimate.apk
           ls -lh mikasa-starsound-ultimate.apk
@@ -71,6 +71,17 @@ jobs:
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
 
+      - name: Verify Crossfade Sin/Cos Math in Compiled DEX
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/dexdump" -d mikasa-starsound-ultimate.apk > /tmp/dexdump.txt
+          awk '/Class descriptor.*MusicPlayerController/{flag=1; print; next} /Class descriptor/{flag=0} flag{print}' /tmp/dexdump.txt > /tmp/mpc_dex.txt
+          grep -E "invoke-static.*(Ljava/lang/Math;->(sin|cos)|Lkotlin/math/MathKt)" /tmp/mpc_dex.txt | head -n 20
+          grep -qE "Ljava/lang/Math;->sin|MathKt.*sin|invoke-static.*sin" /tmp/mpc_dex.txt
+          grep -qE "Ljava/lang/Math;->cos|MathKt.*cos|invoke-static.*cos" /tmp/mpc_dex.txt
+          rm -f /tmp/dexdump.txt /tmp/mpc_dex.txt
+
       - name: Generate SHA-256 Checksum and Publish Latest Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -78,15 +89,12 @@ jobs:
           set -euo pipefail
           sha256sum mikasa-starsound-ultimate.apk > mikasa-starsound-ultimate.apk.sha256
           cat mikasa-starsound-ultimate.apk.sha256
-          TAG="v1.0.45"
-          NOTES="Mikasa (v1.0.45) on branch iride-verbatim. Restores the 3-tab filled dark pill bottom navigation dock (Home, Library, Search) directly under the mini player on every screen while keeping v1.0.42 engine byte-identical."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 --clobber
-            gh release edit "$TAG" --title "Mikasa (v1.0.45)" --notes "$NOTES" --latest
-          else
-            gh release create "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 \
-              --target iride-verbatim \
-              --title "Mikasa (v1.0.45)" \
-              --notes "$NOTES" \
-              --latest
-          fi
+          TAG="v1.0.46"
+          NOTES="Crossfade fixed with equal-power volume ramp, null-safe duration handling, ten-second buffer wait, single MediaSession rebuild, plus three-tab bottom dock."
+          gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
+          git push origin --delete "$TAG" >/dev/null 2>&1 || true
+          gh release create "$TAG" mikasa-starsound-ultimate.apk mikasa-starsound-ultimate.apk.sha256 \
+            --target iride-verbatim \
+            --title "Mikasa v1.0.46" \
+            --notes "$NOTES" \
+            --latest
