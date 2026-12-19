@@ -433,16 +433,22 @@ object MusicPlayerController {
                     playbackQueue.addAll(switchToSection)
                 }
                 if (nextQueueIndex !in playbackQueue.indices) {
-                    isCrossfading = false
                     return@launch
                 }
 
                 val nextTrack = playbackQueue[nextQueueIndex]
-                val resolved = withContext(Dispatchers.IO) {
-                    InnerTubeEngine.player(
-                        videoId = nextTrack.videoId,
-                        trackTitle = nextTrack.title,
-                    )
+                // 15-second stream resolution timeout, separate from the STATE_READY buffer wait
+                val resolved = withTimeoutOrNull(15_000L) {
+                    withContext(Dispatchers.IO) {
+                        InnerTubeEngine.player(
+                            videoId = nextTrack.videoId,
+                            trackTitle = nextTrack.title,
+                        )
+                    }
+                }
+                if (resolved == null) {
+                    Log.e("ERROR", "Crossfade stream resolution timed out after 15000ms for ${nextTrack.title}")
+                    return@launch
                 }
                 StreamSessionRegistry.register(nextTrack.videoId, resolved)
 
@@ -471,8 +477,8 @@ object MusicPlayerController {
                     val stepDelayMs = CROSSFADE_DURATION_MS / CROSSFADE_STEPS
                     for (step in 1..CROSSFADE_STEPS) {
                         val t = step.toFloat() / CROSSFADE_STEPS
-                        incoming.volume = sin(t * PI.toFloat() / 2f).coerceIn(0f, 1f)
-                        outgoing.volume = cos(t * PI.toFloat() / 2f).coerceIn(0f, 1f)
+                        incoming.volume = sin(t * PI.toFloat() / 2f)
+                        outgoing.volume = cos(t * PI.toFloat() / 2f)
                         delay(stepDelayMs)
                     }
 
