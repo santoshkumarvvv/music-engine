@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +30,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.math.PI
@@ -176,7 +179,11 @@ object MusicPlayerController {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (owner !== activePlayer) return
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !isResolvingTransition && !isCrossfading) {
+            if (isCrossfading) {
+                Log.d(TAG, "onMediaItemTransition: consumed while crossfading")
+                return
+            }
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !isResolvingTransition) {
                 Log.d(TAG, "onMediaItemTransition(AUTO): auto-advancing to next track")
                 playNextInQueue(autoAdvance = true)
             }
@@ -253,14 +260,33 @@ object MusicPlayerController {
                         player.isPlaying &&
                         !isCrossfading &&
                         !isResolvingTransition &&
-                        ((durKnown && dur >= MIN_TRACK_DURATION_FOR_CROSSFADE_MS) || (!durKnown && pos > 30_000L)) &&
                         crossfadeTriggeredForVideoId != currentTrack.videoId
                     ) {
+                        val crossfadeWindowMs = CROSSFADE_DURATION_MS + 500L
+                        val estimatedDurationMs = if (durKnown) {
+                            dur
+                        } else {
+                            val parts = currentTrack.duration.trim().split(":")
+                            when (parts.size) {
+                                2 -> {
+                                    val m = parts[0].toLongOrNull()
+                                    val s = parts[1].toLongOrNull()
+                                    if (m != null && s != null) (m * 60L + s) * 1000L else 0L
+                                }
+                                3 -> {
+                                    val h = parts[0].toLongOrNull()
+                                    val m = parts[1].toLongOrNull()
+                                    val s = parts[2].toLongOrNull()
+                                    if (h != null && m != null && s != null) (h * 3600L + m * 60L + s) * 1000L else 0L
+                                }
+                                else -> 0L
+                            }
+                        }
                         val shouldTrigger = if (durKnown) {
                             val remainingMs = dur - pos
-                            remainingMs in 1L..(CROSSFADE_DURATION_MS + 400L)
+                            dur > crossfadeWindowMs && remainingMs > 0L && remainingMs < crossfadeWindowMs
                         } else {
-                            true
+                            estimatedDurationMs > crossfadeWindowMs && pos > (estimatedDurationMs - crossfadeWindowMs)
                         }
                         if (shouldTrigger) {
                             val nextTarget = peekNextTrackIndex()
@@ -400,7 +426,7 @@ object MusicPlayerController {
         crossfadeJob?.cancel()
         isCrossfading = true
 
-        crossfadeJob = scope.launch {
+        crossfadeJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (switchToSection != null && switchToSection.isNotEmpty()) {
                     playbackQueue.clear()
@@ -427,16 +453,19 @@ object MusicPlayerController {
                 incoming.prepare()
                 incoming.play()
 
-                // Wait briefly until incoming buffer is ready before starting the 3s ramp (up to 10s cap)
-                var waitedMs = 0L
-                while (incoming.playbackState == Player.STATE_BUFFERING && waitedMs < 10_000L) {
-                    delay(100L)
-                    waitedMs += 100L
-                }
+                // Wait for incoming to reach STATE_READY (no 10s buffer cap; 15s hard timeout)
+                val ready = withTimeoutOrNull(15_000L) {
+                    while (incoming.playbackState != Player.STATE_READY && incoming.playbackState != Player.STATE_ENDED) {
+                        delay(50L)
+                    }
+                    incoming.playbackState == Player.STATE_READY
+                } ?: false
 
-                val timedOut = waitedMs >= 10_000L
-                if (timedOut) {
+                if (!ready) {
+                    // Hard timeout or stalled stream: skip crossfade, gapless handoff with 200ms silence pad
                     outgoing.stop()
+                    outgoing.clearMediaItems()
+                    delay(200L)
                     incoming.volume = 1f
                 } else {
                     val stepDelayMs = CROSSFADE_DURATION_MS / CROSSFADE_STEPS
@@ -449,10 +478,10 @@ object MusicPlayerController {
 
                     incoming.volume = 1f
                     outgoing.stop()
+                    outgoing.clearMediaItems()
                 }
-                outgoing.clearMediaItems()
                 outgoing.volume = 1f
-                // Swap active/standby pointers, clear trigger guard, and rebind MediaSession once after ramp cleanup
+                // Swap active/standby pointers, clear trigger guard, and rebind MediaSession once after outgoing stops
                 currentQueueIndex = nextQueueIndex
                 activePlayer = incoming
                 standbyPlayer = outgoing
@@ -472,15 +501,19 @@ object MusicPlayerController {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e("ERROR", "Crossfade transition failed: ${e.message}", e)
-                outgoing.volume = 1f
                 incoming.stop()
+                incoming.clearMediaItems()
                 incoming.volume = 1f
+                outgoing.volume = 1f
                 activePlayer = outgoing
                 standbyPlayer = incoming
             } finally {
-                isCrossfading = false
+                if (currentCoroutineContext()[Job] === crossfadeJob) {
+                    isCrossfading = false
+                }
             }
         }
+        crossfadeJob?.start()
     }
 
     private fun cancelCrossfade() {
