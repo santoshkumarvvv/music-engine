@@ -62,6 +62,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
           ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.106 -PversionCode=106
+          ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*-release*.apk app-release.apk
           ls -lh app-release.apk
 
@@ -69,35 +70,28 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
-          BADGING_OUT="$("$BUILD_TOOLS/aapt2" dump badging app-release.apk)"
-          printf '%s
-' "$BADGING_OUT" | sed -n '1,20p'
-          VERIFY_OUT="$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs app-release.apk)"
-          printf '%s
-' "$VERIFY_OUT"
-          printf '%s
-' "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
-          printf '%s
-' "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
-          printf '%s
-' "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
+          "$BUILD_TOOLS/aapt2" dump badging app-release.apk > /tmp/apk_badging.txt
+          sed -n '1,20p' /tmp/apk_badging.txt
+          grep -E "application-icon" /tmp/apk_badging.txt || true
+
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs app-release.apk > /tmp/apk_verify.txt
+          cat /tmp/apk_verify.txt
+          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" /tmp/apk_verify.txt
+          grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" /tmp/apk_verify.txt
+          grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4" /tmp/apk_verify.txt
+
           echo "=== CHECK CUSTOM RESOURCES IN APK ==="
-          RES_OUT="$("$BUILD_TOOLS/aapt2" dump resources app-release.apk)"
-          printf '%s
-' "$RES_OUT" | grep -q "drawable/app_logo"
-          printf '%s
-' "$RES_OUT" | grep -q "animator/splash_eye_blink"
-          printf '%s
-' "$RES_OUT" | grep -q "drawable/home_film_grain"
-          printf '%s
-' "$RES_OUT" | grep -q "layout/widget_music_player"
-          printf '%s
-' "$RES_OUT" | grep -q "layout/widget_turntable"
-          printf '%s
-' "$RES_OUT" | grep -m 25 -E "app_logo|splash_eye_blink|home_film_grain|widget_music_player|widget_turntable|ic_launcher"
-          ZIP_OUT="$(unzip -l app-release.apk)"
-          printf '%s
-' "$ZIP_OUT" | grep -m 30 -E "ic_launcher|app_logo|splash_eye_blink|home_film_grain|widget_music_player|widget_background"
+          "$BUILD_TOOLS/aapt2" dump resources app-release.apk > /tmp/apk_resources.txt
+          grep -q "animator/splash_eye_blink" /tmp/apk_resources.txt
+          grep -q "drawable/app_logo" /tmp/apk_resources.txt
+          grep -q "drawable/home_film_grain" /tmp/apk_resources.txt
+          grep -q "layout/widget_music_player" /tmp/apk_resources.txt
+          grep -q "layout/widget_turntable" /tmp/apk_resources.txt
+          grep -q "mipmap/ic_launcher" /tmp/apk_resources.txt
+          grep -E "app_logo|splash_eye_blink|home_film_grain|widget_music_player|widget_turntable|ic_launcher" /tmp/apk_resources.txt | sed -n '1,30p' || true
+
+          unzip -l app-release.apk > /tmp/apk_zip.txt
+          grep -E "ic_launcher|app_logo|splash_eye_blink|home_film_grain|widget_music_player|widget_turntable|widget_background" /tmp/apk_zip.txt | sed -n '1,40p' || true
 
       - name: Upload Verified Release APK Artifact
         uses: actions/upload-artifact@v4
