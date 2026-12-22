@@ -1,9 +1,9 @@
-name: Build Mikasa One Shot APK
+name: Build & Verify Mikasa Final APK
 
 on:
   push:
     branches:
-      - mikasa-one-shot
+      - mikasa-final
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,14 @@ jobs:
             yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
           fi
 
+      - name: Run Unit Tests
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+          echo "=== UNIT TEST XML ==="
+          cat app/build/test-results/testDebugUnitTest/TEST-*.xml
+
       - name: Build Signed Universal Release APK with gradlew
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -53,38 +61,28 @@ jobs:
           trap 'rm -f "$KS_TMP"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
-          chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.42 -PversionCode=42
+          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.106 -PversionCode=106
           ls -la app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/*-release*.apk mikasa-one-shot.apk
-          ls -lh mikasa-one-shot.apk
+          cp app/build/outputs/apk/release/*-release*.apk app-release.apk
+          ls -lh app-release.apk
 
-      - name: Verify Signed Universal APK with aapt2 and apksigner
+      - name: Verify Signed APK Signature & Custom Assets
         run: |
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
-          echo "Using build-tools: $BUILD_TOOLS"
-          "$BUILD_TOOLS/aapt2" dump badging mikasa-one-shot.apk | head -n 15
-          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs mikasa-one-shot.apk)
+          "$BUILD_TOOLS/aapt2" dump badging app-release.apk | head -n 20
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs app-release.apk)
           echo "$VERIFY_OUT"
           echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"
           echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"
           echo "$VERIFY_OUT" | grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4"
+          echo "=== CHECK CUSTOM RESOURCES IN APK ==="
+          "$BUILD_TOOLS/aapt2" dump resources app-release.apk | grep -E "app_logo|splash_eye_blink|home_film_grain|widget_music_player|widget_turntable" | head -n 20
+          unzip -l app-release.apk | grep -E "ic_launcher|app_logo|splash_eye_blink|home_film_grain|widget_music_player|widget_background" | head -n 30
 
-      - name: Publish Mikasa One Shot Release as Latest
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="mikasa-one-shot"
-          NOTES="Mikasa One Shot (version 1.0.42) on branch mikasa-one-shot. Unifies byte-identical v1.0.42 Mikasa engine (InnerTubeEngine, SabrDataSource, MusicPlayerController, MusicPlaybackService, UpdateChecker, MiniPlayerBinder, ai, betterlyrics, constants, data/remote) with Iride's complete UI, DI, ViewModels, Models, Repository, and Discovery layers."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" mikasa-one-shot.apk --clobber
-            gh release edit "$TAG" --title "Mikasa One Shot" --notes "$NOTES" --latest
-          else
-            gh release create "$TAG" mikasa-one-shot.apk \
-              --target mikasa-one-shot \
-              --title "Mikasa One Shot" \
-              --notes "$NOTES" \
-              --latest
-          fi
+      - name: Upload Verified Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikasa-release-v1.0.106
+          path: app-release.apk
+          retention-days: 5
