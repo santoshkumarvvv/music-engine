@@ -150,6 +150,16 @@ class MusicPlaybackService : Service() {
 
     private fun bindMediaSession(player: Player) {
         if (boundPlayer === player && mediaSession != null) return
+        val existingSession = mediaSession
+        if (existingSession != null) {
+            try {
+                existingSession.setPlayer(player)
+                boundPlayer = player
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "In-place MediaSession.setPlayer failed, recreating session: ${e.message}")
+            }
+        }
         releaseMediaSession()
         boundPlayer = player
         try {
@@ -162,7 +172,7 @@ class MusicPlaybackService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             mediaSession = MediaSession.Builder(this, player)
-                .setId("mikasa_session_${System.identityHashCode(player)}")
+                .setId("mikasa_media_session")
                 .setSessionActivity(openAppIntent)
                 .build()
         } catch (e: Exception) {

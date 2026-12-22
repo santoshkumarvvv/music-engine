@@ -40,8 +40,16 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlin.time.ExperimentalTime
 
 data class HomeSectionData(
     val header: String,
@@ -84,6 +92,7 @@ data class ResolvedStream(
     val bitrate: Int?,
     val sabrBootstrap: SabrBootstrap? = null,
     val contentLengthBytes: Long? = null,
+    val expiresAtEpochMs: Long? = null,
 )
 
 data class ArtistPageData(
@@ -190,10 +199,48 @@ object InnerTubeEngine {
         isLenient = true
     }
 
+    private const val STREAM_CACHE_CAPACITY = 24
+    private const val STREAM_EXPIRY_SAFETY_MARGIN_MS = 60_000L
+    private const val ATTESTATION_RETRY_WINDOW_MS = 60_000L
+    private const val INITIAL_EMA_RESOLVE_MS = 3_000L
+
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prewarmStarted = AtomicBoolean(false)
+    private val cacheLock = Any()
+    private val resolvedStreamCache = object : LinkedHashMap<String, ResolvedStream>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedStream>?): Boolean =
+            size > STREAM_CACHE_CAPACITY
+    }
+    private val inFlightResolves = LinkedHashMap<String, CompletableDeferred<ResolvedStream>>()
+    private val attestationFirstFailureMsByVideo = LinkedHashMap<String, Long>()
+
+    @Volatile
+    private var emaResolveLatencyMs: Long = INITIAL_EMA_RESOLVE_MS
+
     private val playerConfigRepository = DefaultPlayerConfigRepository()
 
     fun attachContext(context: Context) {
         playerConfigRepository.attachContext(context)
+        if (prewarmStarted.compareAndSet(false, true)) {
+            engineScope.launch {
+                runCatching { extractor.prewarm() }
+                    .onFailure { Log.w(TAG, "extractor.prewarm() skipped: ${it.message}") }
+            }
+        }
+    }
+
+    fun averageResolveLatencyMs(): Long = emaResolveLatencyMs
+
+    fun isStreamExpired(stream: ResolvedStream, nowEpochMs: Long = System.currentTimeMillis()): Boolean {
+        val expiresAt = stream.expiresAtEpochMs ?: return false
+        return nowEpochMs + STREAM_EXPIRY_SAFETY_MARGIN_MS >= expiresAt
+    }
+
+    fun invalidateCachedStream(videoId: String) {
+        synchronized(cacheLock) {
+            resolvedStreamCache.remove(videoId)
+        }
+        StreamSessionRegistry.invalidate(videoId)
     }
 
     private val httpClient: HttpClient by lazy {
@@ -210,7 +257,9 @@ object InnerTubeEngine {
     }
 
     val client: InnerTube by lazy {
-        InnerTube(httpClient = httpClient)
+        InnerTube(httpClient = httpClient).apply {
+            useLoginForBrowse = true
+        }
     }
 
     private val configStore: RemotePlayerConfigStore by lazy {
@@ -299,8 +348,94 @@ object InnerTubeEngine {
         )
     }
 
-    @OptIn(ExperimentalSabrApi::class)
+    @OptIn(ExperimentalSabrApi::class, ExperimentalTime::class)
     suspend fun player(videoId: String, trackTitle: String = videoId): ResolvedStream {
+        val nowMs = System.currentTimeMillis()
+        synchronized(cacheLock) {
+            val cached = resolvedStreamCache[videoId]
+            if (cached != null) {
+                if (!isStreamExpired(cached, nowMs)) {
+                    return cached
+                }
+                resolvedStreamCache.remove(videoId)
+            }
+        }
+
+        val joinedDeferred: CompletableDeferred<ResolvedStream>
+        val ownedDeferred: CompletableDeferred<ResolvedStream>?
+        synchronized(cacheLock) {
+            val existing = inFlightResolves[videoId]
+            if (existing != null) {
+                joinedDeferred = existing
+                ownedDeferred = null
+            } else {
+                val created = CompletableDeferred<ResolvedStream>()
+                inFlightResolves[videoId] = created
+                joinedDeferred = created
+                ownedDeferred = created
+            }
+        }
+
+        if (ownedDeferred == null) {
+            return joinedDeferred.await()
+        }
+
+        val startMs = System.currentTimeMillis()
+        val job = engineScope.async {
+            try {
+                val resolved = resolvePlayerUncached(videoId, trackTitle)
+                val elapsedMs = (System.currentTimeMillis() - startMs).coerceIn(100L, 20_000L)
+                emaResolveLatencyMs = ((emaResolveLatencyMs * 7L) + (elapsedMs * 3L)) / 10L
+                synchronized(cacheLock) {
+                    resolvedStreamCache[videoId] = resolved
+                    attestationFirstFailureMsByVideo.remove(videoId)
+                }
+                ownedDeferred.complete(resolved)
+                resolved
+            } catch (t: Throwable) {
+                ownedDeferred.completeExceptionally(t)
+                throw t
+            } finally {
+                synchronized(cacheLock) {
+                    if (inFlightResolves[videoId] === ownedDeferred) {
+                        inFlightResolves.remove(videoId)
+                    }
+                }
+            }
+        }
+        return job.await()
+    }
+
+    private fun isAttestationError(error: Throwable?): Boolean {
+        var cur: Throwable? = error
+        while (cur != null) {
+            val msg = cur.message.orEmpty()
+            if (msg.contains("ATTESTATION", ignoreCase = true) ||
+                msg.contains("poToken", ignoreCase = true) ||
+                msg.contains("LOGIN_REQUIRED", ignoreCase = true)
+            ) {
+                return true
+            }
+            cur = cur.cause
+        }
+        return false
+    }
+
+    private fun withinAttestationRetryWindow(videoId: String): Boolean {
+        val nowMs = System.currentTimeMillis()
+        synchronized(cacheLock) {
+            val firstMs = attestationFirstFailureMsByVideo[videoId]
+            return if (firstMs == null) {
+                attestationFirstFailureMsByVideo[videoId] = nowMs
+                true
+            } else {
+                (nowMs - firstMs) <= ATTESTATION_RETRY_WINDOW_MS
+            }
+        }
+    }
+
+    @OptIn(ExperimentalSabrApi::class, ExperimentalTime::class)
+    private suspend fun resolvePlayerUncached(videoId: String, trackTitle: String): ResolvedStream {
         val hints = ContentHints(wantVideo = false).withStreamCapabilities(
             allowHls = true,
             allowSabr = true,
@@ -311,13 +446,16 @@ object InnerTubeEngine {
         var primaryError: Exception? = null
 
         // Primary path: InnerTubeExtractor (auto client selection + QuackJS cipher solver + SABR support)
+        // Exclude TVHTML5_SAMSUNG to avoid its 4s MAX_PRE_ROLL_WAIT_MS ad-blocking backoff delay.
         try {
             val extracted = extractor.extract(
                 videoId = videoId,
                 hints = hints,
+                excludedClients = setOf("TVHTML5_SAMSUNG"),
                 audioQuality = AudioQuality.HIGH,
             )
             if (extracted != null) {
+                val expiresAtMs = extracted.expiresAt?.toEpochMilliseconds()
                 val sabr = extracted.sabrBootstrap
                 if (sabr != null) {
                     Log.d(
@@ -333,6 +471,7 @@ object InnerTubeEngine {
                         bitrate = extracted.bitrate,
                         sabrBootstrap = sabr,
                         contentLengthBytes = extracted.contentLengthBytes ?: sabr.contentLengthBytes,
+                        expiresAtEpochMs = expiresAtMs,
                     )
                 }
                 if (extracted.audioUrl.startsWith("http", ignoreCase = true)) {
@@ -349,6 +488,7 @@ object InnerTubeEngine {
                         bitrate = extracted.bitrate,
                         sabrBootstrap = null,
                         contentLengthBytes = extracted.contentLengthBytes,
+                        expiresAtEpochMs = expiresAtMs,
                     )
                 }
             }
@@ -356,14 +496,23 @@ object InnerTubeEngine {
             if (e is CancellationException) throw e
             primaryError = e
             Log.e("ERROR", "InnerTubeExtractor primary path failed for '$trackTitle' ($videoId): ${e.message}", e)
+            if (isAttestationError(e) && !withinAttestationRetryWindow(videoId)) {
+                throw IllegalStateException(
+                    "Attestation retry window (60s) exhausted for '$trackTitle' ($videoId): ${e.message}",
+                    e,
+                )
+            }
         }
 
-        // Secondary fallback chain (TVHTML5_SIMPLY_EMBEDDED_PLAYER last; HLS kept as final fallback)
-        val fallbackClients = listOf(
-            YouTubeClient.ANDROID_VR_1_61_48,
-            YouTubeClient.ANDROID_VR_NO_AUTH,
-            YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER,
-        )
+        // Secondary fallback chain: try WEB_REMIX first when authenticated cookies exist, otherwise cookie-less VR/embedded clients
+        val fallbackClients = buildList {
+            if (!client.cookie.isNullOrBlank()) {
+                add(YouTubeClient.WEB_REMIX)
+            }
+            add(YouTubeClient.ANDROID_VR_1_61_48)
+            add(YouTubeClient.ANDROID_VR_NO_AUTH)
+            add(YouTubeClient.TVHTML5_SIMPLY_EMBEDDED_PLAYER)
+        }
         var lastError: Exception? = primaryError
         var hlsFallback: ResolvedStream? = null
 
@@ -371,6 +520,9 @@ object InnerTubeEngine {
             try {
                 val response = client.player(client = ytClient, videoId = videoId)
                 val playerResp: PlayerResponse = response.body()
+                val expiresAtMs = playerResp.streamingData?.expiresInSeconds
+                    ?.takeIf { it > 0 }
+                    ?.let { System.currentTimeMillis() + it * 1000L }
                 val adaptiveAudio = playerResp.streamingData?.adaptiveFormats.orEmpty()
                     .filter { it.mimeType.startsWith("audio/", ignoreCase = true) || it.isAudio }
                     .sortedByDescending { it.bitrate }
@@ -395,6 +547,7 @@ object InnerTubeEngine {
                         mimeType = direct.mimeType,
                         bitrate = direct.bitrate,
                         contentLengthBytes = direct.contentLength,
+                        expiresAtEpochMs = expiresAtMs,
                     )
                 }
 
@@ -427,6 +580,7 @@ object InnerTubeEngine {
                             bitrate = bestAudioFormat.bitrate,
                             sabrBootstrap = sabr,
                             contentLengthBytes = sabr.contentLengthBytes,
+                            expiresAtEpochMs = expiresAtMs,
                         )
                     }
                 }
@@ -442,6 +596,7 @@ object InnerTubeEngine {
                             itag = 0,
                             mimeType = "application/x-mpegURL",
                             bitrate = null,
+                            expiresAtEpochMs = expiresAtMs,
                         )
                     }
                 }
@@ -449,6 +604,9 @@ object InnerTubeEngine {
                 if (e is CancellationException) throw e
                 lastError = e
                 Log.w(TAG, "Fallback client (${ytClient.clientName}) failed for '$trackTitle': ${e.message}")
+                if (isAttestationError(e) && !withinAttestationRetryWindow(videoId)) {
+                    break
+                }
             }
         }
 

@@ -14,7 +14,6 @@ import com.metrolist.innertubex.sabr.ExperimentalSabrApi
 import com.metrolist.innertubex.sabr.SabrAudioStream
 import com.metrolist.innertubex.sabr.SabrBootstrap
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,28 +27,40 @@ import kotlinx.coroutines.runBlocking
  * In-memory registry of active resolved streams (SABR bootstraps + per-stream HTTP headers).
  */
 object StreamSessionRegistry {
-    private val streamsByVideoId = ConcurrentHashMap<String, ResolvedStream>()
-    private val headersByUrl = ConcurrentHashMap<String, Map<String, String>>()
+    private const val MAX_REGISTRY_ENTRIES = 24
+    private val registryLock = Any()
+    private val streamsByVideoId = object : LinkedHashMap<String, ResolvedStream>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedStream>?): Boolean =
+            size > MAX_REGISTRY_ENTRIES
+    }
+    private val headersByUrl = object : LinkedHashMap<String, Map<String, String>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?): Boolean =
+            size > MAX_REGISTRY_ENTRIES
+    }
 
     fun register(videoId: String, stream: ResolvedStream) {
-        streamsByVideoId[videoId] = stream
-        if (stream.url.startsWith("http", ignoreCase = true) && stream.headers.isNotEmpty()) {
-            headersByUrl[stream.url] = stream.headers
-        }
-        // Keep registry bounded so memory stays tiny during long sessions
-        if (streamsByVideoId.size > 24) {
-            val firstKey = streamsByVideoId.keys.firstOrNull { it != videoId }
-            if (firstKey != null) streamsByVideoId.remove(firstKey)
-        }
-        if (headersByUrl.size > 24) {
-            val firstKey = headersByUrl.keys.firstOrNull { it != stream.url }
-            if (firstKey != null) headersByUrl.remove(firstKey)
+        synchronized(registryLock) {
+            streamsByVideoId[videoId] = stream
+            if (stream.url.startsWith("http", ignoreCase = true) && stream.headers.isNotEmpty()) {
+                headersByUrl[stream.url] = stream.headers
+            }
         }
     }
 
-    fun getSabrBootstrap(videoId: String): SabrBootstrap? = streamsByVideoId[videoId]?.sabrBootstrap
+    fun invalidate(videoId: String) {
+        synchronized(registryLock) {
+            val removed = streamsByVideoId.remove(videoId)
+            if (removed != null) {
+                headersByUrl.remove(removed.url)
+            }
+        }
+    }
 
-    fun getHeadersForUrl(url: String): Map<String, String>? = headersByUrl[url]
+    fun getSabrBootstrap(videoId: String): SabrBootstrap? =
+        synchronized(registryLock) { streamsByVideoId[videoId]?.sabrBootstrap }
+
+    fun getHeadersForUrl(url: String): Map<String, String>? =
+        synchronized(registryLock) { headersByUrl[url] }
 }
 
 /**
