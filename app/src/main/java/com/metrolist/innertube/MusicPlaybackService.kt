@@ -153,11 +153,11 @@ class MusicPlaybackService : Service() {
         val existingSession = mediaSession
         if (existingSession != null) {
             try {
-                existingSession.player = player
+                existingSession.setPlayer(player)
                 boundPlayer = player
                 return
             } catch (e: Exception) {
-                Log.w(TAG, "Unable to rebind existing MediaSession player: ${e.message}")
+                Log.w(TAG, "In-place MediaSession.setPlayer failed, recreating session: ${e.message}")
             }
         }
         releaseMediaSession()
@@ -172,7 +172,7 @@ class MusicPlaybackService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             mediaSession = MediaSession.Builder(this, player)
-                .setId("mikasa_session_${System.identityHashCode(player)}")
+                .setId("mikasa_media_session")
                 .setSessionActivity(openAppIntent)
                 .build()
         } catch (e: Exception) {
