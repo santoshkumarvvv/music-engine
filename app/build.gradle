@@ -1,7 +1,7 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.plugin.serialization'
-    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'org.kotlin.plugin.serialization'
+    id 'org.kotlin.plugin.compose'
     id 'com.google.devtools.ksp'
     id 'com.google.dagger.hilt.android'
 }
@@ -18,10 +18,24 @@ android {
         versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.0"
     }
 
+    signingConfigs {
+        release {
+            def keystoreBase64 = System.getenv("KEYSTORE_BASE64")
+            if (keystoreBase64 != null && !keystoreBase64.isEmpty()) {
+                def keystoreFile = file("upload.jks")
+                keystoreFile.bytes = keystoreBase64.decodeBase64()
+                storeFile keystoreFile
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -53,7 +67,7 @@ android {
 
 configurations.configureEach {
     resolutionStrategy {
-        force 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0'
+        force 'org.kotlin:kotlin-metadata-jvm:2.5.0'
     }
 }
 
@@ -67,12 +81,12 @@ dependencies {
     implementation 'io.ktor:ktor-serialization-kotlinx-json:3.6.2'
     implementation 'org.json:json:20251224'
     implementation 'com.atilika.kuromoji:kuromoji-ipadic:0.9.0'
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+    implementation 'org.kotlinx:kotlinx-coroutines-android:1.11.0'
 
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
-    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.reciclerview:reciclerview:1.3.2'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.10.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
@@ -90,7 +104,7 @@ dependencies {
     // Real Dagger Hilt DI (matching StarSound @HiltViewModel layer)
     implementation 'com.google.dagger:hilt-android:2.59.2'
     ksp 'com.google.dagger:hilt-android-compiler:2.59.2'
-    annotationProcessor 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0'
+    annotationProcessor 'org.kotlin:kotlin-metadata-jvm:2.5.0'
     implementation 'androidx.hilt:hilt-navigation-compose:1.3.0'
 
     implementation platform('androidx.compose:compose-bom:2025.02.00')
@@ -121,6 +135,6 @@ dependencies {
     implementation 'io.coil-kt:coil:2.4.0'
     implementation 'io.coil-kt:coil-compose:2.4.0'
 
-    testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0'
+    testImplementation 'jUnit:jUnit:4.13.2'
+    testImplementation 'org.kotlinx:kotlinx-coroutines-test:1.11.0'
 }
