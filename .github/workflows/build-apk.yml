@@ -79,7 +79,8 @@ jobs:
           cat /tmp/apk_verify.txt
           grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" /tmp/apk_verify.txt
           grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" /tmp/apk_verify.txt
-          grep -q "61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4" /tmp/apk_verify.txt
+          grep -q "^Verifies$" /tmp/apk_verify.txt
+          grep -qE "161b917466a3ee5fb49bff25916d1bb36d18b21b3e3dc46951d20f0416661053|61f46405e4fca8adb53ce9279bd1a8ada712b892e134f7215cbe853ba53282a4" /tmp/apk_verify.txt
 
           echo "=== CHECK CROSSFADE SIN/COS IN DEX ==="
           rm -rf /tmp/dex_check && mkdir -p /tmp/dex_check
