@@ -61,18 +61,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.offline.Download
@@ -83,6 +80,7 @@ import coil3.compose.AsyncImage
 import com.iride.innertube.utils.parseCookieString
 import com.metrolist.innertube.BuildConfig
 import com.metrolist.innertube.R
+import com.metrolist.innertube.UpdateChecker
 import com.metrolist.music.LocalDownloadUtil
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
@@ -133,7 +131,6 @@ fun UnifiedSettingsHubScreen(
     initialSection: String? = null,
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
     val homeViewModel: HomeViewModel = hiltViewModel()
@@ -373,7 +370,7 @@ fun UnifiedSettingsHubScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(2.dp))
@@ -412,23 +409,25 @@ fun UnifiedSettingsHubScreen(
             }
         }
 
-        // 2. Spotify Connect Card (Coming soon)
+        // 2. Spotify Connect Card
         item(key = "hub_spotify") {
-            ComingSoonServiceCard(
+            ConnectServiceCard(
                 iconRes = R.drawable.ic_spotify,
                 title = stringResource(R.string.settings_spotify_connect),
                 subtitle = stringResource(R.string.settings_spotify_connect_desc),
-                badgeText = stringResource(R.string.music_import_soon),
+                actionLabel = stringResource(R.string.connect),
+                onClick = { navController.navigate("spotify_import") },
             )
         }
 
-        // 3. Apple Music Connect Card (Coming soon)
+        // 3. Apple Music Connect Card
         item(key = "hub_apple_music") {
-            ComingSoonServiceCard(
+            ConnectServiceCard(
                 iconRes = R.drawable.ic_apple_music,
                 title = stringResource(R.string.settings_apple_music_connect),
                 subtitle = stringResource(R.string.settings_apple_music_connect_desc),
-                badgeText = stringResource(R.string.music_import_soon),
+                actionLabel = stringResource(R.string.connect),
+                onClick = { navController.navigate("apple_music_import") },
             )
         }
 
@@ -802,7 +801,12 @@ fun UnifiedSettingsHubScreen(
                         )
                     }
                     IrideFolioPrimaryButton(
-                        onClick = { mainViewModel.checkForUpdatesManually() },
+                        onClick = {
+                            UpdateChecker.checkOnLaunch(
+                                context = context,
+                                showUpToDateToast = true,
+                            )
+                        },
                         enabled = !isCheckingUpdates,
                         modifier = Modifier.semantics { contentDescription = checkLabel },
                     ) {
@@ -822,11 +826,6 @@ fun UnifiedSettingsHubScreen(
 
         // 7. About Card
         item(key = "hub_about") {
-            val licenseLabel = stringResource(R.string.settings_about_license)
-            val licenseUrl = stringResource(R.string.mikasa_license_url)
-            val repoLabel = stringResource(R.string.settings_about_repo)
-            val repoUrl = stringResource(R.string.mikasa_repo_url)
-
             HubCard {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -863,30 +862,6 @@ fun UnifiedSettingsHubScreen(
                         )
                     }
                 }
-
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = HubCardBorder, thickness = 1.dp)
-                Spacer(Modifier.height(8.dp))
-
-                AboutLinkRow(
-                    iconRes = R.drawable.info,
-                    title = licenseLabel,
-                    subtitle = stringResource(R.string.settings_about_license_desc),
-                    onClick = { uriHandler.openUri(licenseUrl) },
-                )
-
-                HorizontalDivider(
-                    color = HubCardBorder,
-                    thickness = 1.dp,
-                    modifier = Modifier.padding(vertical = 4.dp),
-                )
-
-                AboutLinkRow(
-                    iconRes = R.drawable.github,
-                    title = repoLabel,
-                    subtitle = stringResource(R.string.settings_about_repo_desc),
-                    onClick = { uriHandler.openUri(repoUrl) },
-                )
             }
         }
     }
@@ -913,22 +888,29 @@ private fun HubCard(
 }
 
 @Composable
-private fun ComingSoonServiceCard(
+private fun ConnectServiceCard(
     iconRes: Int,
     title: String,
     subtitle: String,
-    badgeText: String,
+    actionLabel: String,
+    onClick: () -> Unit,
 ) {
     HubCard(
         modifier = Modifier.semantics {
-            contentDescription = "$title, $badgeText"
-            stateDescription = badgeText
+            contentDescription = "$title, $actionLabel"
         }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(FolioShape(12.dp))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = actionLabel,
+                    onClick = onClick,
+                ),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -959,75 +941,13 @@ private fun ComingSoonServiceCard(
                     color = Color.White.copy(alpha = 0.58f),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .clip(FolioShape(999.dp))
-                    .background(Color(0xFF1E1E1E))
-                    .border(1.dp, HubCardBorder, FolioShape(999.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            IrideFolioSecondaryButton(
+                onClick = onClick,
+                modifier = Modifier.semantics { contentDescription = "$title: $actionLabel" },
             ) {
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = IBMPlexMonoFontFamily,
-                        fontSize = 11.sp,
-                    ),
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1,
-                )
+                Text(actionLabel, maxLines = 1)
             }
         }
-    }
-}
-
-@Composable
-private fun AboutLinkRow(
-    iconRes: Int,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(FolioShape(12.dp))
-            .semantics { contentDescription = "$title, $subtitle" }
-            .clickable(
-                role = Role.Button,
-                onClickLabel = title,
-                onClick = onClick,
-            )
-            .padding(vertical = 8.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = Color.White,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
-                color = Color.White.copy(alpha = 0.58f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_iride_arrow_up_right),
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.55f),
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 

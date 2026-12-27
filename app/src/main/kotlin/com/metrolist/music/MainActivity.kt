@@ -8,6 +8,7 @@ package com.metrolist.music
 import com.metrolist.innertube.BuildConfig
 
 import com.metrolist.innertube.R
+import com.metrolist.innertube.UpdateChecker
 
 import com.metrolist.music.ui.component.IrideFolioDialog
 
@@ -520,6 +521,7 @@ class MainActivity : ComponentActivity() {
                 syncUtils = syncUtils,
             )
         }
+        UpdateChecker.checkOnLaunch(this)
     }
 
     /**
