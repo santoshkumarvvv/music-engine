@@ -222,6 +222,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -235,7 +236,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.ObjectInputStream
@@ -375,10 +379,32 @@ class MusicService :
     var queueTitle: String? = null
 
     val currentMediaMetadata = MutableStateFlow<com.metrolist.music.models.MediaMetadata?>(null)
+    private val likeToggleMutex = Mutex()
+    private val _optimisticFavorites = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val optimisticFavorites: StateFlow<Map<String, Boolean>> = _optimisticFavorites.asStateFlow()
     val favoriteSong = combine(currentMediaMetadata, videoPlayback.state) { metadata, state ->
         favoriteMetadataForEdition(metadata, state.mediaId.takeIf { state.isVideo }, state.audioMetadata)
     }.distinctUntilChanged().flatMapLatest { metadata -> database.song(metadata?.id) }
         .stateIn(scope, SharingStarted.Eagerly, null)
+    val isFavorite: StateFlow<Boolean> = combine(
+        currentMediaMetadata,
+        videoPlayback.state,
+        favoriteSong,
+        _optimisticFavorites,
+    ) { metadata, state, song, optimistic ->
+        val targetId = favoriteMetadataForEdition(
+            metadata,
+            state.mediaId.takeIf { state.isVideo },
+            state.audioMetadata,
+        )?.id ?: metadata?.id
+        if (targetId != null && optimistic.containsKey(targetId)) {
+            optimistic[targetId] == true
+        } else if (song?.song?.isEpisode == true) {
+            song.song.inLibrary != null
+        } else {
+            song?.song?.liked == true
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, false)
     private val currentSong =
         currentMediaMetadata
             .flatMapLatest { mediaMetadata ->
@@ -1589,16 +1615,16 @@ class MusicService :
                 CommandButton.Builder()
                     .setDisplayName(
                         getString(
-                            if (favoriteSong.value?.song?.liked == true) {
+                            if (isFavorite.value) {
                                 R.string.action_remove_like
                             } else {
                                 R.string.action_like
                             },
                         ),
                     )
-                    .setIconResId(if (favoriteSong.value?.song?.liked == true) R.drawable.ic_widget_star_nav else R.drawable.ic_widget_star_outline_nav)
+                    .setIconResId(if (isFavorite.value) R.drawable.ic_widget_star_nav else R.drawable.ic_widget_star_outline_nav)
                     .setSessionCommand(CommandToggleLike)
-                    .setEnabled(favoriteSong.value != null)
+                    .setEnabled(currentMediaMetadata.value != null)
                     .build(),
                 CommandButton.Builder()
                     .setDisplayName(getString(if (player.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
@@ -2274,44 +2300,137 @@ class MusicService :
         }
     }
 
+    private fun currentFavoriteFlag(songId: String): Boolean {
+        _optimisticFavorites.value[songId]?.let { return it }
+        val loaded = favoriteSong.value?.takeIf { it.id == songId }?.song
+            ?: currentSong.value?.takeIf { it.id == songId }?.song
+        return if (loaded?.isEpisode == true) loaded.inLibrary != null else loaded?.liked == true
+    }
+
     fun toggleLike() {
+        val playbackMetadata = player.currentMetadata ?: currentMediaMetadata.value ?: return
+        val immediateMetadata = videoPlayback.peekFavoriteMetadata(playbackMetadata)
+        val immediateId = immediateMetadata.id
+        val nextLiked = !currentFavoriteFlag(immediateId)
+        _optimisticFavorites.update { it + (immediateId to nextLiked) }
+        updateNotification()
+        updateWidgetUI(player.isPlaying)
         scope.launch {
-            val playbackMetadata = player.currentMetadata ?: return@launch
-            val favoriteMetadata = videoPlayback.favoriteMetadata(playbackMetadata) ?: return@launch
-            val songToToggle = withContext(Dispatchers.IO) {
-                database.insert(favoriteMetadata)
-                database.song(favoriteMetadata.id).first()
-            }
-            songToToggle?.let { librarySong ->
-                val songEntity = librarySong.song
-
-                if (songEntity.isEpisode) {
-                    toggleEpisodeSaveForLater(songEntity)
-                    return@let
-                }
-
-                val song = songEntity.toggleLike(syncToYouTube = false)
-                database.query {
-                    update(song)
-
-                    if (dataStore.get(AutoDownloadOnLikeKey, false) && song.liked) {
-                        val downloadRequest =
-                            androidx.media3.exoplayer.offline.DownloadRequest
-                                .Builder(song.id, song.id.toUri())
-                                .setCustomCacheKey(song.id)
-                                .setData(song.title.toByteArray())
-                                .build()
-                        androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(
-                            this@MusicService,
-                            ExoDownloadService::class.java,
-                            downloadRequest,
-                            false,
-                        )
+            likeToggleMutex.withLock {
+                val favoriteMetadata = videoPlayback.favoriteMetadata(playbackMetadata) ?: immediateMetadata
+                val targetId = favoriteMetadata.id
+                if (targetId != immediateId) {
+                    _optimisticFavorites.update { map ->
+                        val updated = map.toMutableMap()
+                        updated[targetId] = nextLiked
+                        if (updated[immediateId] == nextLiked) updated.remove(immediateId)
+                        updated
                     }
                 }
-                updateWidgetUI(player.isPlaying)
-                syncUtils.likeSong(song)
+                val persistedSong = withContext(Dispatchers.IO) {
+                    database.insert(favoriteMetadata)
+                    val librarySong = database.song(targetId).first()
+                    if (librarySong == null) {
+                        val fallback = favoriteMetadata.toSongEntity().copy(
+                            liked = nextLiked,
+                            likedDate = if (nextLiked) LocalDateTime.now() else null,
+                            inLibrary = if (nextLiked) LocalDateTime.now() else null,
+                        )
+                        database.upsert(fallback)
+                        fallback
+                    } else if (librarySong.song.isEpisode) {
+                        val updatedEpisode = librarySong.song.copy(
+                            inLibrary = if (nextLiked) librarySong.song.inLibrary ?: LocalDateTime.now() else null,
+                            isEpisode = true,
+                        )
+                        database.update(updatedEpisode)
+                        val setVideoId = if (!nextLiked) database.getSetVideoId(updatedEpisode.id)?.setVideoId else null
+                        syncUtils.saveEpisode(updatedEpisode.id, nextLiked, setVideoId)
+                        updatedEpisode
+                    } else {
+                        val updatedSong = librarySong.song.copy(
+                            liked = nextLiked,
+                            likedDate = if (nextLiked) librarySong.song.likedDate ?: LocalDateTime.now() else null,
+                            inLibrary = if (nextLiked) librarySong.song.inLibrary ?: LocalDateTime.now() else librarySong.song.inLibrary,
+                        )
+                        database.update(updatedSong)
+                        if (dataStore.get(AutoDownloadOnLikeKey, false) && updatedSong.liked) {
+                            val downloadRequest =
+                                androidx.media3.exoplayer.offline.DownloadRequest
+                                    .Builder(updatedSong.id, updatedSong.id.toUri())
+                                    .setCustomCacheKey(updatedSong.id)
+                                    .setData(updatedSong.title.toByteArray())
+                                    .build()
+                            androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(
+                                this@MusicService,
+                                ExoDownloadService::class.java,
+                                downloadRequest,
+                                false,
+                            )
+                        }
+                        syncUtils.likeSong(updatedSong)
+                        updatedSong
+                    }
+                }
                 currentMediaMetadata.value = player.currentMetadata
+                updateNotification()
+                updateWidgetUI(player.isPlaying)
+                withTimeoutOrNull(500L) {
+                    database.song(persistedSong.id).first { row ->
+                        val actual = if (row?.song?.isEpisode == true) row.song.inLibrary != null else row?.song?.liked == true
+                        actual == nextLiked
+                    }
+                }
+                _optimisticFavorites.update { map ->
+                    if (map[targetId] == nextLiked) map - targetId else map
+                }
+            }
+        }
+    }
+
+    fun toggleSongFavorite(songEntity: com.metrolist.music.db.entities.SongEntity) {
+        val songId = songEntity.id
+        val currentFlag = _optimisticFavorites.value[songId]
+            ?: if (songEntity.isEpisode) songEntity.inLibrary != null else songEntity.liked
+        val nextLiked = !currentFlag
+        _optimisticFavorites.update { it + (songId to nextLiked) }
+        updateNotification()
+        updateWidgetUI(player.isPlaying)
+        scope.launch {
+            likeToggleMutex.withLock {
+                val updated = withContext(Dispatchers.IO) {
+                    val fresh = database.song(songId).first()?.song ?: songEntity
+                    if (fresh.isEpisode) {
+                        val ep = fresh.copy(
+                            inLibrary = if (nextLiked) fresh.inLibrary ?: LocalDateTime.now() else null,
+                            isEpisode = true,
+                        )
+                        database.upsert(ep)
+                        val setVideoId = if (!nextLiked) database.getSetVideoId(ep.id)?.setVideoId else null
+                        syncUtils.saveEpisode(ep.id, nextLiked, setVideoId)
+                        ep
+                    } else {
+                        val next = fresh.copy(
+                            liked = nextLiked,
+                            likedDate = if (nextLiked) fresh.likedDate ?: LocalDateTime.now() else null,
+                            inLibrary = if (nextLiked) fresh.inLibrary ?: LocalDateTime.now() else fresh.inLibrary,
+                        )
+                        database.upsert(next)
+                        syncUtils.likeSong(next)
+                        next
+                    }
+                }
+                updateNotification()
+                updateWidgetUI(player.isPlaying)
+                withTimeoutOrNull(500L) {
+                    database.song(updated.id).first { row ->
+                        val actual = if (row?.song?.isEpisode == true) row.song.inLibrary != null else row?.song?.liked == true
+                        actual == nextLiked
+                    }
+                }
+                _optimisticFavorites.update { map ->
+                    if (map[songId] == nextLiked) map - songId else map
+                }
             }
         }
     }
@@ -3905,7 +4024,7 @@ class MusicService :
             }
 
             MusicWidgetReceiver.ACTION_LIKE -> {
-                val currentLiked = favoriteSong.value?.song?.liked == true
+                val currentLiked = isFavorite.value
                 widgetManager.updateLikeButtonOptimistic(!currentLiked)
 
                 scope.launch {
@@ -4048,7 +4167,7 @@ class MusicService :
                 val song = songData?.song
                 val songTitle = song?.title ?: getString(R.string.no_song_playing)
                 val artistName = songData?.artists?.joinToString(", ") { it.name } ?: getString(R.string.tap_to_open)
-                val isLiked = favoriteSong.value?.song?.liked == true
+                val isLiked = isFavorite.value
 
                 widgetManager.updateWidgets(
                     title = songTitle,

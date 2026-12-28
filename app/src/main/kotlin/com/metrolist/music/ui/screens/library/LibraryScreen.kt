@@ -1979,7 +1979,11 @@ fun LibraryMixScreen(
         }
     }
 
-    val likedSongs by viewModel.likedSongs.collectAsState()
+    val rawLikedSongs by viewModel.likedSongs.collectAsState()
+    val optimisticFavorites by playerConnection.optimisticFavorites.collectAsState()
+    val likedSongs = remember(rawLikedSongs, optimisticFavorites) {
+        rawLikedSongs.filter { optimisticFavorites[it.id] != false }
+    }
     val allSongsList = songs.value
     val firstRecentThumbnail = remember(allSongsList) {
         allSongsList.firstOrNull { !it.song.thumbnailUrl.isNullOrBlank() }?.song?.thumbnailUrl
@@ -2031,13 +2035,17 @@ fun LibraryMixScreen(
                     menuSections = emptyList(),
                     actions = {
                         IconButton(
-                            onClick = { navController.navigate("settings_hub") },
+                            onClick = {
+                                navController.navigate("settings_hub") {
+                                    launchSingleTop = true
+                                }
+                            },
                             modifier = Modifier
                                 .size(48.dp)
                                 .semantics { contentDescription = openSettingsLabel },
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.more_vert),
+                                painter = painterResource(R.drawable.settings),
                                 contentDescription = openSettingsLabel,
                                 tint = Color.White,
                             )
@@ -2045,8 +2053,7 @@ fun LibraryMixScreen(
                     },
                     reducedMotion = reducedMotion,
                     listModifier = Modifier
-                        .graphicsLayer { alpha = screenProgress }
-                        .animateContentSize(animationSpec = tween(durationMillis = 220)),
+                        .graphicsLayer { alpha = screenProgress },
                     contentHorizontalPadding = 20.dp,
                     bottomPadding = safeBottomPadding,
                 ) {
@@ -2324,11 +2331,7 @@ fun LibraryMixScreen(
                                 }
                                 IconButton(
                                     onClick = {
-                                        coroutineScope.launch(Dispatchers.IO) {
-                                            database.query {
-                                                update(song.song.toggleLike())
-                                            }
-                                        }
+                                        playerConnection.toggleSongFavorite(song.song)
                                     },
                                     modifier = Modifier
                                         .size(48.dp)

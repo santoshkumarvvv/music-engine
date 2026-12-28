@@ -14,8 +14,8 @@ internal fun favoriteMetadataForEdition(
     audio: MediaMetadata?,
 ): MediaMetadata? {
     current ?: return null
-    if (current.id != videoMediaId) return current.takeUnless { it.isVideoSong }
-    return audio?.takeUnless { it.isVideoSong }
+    if (current.id != videoMediaId) return current.takeUnless { it.isVideoSong } ?: current
+    return audio?.takeUnless { it.isVideoSong } ?: current
 }
 
 internal fun proportionalVideoPosition(position: Long, sourceDuration: Long, targetDuration: Long): Long {

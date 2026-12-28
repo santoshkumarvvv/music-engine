@@ -80,7 +80,7 @@ private fun ServicePlaylistImportScreen(
         picker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/*", "application/zip", "application/x-zip-compressed", "application/octet-stream"))
     }
     val bottom = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-    val browserHeight = (LocalConfiguration.current.screenHeightDp * 0.65f).dp.coerceIn(380.dp, 640.dp)
+
     IridePageFrame(
         title = stringResource(if (spotify) R.string.music_import_spotify else R.string.music_import_apple),
         scrollState = rememberScrollState(),
@@ -116,29 +116,32 @@ private fun ServicePlaylistImportScreen(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(browserHeight)) {
-                ExportifyWebView(
-                    modifier = Modifier.fillMaxSize(), service = service, handleBackNavigation = false,
-                    onConnected = { if (!connected) connected = true }, connectionKnown = connected,
-                    onExport = { file ->
-                        receiving = false
-                        viewModel.importFile(file)
-                    },
-                    onError = { failure = ExportifyPageError.Connection; loading = false; receiving = false },
-                    onLoading = { active -> loading = active; if (active) failure = null },
-                    onPageError = { error -> failure = error; loading = false; receiving = false },
-                    onDownloadStarted = { receiving = true },
-                )
-                if (loading || receiving) CircularProgressIndicator(
-                    Modifier.align(Alignment.TopEnd).padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-                failure?.let { error ->
-                    Column(
-                        Modifier.fillMaxSize().padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                    ) {
-                        Text(if (error is ExportifyPageError.Http) stringResource(R.string.spotify_exportify_http_error, error.statusCode)
-                            else stringResource(R.string.spotify_exportify_connection_error))
-                        IrideFolioSecondaryButton(onClick = chooseFile) { Text(stringResource(R.string.spotify_exportify_choose_file)) }
+            if (spotify) {
+                val browserHeight = (LocalConfiguration.current.screenHeightDp * 0.65f).dp.coerceIn(380.dp, 640.dp)
+                Box(Modifier.fillMaxWidth().height(browserHeight)) {
+                    ExportifyWebView(
+                        modifier = Modifier.fillMaxSize(), service = service, handleBackNavigation = false,
+                        onConnected = { if (!connected) connected = true }, connectionKnown = connected,
+                        onExport = { file ->
+                            receiving = false
+                            viewModel.importFile(file)
+                        },
+                        onError = { failure = ExportifyPageError.Connection; loading = false; receiving = false },
+                        onLoading = { active -> loading = active; if (active) failure = null },
+                        onPageError = { error -> failure = error; loading = false; receiving = false },
+                        onDownloadStarted = { receiving = true },
+                    )
+                    if (loading || receiving) CircularProgressIndicator(
+                        Modifier.align(Alignment.TopEnd).padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+                    failure?.let { error ->
+                        Column(
+                            Modifier.fillMaxSize().padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                        ) {
+                            Text(if (error is ExportifyPageError.Http) stringResource(R.string.spotify_exportify_http_error, error.statusCode)
+                                else stringResource(R.string.spotify_exportify_connection_error))
+                            IrideFolioSecondaryButton(onClick = chooseFile) { Text(stringResource(R.string.spotify_exportify_choose_file)) }
+                        }
                     }
                 }
             }

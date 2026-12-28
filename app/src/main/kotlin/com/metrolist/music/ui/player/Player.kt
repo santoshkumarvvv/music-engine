@@ -430,6 +430,7 @@ fun BottomSheetPlayer(
     }
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val favoriteSong by playerConnection.favoriteSong.collectAsState(initial = null)
+    val isFavoriteState by playerConnection.isFavorite.collectAsState()
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
 
     val lyricsViewModel: LyricsViewModel = hiltViewModel()
@@ -1080,7 +1081,7 @@ fun BottomSheetPlayer(
                             isIrideStyle = true,
                             progressState = pillProgressState,
                             displayMetadata = displayMetadata,
-                            favoriteSongId = currentMetadata?.id,
+                            favoriteSongId = favoriteSong?.id ?: currentMetadata?.id,
                             playbackState = playbackState,
                             canSkipNext = canSkipNext,
                             isCasting = isCasting,
@@ -1231,11 +1232,11 @@ fun BottomSheetPlayer(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            overflow = TextOverflow.Clip,
                             color = TextBackgroundColor,
                             modifier =
                                 Modifier
-                                    .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp)
+                                    .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp)
                                     .irideFolioCombinedClickable(
                                         enabled = true,
                                         indication = null,
@@ -1289,7 +1290,7 @@ fun BottomSheetPlayer(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp)
+                                        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp)
                                         .padding(end = 12.dp),
                             ) {
                                 var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -1478,8 +1479,7 @@ fun BottomSheetPlayer(
                                     modifier = Modifier.size(24.dp),
                                 )
                             } else {
-                                val isEpisode = currentSong?.song?.isEpisode == true
-                                val isFavorite = if (isEpisode) favoriteSong?.song?.inLibrary != null else favoriteSong?.song?.liked == true
+                                val isFavorite = isFavoriteState
                                 Icon(
                                     painter = painterResource(if (isFavorite) R.drawable.favorite else R.drawable.favorite_border),
                                     contentDescription = null,
@@ -1904,8 +1904,7 @@ fun BottomSheetPlayer(
             }
 
             else -> {
-                val isEpisode = currentSong?.song?.isEpisode == true
-                val isFavorite = if (isEpisode) favoriteSong?.song?.inLibrary != null else favoriteSong?.song?.liked == true
+                val isFavorite = isFavoriteState
 
                 mediaMetadata?.let {
                     IrideMp3PlayerContent(
@@ -1936,7 +1935,7 @@ fun BottomSheetPlayer(
                                 playerConnection.seekToNext()
                             }
                         },
-                        onFavoriteClick = { playerConnection.service.toggleLike() },
+                        onFavoriteClick = { playerConnection.toggleLike() },
                         onLyricsOptions = {
                             menuState.show(anchored = true) {
                                 com.metrolist.music.ui.menu.LyricsMenu(

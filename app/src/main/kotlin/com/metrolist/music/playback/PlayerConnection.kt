@@ -24,6 +24,7 @@ import com.metrolist.music.constants.SleepTimerEndTimeKey
 import com.metrolist.music.constants.SleepTimerRepeatKey
 import com.metrolist.music.constants.SleepTimerStartTimeKey
 import com.metrolist.music.db.MusicDatabase
+import com.metrolist.music.db.entities.SongEntity
 import com.metrolist.music.extensions.currentMetadata
 import com.metrolist.music.extensions.getCurrentQueueIndex
 import com.metrolist.music.extensions.getQueueWindows
@@ -150,6 +151,8 @@ class PlayerConnection(
 
     val mediaMetadata = MutableStateFlow(player.currentMetadata)
     val favoriteSong = service.favoriteSong
+    val isFavorite = service.isFavorite
+    val optimisticFavorites = service.optimisticFavorites
     val currentSong =
         mediaMetadata.flatMapLatest {
             database.song(it?.id)
@@ -330,6 +333,14 @@ class PlayerConnection(
             service.toggleLike()
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error in toggleLike")
+        }
+    }
+
+    fun toggleSongFavorite(song: SongEntity) {
+        try {
+            service.toggleSongFavorite(song)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in toggleSongFavorite")
         }
     }
 

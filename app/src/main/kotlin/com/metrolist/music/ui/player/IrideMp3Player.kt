@@ -772,11 +772,12 @@ fun IrideMp3PlayerContent(
                                                 fontSize = (16 * displayTextScale).sp,
                                                 lineHeight = (21 * displayTextScale).sp,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                                overflow = TextOverflow.Clip,
                                                 modifier =
                                                     Modifier.basicMarquee(
-                                                            iterations = 1,
-                                                            initialDelayMillis = 2000,
+                                                            iterations = Int.MAX_VALUE,
+                                                            initialDelayMillis = 1200,
+                                                            velocity = 30.dp,
                                                         )
                                                         .irideFolioCombinedClickable(
                                                             interactionSource =
@@ -1148,7 +1149,12 @@ internal fun IrideMp3CurrentTrack(
                 metadata.title, color = Color.White.copy(alpha = 0.55f),
                 fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.SemiBold,
                 fontSize = (11 * textScale).sp, lineHeight = (15 * textScale).sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                maxLines = 1, overflow = TextOverflow.Clip,
+                modifier = Modifier.basicMarquee(
+                    iterations = Int.MAX_VALUE,
+                    initialDelayMillis = 1200,
+                    velocity = 30.dp,
+                ),
             )
             Text(
                 stringResource(R.string.mp3_time_left, (remaining.coerceAtLeast(0) + 999) / 1000),
@@ -1816,9 +1822,12 @@ private fun BridgedInfoBlock(
     val librarySong by database.song(metadata.id).collectAsState(initial = null)
     val favoriteSong by playerConnection?.favoriteSong?.collectAsState(initial = null)
         ?: remember { mutableStateOf(null) }
+    val optimisticFavorites by playerConnection?.optimisticFavorites?.collectAsState()
+        ?: remember { mutableStateOf(emptyMap()) }
     val isEpisode = librarySong?.song?.isEpisode == true
-    val isFavorite =
-        if (isEpisode) favoriteSong?.song?.inLibrary != null else favoriteSong?.song?.liked == true
+    val favoriteTargetId = favoriteSong?.id ?: metadata.id
+    val isFavorite = optimisticFavorites[favoriteTargetId]
+        ?: if (isEpisode) favoriteSong?.song?.inLibrary != null else favoriteSong?.song?.liked == true
 
     val menuState = LocalMenuState.current
     val bottomSheetPageState = LocalBottomSheetPageState.current
@@ -1861,9 +1870,11 @@ private fun BridgedInfoBlock(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Clip,
                     modifier =
-                        Modifier.weight(1f).graphicsLayer {
+                        Modifier.weight(1f)
+                            .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp)
+                            .graphicsLayer {
                             // Mini end sits at 15.5/16 (was 14/16): bigger collapsed title,
                             // expanded end untouched at full 16.sp.
                             val scale = lerp(15.5f / 16f, 1f, progress)
@@ -1909,7 +1920,7 @@ private fun BridgedInfoBlock(
                                 indication = null,
                                 enabled = iconReveal > 0f,
                             ) {
-                                playerConnection.service.toggleLike()
+                                playerConnection.toggleLike()
                             },
                     ) {
                         Icon(

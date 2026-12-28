@@ -940,7 +940,7 @@ internal fun PillSongInfo(
             fontWeight = if (isIrideStyle) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Clip,
-            modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
+            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp),
         )
         if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
             Text(
@@ -950,7 +950,7 @@ internal fun PillSongInfo(
                 lineHeight = if (isIrideStyle) 12.sp else 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
-                modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
+                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp),
             )
         }
         AnimatedVisibility(visible = error != null, enter = fadeIn(), exit = fadeOut()) {
@@ -973,14 +973,16 @@ private fun PillFavoriteButton(
 ) {
     val database = LocalDatabase.current
     val librarySong by database.song(songId).collectAsState(initial = null)
+    val optimisticFavorites by playerConnection.optimisticFavorites.collectAsState()
     val isEpisode = librarySong?.song?.isEpisode == true
-    val isLiked = if (isEpisode) librarySong?.song?.inLibrary != null else librarySong?.song?.liked == true
+    val isLiked = optimisticFavorites[songId]
+        ?: if (isEpisode) librarySong?.song?.inLibrary != null else librarySong?.song?.liked == true
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(IrideBottomDockTouchTargetSize)
-            .clickable { playerConnection.service.toggleLike() },
+            .clickable { playerConnection.toggleLike() },
     ) {
         Icon(
             painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),

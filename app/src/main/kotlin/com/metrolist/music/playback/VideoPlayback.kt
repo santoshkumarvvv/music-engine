@@ -28,6 +28,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -185,12 +186,23 @@ class VideoPlayback(
         }
     }
 
+    fun peekFavoriteMetadata(metadata: MediaMetadata): MediaMetadata {
+        val state = mutableState.value
+        if (!metadata.isVideoSong && !(state.isVideo && state.mediaId == metadata.id)) return metadata
+        val cachedAudio = audioSources.get(metadata.id) ?: state.audioMetadata
+        return favoriteMetadataForEdition(metadata, metadata.id, cachedAudio) ?: metadata
+    }
+
     suspend fun favoriteMetadata(metadata: MediaMetadata): MediaMetadata? {
         val state = mutableState.value
         if (!metadata.isVideoSong && !(state.isVideo && state.mediaId == metadata.id)) return metadata
+        val cachedAudio = audioSources.get(metadata.id) ?: state.audioMetadata
+        if (cachedAudio != null) {
+            return favoriteMetadataForEdition(metadata, metadata.id, cachedAudio) ?: metadata
+        }
         prepareAudioEdition(metadata, retryMissing = true)
-        val audio = audioSources.get(metadata.id) ?: audioMatch?.await()
-        return favoriteMetadataForEdition(metadata, metadata.id, audio)
+        val audio = audioSources.get(metadata.id) ?: withTimeoutOrNull(1200L) { audioMatch?.await() }
+        return favoriteMetadataForEdition(metadata, metadata.id, audio) ?: metadata
     }
 
     fun detachSurface(active: ExoPlayer, surface: android.view.TextureView) {
