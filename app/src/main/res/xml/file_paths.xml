@@ -5,7 +5,7 @@
         path="Download/" />
     <external-files-path
         name="external_files_documents"
-        path="Documents/MetrolistExports/" />
+        path="Documents/MikasaExports/" />
     <external-files-path
         name="update_apk"
         path="update/" />

@@ -627,7 +627,7 @@
     <string name="plays">reproducciones</string>
     <string name="casting_to">Transmitiendo a %s</string>
     <string name="progress_percent">Progreso %s%%</string>
-    <string name="listening_to_metrolist">Escuchando Iride</string>
+    <string name="listening_to_mikasa">Escuchando Iride</string>
     <string name="open">Abrir</string>
     <string name="failed_to_create_image">No se pudo crear la imagen: %s</string>
     <string name="copied_title">Título copiado</string>
@@ -891,7 +891,7 @@
     <string name="recognition_notification_processing">Identificando…</string>
     <string name="recognition_notification_no_match">No se encontró ninguna coincidencia</string>
     <string name="recognition_notification_failed">Error de reconocimiento</string>
-    <string name="listen_on_metrolist">Escuchar en Iride</string>
+    <string name="listen_on_mikasa">Escuchar en Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mapear columnas CSV</string>
@@ -925,9 +925,9 @@
     <string name="discord_rpc_preview">Vista previa de Rich Presence</string>
     <string name="discord_presence">Presencia</string>
     <string name="discord_connect_description">Inicia sesión con Discord para compartir lo que estás escuchando</string>
-    <string name="discord_playing_metrolist">Reproduciendo Iride</string>
-    <string name="discord_watching_metrolist">Viendo Iride</string>
-    <string name="discord_competing_metrolist">Compitiendo en Iride</string>
+    <string name="discord_playing_mikasa">Reproduciendo Iride</string>
+    <string name="discord_watching_mikasa">Viendo Iride</string>
+    <string name="discord_competing_mikasa">Compitiendo en Iride</string>
     <string name="discord_activity_name">Nombre de la actividad</string>
     <string name="discord_activity_name_description">Nombre personalizado para la actividad (dejar vacío para el valor predeterminado)</string>
     <string name="discord_advanced_mode">Modo avanzado</string>
@@ -981,7 +981,7 @@
     <string name="like_what_i_do">¿Te gusta lo que hago?</string>
     <string name="buy_mo_a_coffee">Invítame un café</string>
     <string name="community_and_info">Comunidad e información</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">¿Quieres reproducir su canción favorita?</string>
     <string name="yeah">Sí</string>
     <string name="stands_with_palestine">Este proyecto apoya a Palestina 🇵🇸</string>

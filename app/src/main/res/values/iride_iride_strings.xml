@@ -630,7 +630,7 @@
     <string name="plays">plays</string>
     <string name="casting_to">Casting to %s</string>
     <string name="progress_percent">Progress %s%%</string>
-    <string name="listening_to_metrolist">Listening to Mikasa</string>
+    <string name="listening_to_mikasa">Listening to Mikasa</string>
     <string name="open">Open</string>
     <string name="failed_to_create_image">Failed to create image: %s</string>
     <string name="copied_title">Title copied</string>
@@ -915,9 +915,9 @@
     <string name="discord_rpc_preview">Rich Presence preview</string>
     <string name="discord_presence">Presence</string>
     <string name="discord_connect_description">Sign in with Discord to share what you\'re listening to</string>
-    <string name="discord_playing_metrolist">Playing Mikasa</string>
-    <string name="discord_watching_metrolist">Watching Mikasa</string>
-    <string name="discord_competing_metrolist">Competing in Mikasa</string>
+    <string name="discord_playing_mikasa">Playing Mikasa</string>
+    <string name="discord_watching_mikasa">Watching Mikasa</string>
+    <string name="discord_competing_mikasa">Competing in Mikasa</string>
     <string name="discord_activity_name">Activity name</string>
     <string name="discord_activity_name_description">Custom name for the activity. Leave empty to use the default</string>
     <string name="discord_advanced_mode">Advanced mode</string>
@@ -971,7 +971,7 @@
     <string name="like_what_i_do">Like what I do?</string>
     <string name="buy_mo_a_coffee">Buy me a coffee!</string>
     <string name="community_and_info">Community &amp; Info</string>
-    <string name="metrolist">Mikasa</string>
+    <string name="mikasa_brand_name">Mikasa</string>
     <string name="wanna_play_favorite_song">Want to play their favorite song?</string>
     <string name="yeah">Yeah!</string>
     <string name="stands_with_palestine">This project stands with Palestine 🇵🇸</string>

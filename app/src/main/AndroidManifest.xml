@@ -28,7 +28,7 @@
     </queries>
 
     <application
-        android:name="com.metrolist.music.App"
+        android:name="com.mikasa.music.App"
         android:allowBackup="true"
         android:appCategory="audio"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -49,14 +49,14 @@
 
         <!-- Legacy internal recognition trampoline -->
         <activity
-            android:name=".MainActivity"
+            android:name="com.mikasa.engine.MainActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Mikasa.Transparent" />
 
         <!-- Verbatim Iride MainActivity hosting NavigationBuilder -->
         <activity
-            android:name="com.metrolist.music.MainActivity"
+            android:name="com.mikasa.music.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/Theme.Mikasa.Splash"
@@ -86,7 +86,7 @@
         </activity>
 
         <activity
-            android:name="com.metrolist.music.ui.screens.CrashActivity"
+            android:name="com.mikasa.music.ui.screens.CrashActivity"
             android:screenOrientation="portrait"
             android:exported="false"
             android:theme="@style/Theme.Mikasa" />
@@ -98,7 +98,7 @@
             android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
 
         <activity
-            android:name="com.metrolist.music.recognition.RecognitionLaunchActivity"
+            android:name="com.mikasa.music.recognition.RecognitionLaunchActivity"
             android:screenOrientation="portrait"
             android:excludeFromRecents="true"
             android:exported="false"
@@ -107,30 +107,30 @@
             android:theme="@style/Theme.Mikasa.Transparent" />
 
         <activity
-            android:name=".ArtistDetailActivity"
+            android:name="com.mikasa.engine.ArtistDetailActivity"
             android:exported="false"
-            android:theme="@style/Theme.InnerTubeMusic"
+            android:theme="@style/Theme.Mikasa.Legacy"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <!-- Preserved v1.0.42 engine services & receivers -->
         <service
-            android:name=".MusicPlaybackService"
+            android:name="com.mikasa.engine.MusicPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service
-            android:name=".widget.MusicRecognizerWidgetService"
+            android:name="com.mikasa.engine.widget.MusicRecognizerWidgetService"
             android:exported="false" />
         <service
-            android:name=".recognition.RecognitionForegroundService"
+            android:name="com.mikasa.engine.recognition.RecognitionForegroundService"
             android:exported="false" />
         <activity
-            android:name=".recognition.RecognitionLaunchActivity"
+            android:name="com.mikasa.engine.recognition.RecognitionLaunchActivity"
             android:exported="false"
-            android:theme="@style/Theme.InnerTubeMusic" />
+            android:theme="@style/Theme.Mikasa.Legacy" />
 
         <!-- Verbatim Iride playback, download, recognition & tile services -->
         <service
-            android:name="com.metrolist.music.playback.MusicService"
+            android:name="com.mikasa.music.playback.MusicService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"
             tools:ignore="ExportedService">
@@ -142,7 +142,7 @@
         </service>
 
         <service
-            android:name="com.metrolist.music.playback.ExoDownloadService"
+            android:name="com.mikasa.music.playback.ExoDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync">
             <intent-filter>
@@ -152,17 +152,17 @@
         </service>
 
         <service
-            android:name="com.metrolist.music.widget.MusicRecognizerWidgetService"
+            android:name="com.mikasa.music.widget.MusicRecognizerWidgetService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
         <service
-            android:name="com.metrolist.music.recognition.RecognitionForegroundService"
+            android:name="com.mikasa.music.recognition.RecognitionForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
         <service
-            android:name="com.metrolist.music.quicksettings.MusicRecognizerTileService"
+            android:name="com.mikasa.music.quicksettings.MusicRecognizerTileService"
             android:label="@string/qs_tile_music_recognizer"
             android:icon="@drawable/mic"
             android:exported="true"
@@ -173,16 +173,16 @@
         </service>
 
         <receiver
-            android:name="com.metrolist.music.listentogether.ListenTogetherActionReceiver"
+            android:name="com.mikasa.music.listentogether.ListenTogetherActionReceiver"
             android:exported="false" />
 
         <receiver
-            android:name="com.metrolist.music.playback.alarm.MusicAlarmReceiver"
+            android:name="com.mikasa.music.playback.alarm.MusicAlarmReceiver"
             android:enabled="true"
             android:exported="false" />
 
         <receiver
-            android:name="com.metrolist.music.playback.alarm.MusicAlarmRescheduleReceiver"
+            android:name="com.mikasa.music.playback.alarm.MusicAlarmRescheduleReceiver"
             android:directBootAware="true"
             android:enabled="true"
             android:exported="true">
@@ -204,7 +204,7 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.music.widget.MusicWidgetReceiver"
+            android:name="com.mikasa.music.widget.MusicWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_music_player">
             <intent-filter>
@@ -219,7 +219,7 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.music.widget.TurntableWidgetReceiver"
+            android:name="com.mikasa.music.widget.TurntableWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_turntable">
             <intent-filter>
@@ -234,7 +234,7 @@
         </receiver>
 
         <receiver
-            android:name="com.metrolist.music.widget.MusicRecognizerWidgetReceiver"
+            android:name="com.mikasa.music.widget.MusicRecognizerWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_recognizer_name">
             <intent-filter>

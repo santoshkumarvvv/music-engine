@@ -633,7 +633,7 @@
     <string name="plays">прослушиваний</string>
     <string name="casting_to">Трансляция на %s</string>
     <string name="progress_percent">Прогресс %s%%</string>
-    <string name="listening_to_metrolist">Вы слушаете Iride</string>
+    <string name="listening_to_mikasa">Вы слушаете Iride</string>
     <string name="open">Открыть</string>
     <string name="failed_to_create_image">Не удалось создать изображение: %s</string>
     <string name="copied_title">Название скопировано</string>
@@ -897,7 +897,7 @@
     <string name="recognition_notification_processing">Определяем…</string>
     <string name="recognition_notification_no_match">Совпадений не найдено</string>
     <string name="recognition_notification_failed">Не удалось распознать</string>
-    <string name="listen_on_metrolist">Слушать в Iride</string>
+    <string name="listen_on_mikasa">Слушать в Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Сопоставление столбцов CSV</string>
@@ -931,9 +931,9 @@
     <string name="discord_rpc_preview">Предпросмотр Rich Presence</string>
     <string name="discord_presence">Присутствие</string>
     <string name="discord_connect_description">Войдите через Discord, чтобы поделиться тем, что вы слушаете</string>
-    <string name="discord_playing_metrolist">Играет в Iride</string>
-    <string name="discord_watching_metrolist">Смотрит Iride</string>
-    <string name="discord_competing_metrolist">Соревнуется в Iride</string>
+    <string name="discord_playing_mikasa">Играет в Iride</string>
+    <string name="discord_watching_mikasa">Смотрит Iride</string>
+    <string name="discord_competing_mikasa">Соревнуется в Iride</string>
     <string name="discord_activity_name">Название активности</string>
     <string name="discord_activity_name_description">Пользовательское название активности. Оставьте пустым для значения по умолчанию</string>
     <string name="discord_advanced_mode">Расширенный режим</string>
@@ -987,7 +987,7 @@
     <string name="like_what_i_do">Нравится то, что я делаю?</string>
     <string name="buy_mo_a_coffee">Угостить меня кофе!</string>
     <string name="community_and_info">Сообщество и информация</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Хотите включить их любимую песню?</string>
     <string name="yeah">Да!</string>
     <string name="stands_with_palestine">Этот проект поддерживает Палестину 🇵🇸</string>

@@ -1,0 +1,963 @@
+/**
+ * Mikasa Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+package com.mikasa.music.ui.screens.settings
+
+import android.text.format.Formatter
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.exoplayer.offline.Download
+import androidx.navigation.NavController
+import coil3.SingletonImageLoader
+import coil3.annotation.ExperimentalCoilApi
+import coil3.compose.AsyncImage
+import com.iride.innertube.utils.parseCookieString
+import com.mikasa.music.BuildConfig
+import com.mikasa.music.R
+import com.mikasa.engine.UpdateChecker
+import com.mikasa.music.LocalDownloadUtil
+import com.mikasa.music.LocalPlayerAwareWindowInsets
+import com.mikasa.music.LocalPlayerConnection
+import com.mikasa.music.constants.AccountChannelHandleKey
+import com.mikasa.music.constants.AccountEmailKey
+import com.mikasa.music.constants.AccountNameKey
+import com.mikasa.music.constants.AccountPhotoUrlKey
+import com.mikasa.music.constants.AudioNormalizationKey
+import com.mikasa.music.constants.AudioQuality
+import com.mikasa.music.constants.AudioQualityKey
+import com.mikasa.music.constants.CrossfadeDurationKey
+import com.mikasa.music.constants.CrossfadeEnabledKey
+import com.mikasa.music.constants.InnerTubeCookieKey
+import com.mikasa.music.ui.component.IrideFolioAlertDialog
+import com.mikasa.music.ui.component.IrideFolioPrimaryButton
+import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.IridePageBackButton
+import com.mikasa.music.ui.component.IridePageLayout
+import com.mikasa.music.ui.component.IrideSlider
+import com.mikasa.music.ui.component.IrideSwitch
+import com.mikasa.music.ui.component.gestureNavigationEnabled
+import com.mikasa.music.ui.theme.FolioShape
+import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
+import com.mikasa.music.utils.AppUpdateChecker
+import com.mikasa.music.utils.AppUpdateUiState
+import com.mikasa.music.utils.rememberEnumPreference
+import com.mikasa.music.utils.rememberPreference
+import com.mikasa.music.viewmodels.AccountSettingsViewModel
+import com.mikasa.music.viewmodels.HomeViewModel
+import com.mikasa.music.viewmodels.MainViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+private val HubCardBorder = Color(0xFF262626)
+private val HubChipSelectedBackground = Color(0xFF262626)
+private val HubChipUnselectedBackground = Color(0xFF1A1A1A)
+private val HubSignedInDot = Color(0xFF34C759)
+private val HubSignedOutAmber = Color(0xFFE09F3E)
+private val SpotifyGreen = Color(0xFF1DB954)
+private val AppleMusicRed = Color(0xFFFA243C)
+private val YouTubeRed = Color(0xFFFF0000)
+
+@OptIn(ExperimentalCoilApi::class)
+@Composable
+fun UnifiedSettingsHubScreen(
+    navController: NavController,
+    initialSection: String? = null,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val homeViewModel: HomeViewModel = hiltViewModel()
+    val accountSettingsViewModel: AccountSettingsViewModel = hiltViewModel()
+    val mainViewModel: MainViewModel = hiltViewModel()
+
+    val (innerTubeCookie, onInnerTubeCookieChange) = rememberPreference(InnerTubeCookieKey, "")
+    val isSignedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
+    val (accountNamePref, _) = rememberPreference(AccountNameKey, "")
+    val (accountEmailPref, _) = rememberPreference(AccountEmailKey, "")
+    val (accountHandlePref, _) = rememberPreference(AccountChannelHandleKey, "")
+    val (accountPhotoPref, _) = rememberPreference(AccountPhotoUrlKey, "")
+
+    val accountNameFlow by homeViewModel.accountName.collectAsStateWithLifecycle()
+    val accountImageFlow by homeViewModel.accountImageUrl.collectAsStateWithLifecycle()
+    val displayName = (if (accountNameFlow.isNotBlank() && accountNameFlow != "Guest") accountNameFlow else accountNamePref).trim()
+    val displayPhoto = accountImageFlow ?: accountPhotoPref.takeIf { it.isNotBlank() }
+    val displaySecondary = accountHandlePref.takeIf { it.isNotBlank() }
+        ?: accountEmailPref.takeIf { it.isNotBlank() }
+
+    val (audioQuality, onAudioQualityChange) = rememberEnumPreference(AudioQualityKey, AudioQuality.AUTO)
+    val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(CrossfadeEnabledKey, false)
+    val (crossfadeDuration, onCrossfadeDurationChange) = rememberPreference(CrossfadeDurationKey, 5f)
+    val (audioNormalization, onAudioNormalizationChange) = rememberPreference(AudioNormalizationKey, true)
+
+    var trackExpanded by rememberSaveable(initialSection) {
+        mutableStateOf(initialSection == "track")
+    }
+    var showSignOutDialog by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
+
+    val downloadUtil = LocalDownloadUtil.current
+    val downloadsMap by downloadUtil.downloads.collectAsState()
+    val downloadedTrackCount = remember(downloadsMap) {
+        downloadsMap.values.count { it.state == Download.STATE_COMPLETED }
+    }
+
+    val playerConnection = LocalPlayerConnection.current
+    val imageDiskCache = remember(context) { SingletonImageLoader.get(context).diskCache }
+    var totalCacheBytes by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(playerConnection, imageDiskCache) {
+        while (isActive) {
+            val imageBytes = runCatching { imageDiskCache?.size ?: 0L }.getOrDefault(0L)
+            val playerBytes = runCatching { playerConnection?.service?.playerCache?.cacheSpace ?: 0L }.getOrDefault(0L)
+            totalCacheBytes = imageBytes + playerBytes
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
+
+    val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
+    val isCheckingUpdates by mainViewModel.isCheckingUpdates.collectAsStateWithLifecycle()
+    val latestVersionName by mainViewModel.latestVersionName.collectAsStateWithLifecycle()
+    val hasNewerRelease = remember(latestVersionName) {
+        AppUpdateChecker.isRemoteNewer(BuildConfig.VERSION_NAME, latestVersionName)
+    }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(initialSection) {
+        val targetIndex = when (initialSection) {
+            "account" -> 1
+            "spotify" -> 2
+            "apple" -> 3
+            "youtube" -> 4
+            "track" -> 5
+            "storage" -> 6
+            "update" -> 7
+            "about" -> 8
+            else -> null
+        }
+        if (targetIndex != null) {
+            listState.scrollToItem(targetIndex)
+        }
+    }
+
+    if (showSignOutDialog) {
+        IrideFolioAlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = { Text(stringResource(R.string.account_sign_out)) },
+            text = { Text(stringResource(R.string.logout_dialog_message)) },
+            dismissButton = {
+                IrideFolioSecondaryButton(
+                    onClick = {
+                        scope.launch {
+                            accountSettingsViewModel.logoutAndClearSyncedContent(
+                                context,
+                                onInnerTubeCookieChange,
+                            )
+                            showSignOutDialog = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.logout_clear))
+                }
+            },
+            confirmButton = {
+                IrideFolioPrimaryButton(
+                    onClick = {
+                        scope.launch {
+                            accountSettingsViewModel.logoutKeepData(
+                                context,
+                                onInnerTubeCookieChange,
+                            )
+                            showSignOutDialog = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.logout_keep))
+                }
+            },
+        )
+    }
+
+    if (showClearCacheDialog) {
+        IrideFolioAlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            title = { Text(stringResource(R.string.settings_clear_cache_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_clear_cache_confirm_body)) },
+            dismissButton = {
+                IrideFolioSecondaryButton(onClick = { showClearCacheDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+            confirmButton = {
+                IrideFolioPrimaryButton(
+                    onClick = {
+                        showClearCacheDialog = false
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                runCatching { imageDiskCache?.clear() }
+                                val pCache = playerConnection?.service?.playerCache
+                                if (pCache != null) {
+                                    runCatching {
+                                        pCache.keys.toList().forEach { key ->
+                                            pCache.removeResource(key)
+                                        }
+                                    }
+                                }
+                            }
+                            totalCacheBytes = 0L
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.settings_cache_cleared_toast),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_clear_cache_action))
+                }
+            },
+        )
+    }
+
+    val bottomClearance = LocalPlayerAwareWindowInsets.current
+        .asPaddingValues()
+        .calculateBottomPadding() + 24.dp
+
+    IridePageLayout(
+        titleRes = R.string.settings_hub_title,
+        state = listState,
+        showTopBar = true,
+        navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        background = {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        },
+        contentHorizontalPadding = 20.dp,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        bottomPadding = bottomClearance,
+    ) {
+        // 1. Google / YouTube Account Card
+        item(key = "hub_account") {
+            HubCard(
+                modifier = Modifier.windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
+                )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(modifier = Modifier.size(46.dp)) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(Color(0xFF1E1E1E))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                        ) {
+                            if (isSignedIn && !displayPhoto.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = displayPhoto,
+                                    contentDescription = stringResource(R.string.cd_account_avatar),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.person),
+                                    contentDescription = stringResource(R.string.cd_account_avatar),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .padding(2.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isSignedIn) {
+                                        Modifier.background(HubSignedInDot)
+                                    } else {
+                                        Modifier
+                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                            .border(1.5.dp, HubSignedOutAmber, CircleShape)
+                                    }
+                                )
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isSignedIn && displayName.isNotBlank()) {
+                                displayName
+                            } else {
+                                stringResource(R.string.settings_google_youtube_account)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = when {
+                                isSignedIn && !displaySecondary.isNullOrBlank() -> displaySecondary
+                                isSignedIn -> stringResource(R.string.account_signed_in)
+                                else -> stringResource(R.string.account_not_signed_in)
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                            color = if (isSignedIn) Color.White.copy(alpha = 0.72f) else HubSignedOutAmber,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    val accountActionLabel = stringResource(
+                        if (isSignedIn) R.string.account_sign_out else R.string.account_sign_in
+                    )
+                    if (isSignedIn) {
+                        IrideFolioSecondaryButton(
+                            onClick = { showSignOutDialog = true },
+                            modifier = Modifier.semantics { contentDescription = accountActionLabel },
+                        ) {
+                            Text(accountActionLabel, maxLines = 1)
+                        }
+                    } else {
+                        IrideFolioPrimaryButton(
+                            onClick = { navController.navigate("login") },
+                            modifier = Modifier.semantics { contentDescription = accountActionLabel },
+                        ) {
+                            Text(accountActionLabel, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Spotify Connect Card
+        item(key = "hub_spotify") {
+            ConnectServiceCard(
+                iconRes = R.drawable.ic_spotify,
+                iconBackgroundColor = SpotifyGreen,
+                title = stringResource(R.string.settings_spotify_connect),
+                subtitle = stringResource(R.string.settings_spotify_connect_desc),
+                actionLabel = stringResource(R.string.connect),
+                onClick = { navController.navigate("spotify_import") },
+            )
+        }
+
+        // 3. Apple Music Connect Card
+        item(key = "hub_apple_music") {
+            ConnectServiceCard(
+                iconRes = R.drawable.ic_apple_music,
+                iconBackgroundColor = AppleMusicRed,
+                title = stringResource(R.string.settings_apple_music_connect),
+                subtitle = stringResource(R.string.settings_apple_music_connect_desc),
+                actionLabel = stringResource(R.string.connect),
+                onClick = { navController.navigate("apple_music_import") },
+            )
+        }
+
+        // 4. YouTube Account Card
+        item(key = "hub_youtube") {
+            val youtubeActionLabel = stringResource(
+                if (isSignedIn) R.string.account_sign_out else R.string.account_sign_in
+            )
+            ConnectServiceCard(
+                iconRes = R.drawable.play,
+                iconBackgroundColor = YouTubeRed,
+                title = stringResource(R.string.music_import_youtube),
+                subtitle = if (isSignedIn) {
+                    displaySecondary ?: stringResource(R.string.account_signed_in)
+                } else {
+                    stringResource(R.string.music_services_youtube_capabilities)
+                },
+                actionLabel = youtubeActionLabel,
+                onClick = {
+                    if (isSignedIn) showSignOutDialog = true else navController.navigate("login")
+                },
+            )
+        }
+
+        // 4. Track Preferences Card
+        item(key = "hub_track_preferences") {
+            val qualityLabel = audioQualityLabel(audioQuality)
+            val expandLabel = stringResource(
+                if (trackExpanded) R.string.cd_collapse_section else R.string.cd_expand_section,
+                stringResource(R.string.settings_track_preferences),
+            )
+            HubCard(
+                modifier = Modifier.animateContentSize(animationSpec = tween(durationMillis = 220)),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(FolioShape(12.dp))
+                        .semantics { contentDescription = expandLabel }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = expandLabel,
+                            onClick = { trackExpanded = !trackExpanded },
+                        )
+                        .padding(vertical = 2.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.tune),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_track_preferences),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.settings_track_preferences_summary, qualityLabel),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                            color = Color.White.copy(alpha = 0.65f),
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(
+                            if (trackExpanded) R.drawable.expand_less else R.drawable.expand_more
+                        ),
+                        contentDescription = expandLabel,
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = HubCardBorder, thickness = 1.dp)
+                Spacer(Modifier.height(12.dp))
+
+                val crossfadeTitle = stringResource(R.string.settings_crossfade_label)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) { contentDescription = crossfadeTitle }
+                        .clickable(
+                            role = Role.Switch,
+                            onClick = { onCrossfadeEnabledChange(!crossfadeEnabled) },
+                        ),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = crossfadeTitle,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_crossfade_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    IrideSwitch(
+                        checked = crossfadeEnabled,
+                        onCheckedChange = onCrossfadeEnabledChange,
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = trackExpanded,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(150)),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                    ) {
+                        HorizontalDivider(color = HubCardBorder, thickness = 1.dp)
+
+                        Text(
+                            text = stringResource(R.string.settings_audio_quality_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            AudioQuality.entries.forEach { option ->
+                                val selected = option == audioQuality
+                                val label = audioQualityLabel(option)
+                                Surface(
+                                    onClick = { onAudioQualityChange(option) },
+                                    shape = FolioShape(12.dp),
+                                    color = if (selected) HubChipSelectedBackground else HubChipUnselectedBackground,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) Color.White.copy(alpha = 0.55f) else HubCardBorder,
+                                    ),
+                                    modifier = Modifier.semantics {
+                                        contentDescription = label
+                                    },
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        if (crossfadeEnabled) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val seconds = crossfadeDuration.roundToInt().coerceIn(1, 15)
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.crossfade_duration),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                    )
+                                    Text(
+                                        text = pluralStringResource(R.plurals.seconds, seconds, seconds),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                                        color = Color.White.copy(alpha = 0.72f),
+                                    )
+                                }
+                                IrideSlider(
+                                    value = crossfadeDuration.coerceIn(1f, 15f),
+                                    onValueChange = onCrossfadeDurationChange,
+                                    valueRange = 1f..15f,
+                                    steps = 13,
+                                )
+                            }
+                        }
+
+                        val normLabel = stringResource(R.string.audio_normalization)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) { contentDescription = normLabel }
+                                .clickable(
+                                    role = Role.Switch,
+                                    onClick = { onAudioNormalizationChange(!audioNormalization) },
+                                ),
+                        ) {
+                            Text(
+                                text = normLabel,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IrideSwitch(
+                                checked = audioNormalization,
+                                onCheckedChange = onAudioNormalizationChange,
+                            )
+                        }
+
+                        val eqLabel = stringResource(R.string.settings_equalizer_entry)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(FolioShape(12.dp))
+                                .semantics { contentDescription = eqLabel }
+                                .clickable(
+                                    role = Role.Button,
+                                    onClick = { navController.navigate("settings/equalizer") },
+                                )
+                                .padding(vertical = 6.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.equalizer),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = eqLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Data & Storage Card
+        item(key = "hub_storage") {
+            val formattedCacheSize = remember(totalCacheBytes, context) {
+                Formatter.formatShortFileSize(context, totalCacheBytes)
+            }
+            val clearCacheLabel = stringResource(R.string.settings_clear_cache_action)
+            val backupLabel = stringResource(R.string.settings_backup_restore_entry)
+
+            HubCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.storage),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_data_storage),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.settings_downloaded_songs_count, downloadedTrackCount),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                            color = Color.White.copy(alpha = 0.72f),
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_cache_size_label, formattedCacheSize),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+                    IrideFolioSecondaryButton(
+                        onClick = { showClearCacheDialog = true },
+                        modifier = Modifier.semantics { contentDescription = clearCacheLabel },
+                    ) {
+                        Text(clearCacheLabel, maxLines = 1)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = HubCardBorder, thickness = 1.dp)
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(FolioShape(12.dp))
+                        .semantics { contentDescription = backupLabel }
+                        .clickable(
+                            role = Role.Button,
+                            onClick = { navController.navigate("settings/backup_restore") },
+                        )
+                        .padding(vertical = 8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.backup),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = backupLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        // 6. Update Card
+        item(key = "hub_update") {
+            val checkLabel = stringResource(R.string.settings_check_updates)
+            val statusText = when (val st = updateState) {
+                is AppUpdateUiState.Downloading ->
+                    stringResource(R.string.settings_update_downloading, st.progressPercent)
+                is AppUpdateUiState.Verifying ->
+                    stringResource(R.string.update_dialog_title_verifying)
+                is AppUpdateUiState.ReadyToInstall ->
+                    stringResource(R.string.settings_update_ready)
+                is AppUpdateUiState.Available ->
+                    stringResource(R.string.settings_update_found, st.release.versionName)
+                is AppUpdateUiState.Error -> st.message
+                is AppUpdateUiState.Hidden -> when {
+                    isCheckingUpdates -> stringResource(R.string.settings_checking_updates)
+                    hasNewerRelease -> stringResource(R.string.settings_update_found, latestVersionName)
+                    else -> stringResource(R.string.settings_up_to_date)
+                }
+            }
+
+            HubCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.update),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_update_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.settings_installed_version, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                            color = Color.White.copy(alpha = 0.72f),
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (hasNewerRelease || updateState is AppUpdateUiState.Available) {
+                                HubSignedInDot
+                            } else {
+                                Color.White.copy(alpha = 0.6f)
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IrideFolioPrimaryButton(
+                        onClick = {
+                            UpdateChecker.checkOnLaunch(
+                                context = context,
+                                showUpToDateToast = true,
+                            )
+                        },
+                        enabled = !isCheckingUpdates,
+                        modifier = Modifier.semantics { contentDescription = checkLabel },
+                    ) {
+                        if (isCheckingUpdates) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = Color.Black,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        } else {
+                            Text(checkLabel, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7. About Card
+        item(key = "hub_about") {
+            HubCard {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.settings_about_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_about_subtitle, BuildConfig.VERSION_NAME),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily),
+                        color = Color.White.copy(alpha = 0.65f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = FolioShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, HubCardBorder),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ConnectServiceCard(
+    iconRes: Int,
+    iconBackgroundColor: Color,
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    onClick: () -> Unit,
+) {
+    HubCard(
+        modifier = Modifier.semantics {
+            contentDescription = "$title, $actionLabel"
+        }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(FolioShape(12.dp))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = actionLabel,
+                    onClick = onClick,
+                ),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(iconBackgroundColor),
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.58f),
+                )
+            }
+            IrideFolioSecondaryButton(
+                onClick = onClick,
+                modifier = Modifier.semantics { contentDescription = "$title: $actionLabel" },
+            ) {
+                Text(actionLabel, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun audioQualityLabel(quality: AudioQuality): String = when (quality) {
+    AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
+    AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
+    AudioQuality.HIGHEST -> stringResource(R.string.audio_quality_highest)
+    AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
+}

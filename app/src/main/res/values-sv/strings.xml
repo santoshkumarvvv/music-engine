@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<!-- Upstream InnerTune strings -->
+<!-- Upstream Mikasa strings -->
 <!-- Do not add new features here -->
 <!-- Try to re-use strings here, but be careful on its usage e.g. verb vs noun -->
-<!-- "InnerTune" is replaced with "Iride" -->
-<!-- Translators: Do not modify this file for translations, use InnerTune's Weblate instead. -->
+<!-- "Mikasa" is replaced with "Iride" -->
+<!-- Translators: Do not modify this file for translations, use Mikasa's Weblate instead. -->
 
 <resources>
     <!-- Bottom navigation -->

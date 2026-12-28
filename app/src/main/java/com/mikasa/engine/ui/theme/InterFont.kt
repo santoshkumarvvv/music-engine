@@ -1,0 +1,7 @@
+package com.mikasa.engine.ui.theme
+
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.mikasa.music.R
+
+val InterFontFamily = FontFamily(Font(R.font.inter_variable))

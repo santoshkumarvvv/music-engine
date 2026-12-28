@@ -623,7 +623,7 @@
     <string name="plays">keer afgespeeld</string>
     <string name="casting_to">Casten naar %s</string>
     <string name="progress_percent">Vooruitgang %s%%</string>
-    <string name="listening_to_metrolist">Luistert naar Iride</string>
+    <string name="listening_to_mikasa">Luistert naar Iride</string>
     <string name="open">Openen</string>
     <string name="failed_to_create_image">Aanmaken van afbeelding mislukt: %s</string>
     <string name="copied_title">Titel gekopieerd</string>
@@ -887,7 +887,7 @@
     <string name="recognition_notification_processing">Identificeren…</string>
     <string name="recognition_notification_no_match">Geen overeenkomst gevonden</string>
     <string name="recognition_notification_failed">Herkenning mislukt</string>
-    <string name="listen_on_metrolist">Beluisteren in Iride</string>
+    <string name="listen_on_mikasa">Beluisteren in Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">CSV-kolommen koppelen</string>
@@ -921,9 +921,9 @@
     <string name="discord_rpc_preview">Rich Presence-voorbeeld</string>
     <string name="discord_presence">Aanwezigheid</string>
     <string name="discord_connect_description">Meld je aan met Discord om te delen wat je aan het luisteren bent</string>
-    <string name="discord_playing_metrolist">Speelt Iride</string>
-    <string name="discord_watching_metrolist">Kijkt naar Iride</string>
-    <string name="discord_competing_metrolist">Doet mee aan Iride</string>
+    <string name="discord_playing_mikasa">Speelt Iride</string>
+    <string name="discord_watching_mikasa">Kijkt naar Iride</string>
+    <string name="discord_competing_mikasa">Doet mee aan Iride</string>
     <string name="discord_activity_name">Activiteitsnaam</string>
     <string name="discord_activity_name_description">Aangepaste naam voor de activiteit. Laat leeg om de standaardnaam te gebruiken</string>
     <string name="discord_advanced_mode">Geavanceerde modus</string>
@@ -977,7 +977,7 @@
     <string name="like_what_i_do">Waardeer je wat ik doe?</string>
     <string name="buy_mo_a_coffee">Trakteer me op een koffie!</string>
     <string name="community_and_info">Community &amp; Info</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Wil je zijn of haar favoriete nummer afspelen?</string>
     <string name="yeah">Ja!</string>
     <string name="stands_with_palestine">Dit project staat achter Palestina 🇵🇸</string>

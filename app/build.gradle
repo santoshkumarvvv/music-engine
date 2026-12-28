@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace 'com.metrolist.innertube'
+    namespace 'com.mikasa.music'
     compileSdk 37
 
     defaultConfig {

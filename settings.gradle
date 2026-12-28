@@ -32,7 +32,7 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "music-engine"
+rootProject.name = "Mikasa"
 include ':app'
 include ':iride-innertube'
 include ':iride-kugou'

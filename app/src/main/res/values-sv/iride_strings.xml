@@ -623,7 +623,7 @@
     <string name="plays">spelningar</string>
     <string name="casting_to">Strömmar till %s</string>
     <string name="progress_percent">Förlopp %s%%</string>
-    <string name="listening_to_metrolist">Lyssnar på Iride</string>
+    <string name="listening_to_mikasa">Lyssnar på Iride</string>
     <string name="open">Öppna</string>
     <string name="failed_to_create_image">Det gick inte att skapa bilden: %s</string>
     <string name="copied_title">Titel kopierad</string>
@@ -887,7 +887,7 @@
     <string name="recognition_notification_processing">Identifierar…</string>
     <string name="recognition_notification_no_match">Ingen träff hittades</string>
     <string name="recognition_notification_failed">Igenkänningen misslyckades</string>
-    <string name="listen_on_metrolist">Lyssna i Iride</string>
+    <string name="listen_on_mikasa">Lyssna i Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mappa CSV-kolumner</string>
@@ -921,9 +921,9 @@
     <string name="discord_rpc_preview">Förhandsvisning av Rich Presence</string>
     <string name="discord_presence">Presence</string>
     <string name="discord_connect_description">Logga in med Discord för att dela vad du lyssnar på</string>
-    <string name="discord_playing_metrolist">Spelar Iride</string>
-    <string name="discord_watching_metrolist">Tittar på Iride</string>
-    <string name="discord_competing_metrolist">Tävlar i Iride</string>
+    <string name="discord_playing_mikasa">Spelar Iride</string>
+    <string name="discord_watching_mikasa">Tittar på Iride</string>
+    <string name="discord_competing_mikasa">Tävlar i Iride</string>
     <string name="discord_activity_name">Aktivitetsnamn</string>
     <string name="discord_activity_name_description">Anpassat namn för aktiviteten. Lämna tomt för att använda standardvärdet</string>
     <string name="discord_advanced_mode">Avancerat läge</string>
@@ -977,7 +977,7 @@
     <string name="like_what_i_do">Gillar du det jag gör?</string>
     <string name="buy_mo_a_coffee">Bjud mig på en kaffe!</string>
     <string name="community_and_info">Community &amp; Info</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Vill du spela deras favoritlåt?</string>
     <string name="yeah">Ja!</string>
     <string name="stands_with_palestine">Detta projekt står med Palestina 🇵🇸</string>

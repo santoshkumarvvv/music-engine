@@ -619,7 +619,7 @@
     <string name="plays">lượt nghe</string>
     <string name="casting_to">Lựa chọn %s</string>
     <string name="progress_percent">Tiến trình %s%%</string>
-    <string name="listening_to_metrolist">Đang nghe Iride</string>
+    <string name="listening_to_mikasa">Đang nghe Iride</string>
     <string name="open">Mở</string>
     <string name="failed_to_create_image">Không thể tạo ảnh: %s</string>
     <string name="copied_title">Tiêu Đề Đã Sao Chép</string>
@@ -883,7 +883,7 @@
     <string name="recognition_notification_processing">Đang nhận dạng…</string>
     <string name="recognition_notification_no_match">Không tìm thấy kết quả khớp</string>
     <string name="recognition_notification_failed">Nhận dạng thất bại</string>
-    <string name="listen_on_metrolist">Nghe trên Iride</string>
+    <string name="listen_on_mikasa">Nghe trên Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Ghép cột CSV</string>
@@ -917,9 +917,9 @@
     <string name="discord_rpc_preview">Xem trước Rich Presence</string>
     <string name="discord_presence">Presence</string>
     <string name="discord_connect_description">Đăng nhập bằng Discord để chia sẻ bạn đang nghe gì</string>
-    <string name="discord_playing_metrolist">Đang chơi Iride</string>
-    <string name="discord_watching_metrolist">Đang xem Iride</string>
-    <string name="discord_competing_metrolist">Đang thi đấu trong Iride</string>
+    <string name="discord_playing_mikasa">Đang chơi Iride</string>
+    <string name="discord_watching_mikasa">Đang xem Iride</string>
+    <string name="discord_competing_mikasa">Đang thi đấu trong Iride</string>
     <string name="discord_activity_name">Tên hoạt động</string>
     <string name="discord_activity_name_description">Tên tùy chỉnh cho hoạt động. Để trống để dùng mặc định</string>
     <string name="discord_advanced_mode">Chế độ nâng cao</string>
@@ -973,7 +973,7 @@
     <string name="like_what_i_do">Thích những gì tôi làm?</string>
     <string name="buy_mo_a_coffee">Ủng hộ tôi một ly cà phê</string>
     <string name="community_and_info">Cộng đồng &amp; Thông tin</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Muốn phát bài hát yêu thích của họ?</string>
     <string name="yeah">Có chứ!</string>
     <string name="stands_with_palestine">Dự án này đứng về Palestine 🇵🇸</string>

@@ -1,0 +1,66 @@
+/**
+ * Mikasa Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+package com.mikasa.engine.playback.queues
+
+import androidx.media3.common.MediaItem
+import com.mikasa.engine.extensions.metadata
+import com.mikasa.engine.models.MediaMetadata
+
+interface Queue {
+    val preloadItem: MediaMetadata?
+
+    val sourceRoute: String? get() = null
+
+    /** True when pagination completes a finite playlist rather than extending recommendations. */
+    val requiresPagination: Boolean get() = false
+
+    suspend fun getInitialStatus(): Status
+
+    fun hasNextPage(): Boolean
+
+    suspend fun nextPage(): List<MediaItem>
+
+    data class Status(
+        val title: String?,
+        val items: List<MediaItem>,
+        val mediaItemIndex: Int,
+        val position: Long = 0L,
+    ) {
+        fun filterExplicit(enabled: Boolean = true) =
+            if (enabled) {
+                copy(
+                    items = items.filterExplicit(),
+                )
+            } else {
+                this
+            }
+
+        fun filterVideoSongs(disableVideos: Boolean = false) =
+            if (disableVideos) {
+                copy(
+                    items = items.filterVideoSongs(true),
+                )
+            } else {
+                this
+            }
+    }
+}
+
+fun List<MediaItem>.filterExplicit(enabled: Boolean = true) =
+    if (enabled) {
+        filterNot {
+            it.metadata?.explicit == true
+        }
+    } else {
+        this
+    }
+
+fun List<MediaItem>.filterVideoSongs(disableVideos: Boolean = false) =
+    if (disableVideos) {
+        filterNot { it.metadata?.isVideoSong == true && it.localConfiguration?.uri?.scheme != "iride-video" }
+    } else {
+        this
+    }

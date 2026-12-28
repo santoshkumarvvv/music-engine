@@ -633,7 +633,7 @@
     <string name="plays">přehrání</string>
     <string name="casting_to">Přehrávání přes %s</string>
     <string name="progress_percent">Postup %s%%</string>
-    <string name="listening_to_metrolist">Poslouchá Iride</string>
+    <string name="listening_to_mikasa">Poslouchá Iride</string>
     <string name="open">Otevřít</string>
     <string name="failed_to_create_image">Nepodařilo se vytvořit obrázek: %s</string>
     <string name="copied_title">Název zkopírován</string>
@@ -897,7 +897,7 @@
     <string name="recognition_notification_processing">Identifikuji…</string>
     <string name="recognition_notification_no_match">Nenalezena žádná shoda</string>
     <string name="recognition_notification_failed">Rozpoznávání selhalo</string>
-    <string name="listen_on_metrolist">Přehrát v Irideu</string>
+    <string name="listen_on_mikasa">Přehrát v Irideu</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mapovat sloupce CSV</string>
@@ -931,9 +931,9 @@
     <string name="discord_rpc_preview">Náhled stavu na Discordu</string>
     <string name="discord_presence">Stav</string>
     <string name="discord_connect_description">Přihlaste se k Discordu pro sdílení hudby, kterou posloucháte</string>
-    <string name="discord_playing_metrolist">Hraje Iride</string>
-    <string name="discord_watching_metrolist">Sleduje Iride</string>
-    <string name="discord_competing_metrolist">Soupeří v Iride</string>
+    <string name="discord_playing_mikasa">Hraje Iride</string>
+    <string name="discord_watching_mikasa">Sleduje Iride</string>
+    <string name="discord_competing_mikasa">Soupeří v Iride</string>
     <string name="discord_activity_name">Název aktivity</string>
     <string name="discord_activity_name_description">Vlastní název aktivity (ponechte prázdné pro výchozí)</string>
     <string name="discord_advanced_mode">Pokročilý režim</string>
@@ -987,7 +987,7 @@
     <string name="like_what_i_do">Líbí se vám, co dělám?</string>
     <string name="buy_mo_a_coffee">Pošlete mi kávu</string>
     <string name="community_and_info">Komunita a informace</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Chcete přehrát jejich oblíbenou skladbu?</string>
     <string name="yeah">Jasně</string>
     <string name="stands_with_palestine">Tento projekt podporuje Palestinu 🇵🇸</string>

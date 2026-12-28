@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<!-- Upstream InnerTune strings -->
+<!-- Upstream Mikasa strings -->
 <!-- Do not add new features here -->
 <!-- Try to re-use strings here, but be careful on its usage e.g. verb vs noun -->
-<!-- "InnerTune" is replaced with "Iride" -->
-<!-- Translators: Do not modify this file for translations, use InnerTune's Weblate instead. -->
+<!-- "Mikasa" is replaced with "Iride" -->
+<!-- Translators: Do not modify this file for translations, use Mikasa's Weblate instead. -->
 
 <resources>
     <!-- Bottom navigation -->
@@ -418,7 +418,7 @@
     <string name="restore_failed">バックアップの復元に失敗しました</string>
 
     <string name="discord_integration">Discordと連携</string>
-    <string name="discord_information">Metrolistは、Discordアカウントのステータスを設定するためにKizzyRPCライブラリを使用しています。Discordのゲートウェイ接続を利用するため、Discordの利用規約に違反する可能性があります。ただし、これを理由にユーザーのアカウントが停止された事例は確認されていません。自己責任で使用してください。\n\nMetrolistはトークンのみを取得し、それ以外の情報はすべてデバイス内に保存されます。</string>
+    <string name="discord_information">Mikasaは、Discordアカウントのステータスを設定するためにKizzyRPCライブラリを使用しています。Discordのゲートウェイ接続を利用するため、Discordの利用規約に違反する可能性があります。ただし、これを理由にユーザーのアカウントが停止された事例は確認されていません。自己責任で使用してください。\n\nMikasaはトークンのみを取得し、それ以外の情報はすべてデバイス内に保存されます。</string>
     <string name="dismiss">非表示</string>
     <string name="options">オプション</string>
     <string name="preview">プレビュー</string>

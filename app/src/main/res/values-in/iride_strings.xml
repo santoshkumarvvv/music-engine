@@ -619,7 +619,7 @@
     <string name="plays">diputar</string>
     <string name="casting_to">Casting ke %s</string>
     <string name="progress_percent">Progres %s%%</string>
-    <string name="listening_to_metrolist">Mendengarkan Iride</string>
+    <string name="listening_to_mikasa">Mendengarkan Iride</string>
     <string name="open">Buka</string>
     <string name="failed_to_create_image">Gagal membuat gambar: %s</string>
     <string name="copied_title">Judul Disalin</string>
@@ -883,7 +883,7 @@
     <string name="recognition_notification_processing">Identifying…</string>
     <string name="recognition_notification_no_match">No match found</string>
     <string name="recognition_notification_failed">Recognition failed</string>
-    <string name="listen_on_metrolist">Listen on Iride</string>
+    <string name="listen_on_mikasa">Listen on Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Petakan Kolom CSV</string>
@@ -917,9 +917,9 @@
     <string name="discord_rpc_preview">Pratinjau Rich Presence</string>
     <string name="discord_presence">Kehadiran</string>
     <string name="discord_connect_description">Masuk dengan Discord untuk membagikan apa yang Anda dengarkan</string>
-    <string name="discord_playing_metrolist">Bermain Iride</string>
-    <string name="discord_watching_metrolist">Menonton Iride</string>
-    <string name="discord_competing_metrolist">Berkompetisi di Iride</string>
+    <string name="discord_playing_mikasa">Bermain Iride</string>
+    <string name="discord_watching_mikasa">Menonton Iride</string>
+    <string name="discord_competing_mikasa">Berkompetisi di Iride</string>
     <string name="discord_activity_name">Nama aktivitas</string>
     <string name="discord_activity_name_description">Nama kustom untuk aktivitas (biarkan kosong untuk default)</string>
     <string name="discord_advanced_mode">Mode lanjutan</string>
@@ -973,7 +973,7 @@
     <string name="like_what_i_do">Suka dengan yang saya lakukan?</string>
     <string name="buy_mo_a_coffee">Belikan saya kopi</string>
     <string name="community_and_info">Komunitas &amp; Info</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Ingin memutar lagu favorit mereka?</string>
     <string name="yeah">Ya</string>
     <string name="stands_with_palestine">Proyek ini berpihak pada Palestina 🇵🇸</string>

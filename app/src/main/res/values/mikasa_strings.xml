@@ -17,7 +17,7 @@
     <string name="top_albums">Top albums</string>
     <string name="top_artists">Top artists</string>
     <string name="top_songs">Top songs</string>
-    <string name="listen_on_metrolist">Listen on Mikasa</string>
+    <string name="listen_on_mikasa">Listen on Mikasa</string>
     <string name="recognition_notification_channel_desc">Notifications for music recognition</string>
     <string name="recognition_notification_channel_name">Music Recognition</string>
     <string name="recognition_notification_failed">Recognition failed</string>

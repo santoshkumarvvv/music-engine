@@ -623,7 +623,7 @@
     <string name="plays">játszik</string>
     <string name="casting_to">Átküldés ide: %s</string>
     <string name="progress_percent">Haladás %s%%</string>
-    <string name="listening_to_metrolist">Iride-et hallgat</string>
+    <string name="listening_to_mikasa">Iride-et hallgat</string>
     <string name="open">Megnyitás</string>
     <string name="failed_to_create_image">Kép létrehozása sikertelen: %s</string>
     <string name="copied_title">Másolt cím</string>
@@ -887,7 +887,7 @@
     <string name="recognition_notification_processing">Azonosítás...</string>
     <string name="recognition_notification_no_match">Nincs találat</string>
     <string name="recognition_notification_failed">Felismerés sikertelen</string>
-    <string name="listen_on_metrolist">Hallgassa meg a Iride-on</string>
+    <string name="listen_on_mikasa">Hallgassa meg a Iride-on</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">CSV oszlopok hozzárendelése</string>
@@ -921,9 +921,9 @@
     <string name="discord_rpc_preview">Rich Presence Előnézet</string>
     <string name="discord_presence">Jelenlét</string>
     <string name="discord_connect_description">Jelentkezz be Discord-dal, hogy megoszd, hogy mit hallgatsz</string>
-    <string name="discord_playing_metrolist">Iride-ezik</string>
-    <string name="discord_watching_metrolist">Iride megnézése</string>
-    <string name="discord_competing_metrolist">Iride-ben versenyez</string>
+    <string name="discord_playing_mikasa">Iride-ezik</string>
+    <string name="discord_watching_mikasa">Iride megnézése</string>
+    <string name="discord_competing_mikasa">Iride-ben versenyez</string>
     <string name="discord_activity_name">Tevékenység neve</string>
     <string name="discord_activity_name_description">Egyedi név a tevékenységnek (hagy üresen az alapértelmezett névnek)</string>
     <string name="discord_advanced_mode">Fejlett mód</string>
@@ -977,7 +977,7 @@
     <string name="like_what_i_do">Tetszik, amit csinálok?</string>
     <string name="buy_mo_a_coffee">Hívj meg egy kávéra</string>
     <string name="community_and_info">Közösség és információ</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Játszuk a kedvenc dalukat?</string>
     <string name="yeah">Naná</string>
     <string name="stands_with_palestine">Ez a projekt Palesztina mellett áll 🇵🇸</string>

@@ -628,7 +628,7 @@
     <string name="plays">redă</string>
     <string name="casting_to">Se difuzează către %s</string>
     <string name="progress_percent">Progres: %s%%</string>
-    <string name="listening_to_metrolist">Ascultă pe Iride</string>
+    <string name="listening_to_mikasa">Ascultă pe Iride</string>
     <string name="open">Deschide</string>
     <string name="failed_to_create_image">Nu s-a putut crea imaginea: %s</string>
     <string name="copied_title">Titlul a fost copiat</string>
@@ -892,7 +892,7 @@
     <string name="recognition_notification_processing">Se identifică…</string>
     <string name="recognition_notification_no_match">Nicio potrivire găsită</string>
     <string name="recognition_notification_failed">Recunoaștere eșuată</string>
-    <string name="listen_on_metrolist">Ascultă pe Iride</string>
+    <string name="listen_on_mikasa">Ascultă pe Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mapează coloanele CSV</string>
@@ -926,9 +926,9 @@
     <string name="discord_rpc_preview">Previzualizare Rich Presence</string>
     <string name="discord_presence">Prezență</string>
     <string name="discord_connect_description">Autentifică-te cu Discord pentru a partaja ce asculți</string>
-    <string name="discord_playing_metrolist">Se joacă Iride</string>
-    <string name="discord_watching_metrolist">Vizionează Iride</string>
-    <string name="discord_competing_metrolist">Concurează pe Iride</string>
+    <string name="discord_playing_mikasa">Se joacă Iride</string>
+    <string name="discord_watching_mikasa">Vizionează Iride</string>
+    <string name="discord_competing_mikasa">Concurează pe Iride</string>
     <string name="discord_activity_name">Numele activității</string>
     <string name="discord_activity_name_description">Nume personalizat pentru activitate. Lasă gol pentru a-l utiliza pe cel prestabilit</string>
     <string name="discord_advanced_mode">Mod avansat</string>
@@ -982,7 +982,7 @@
     <string name="like_what_i_do">Îți place ceea ce fac?</string>
     <string name="buy_mo_a_coffee">Cumpără-mi o cafea!</string>
     <string name="community_and_info">Comunitate și informații</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">Vrei să redai melodia lui/ei preferată?</string>
     <string name="yeah">Da!</string>
     <string name="stands_with_palestine">Acest proiect ține cu Palestina 🇵🇸</string>

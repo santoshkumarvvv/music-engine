@@ -633,7 +633,7 @@
     <string name="plays">השמעות</string>
     <string name="casting_to">מעביר אל %s</string>
     <string name="progress_percent">התקדמות %s%%</string>
-    <string name="listening_to_metrolist">מקשיב ל-Iride</string>
+    <string name="listening_to_mikasa">מקשיב ל-Iride</string>
     <string name="open">פתח</string>
     <string name="failed_to_create_image">יצירת התמונה נכשלה: %s</string>
     <string name="copied_title">הכותרת הועתקה</string>
@@ -897,7 +897,7 @@
     <string name="recognition_notification_processing">מזהה…</string>
     <string name="recognition_notification_no_match">לא נמצאה התאמה</string>
     <string name="recognition_notification_failed">הזיהוי נכשל</string>
-    <string name="listen_on_metrolist">האזינו ב-Iride</string>
+    <string name="listen_on_mikasa">האזינו ב-Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">מפה עמודות CSV</string>
@@ -931,9 +931,9 @@
     <string name="discord_rpc_preview">תצוגה מקדימה של Rich Presence</string>
     <string name="discord_presence">נוכחות</string>
     <string name="discord_connect_description">התחבר עם Discord כדי לשתף את מה שאתה מקשיב</string>
-    <string name="discord_playing_metrolist">מנגן ב-Iride</string>
-    <string name="discord_watching_metrolist">צופה ב-Iride</string>
-    <string name="discord_competing_metrolist">מתחרה ב-Iride</string>
+    <string name="discord_playing_mikasa">מנגן ב-Iride</string>
+    <string name="discord_watching_mikasa">צופה ב-Iride</string>
+    <string name="discord_competing_mikasa">מתחרה ב-Iride</string>
     <string name="discord_activity_name">שם הפעילות</string>
     <string name="discord_activity_name_description">שם מותאם אישית לפעילות. השאירו ריק לשימוש בברירת המחדל</string>
     <string name="discord_advanced_mode">מצב מתקדם</string>
@@ -987,7 +987,7 @@
     <string name="like_what_i_do">אהבת את מה שאני עושה?</string>
     <string name="buy_mo_a_coffee">קנו לי קפה!</string>
     <string name="community_and_info">קהילה &amp; מידע</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">לנגן את השיר האהוב שלהם?</string>
     <string name="yeah">בכיף!</string>
     <string name="stands_with_palestine">הפרויקט הזה עומד עם פלסטין 🇵🇸</string>

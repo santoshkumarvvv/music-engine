@@ -1,4 +1,4 @@
-name: Build & Verify Mikasa Restore APK
+name: Build & Verify Mikasa APK
 
 on:
   push:
@@ -13,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -45,6 +46,26 @@ jobs:
           ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
           echo "=== UNIT TEST XML ==="
           cat app/build/test-results/testDebugUnitTest/TEST-*.xml
+
+      - name: Run Android Lint (Debug)
+        run: |
+          set -euo pipefail
+          ./gradlew :app:lintDebug --no-daemon --stacktrace
+
+      - name: Build Debug APK with gradlew
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace -PversionName=1.0.109 -PversionCode=109
+          ls -la app/build/outputs/apk/debug/
+          cp app/build/outputs/apk/debug/app-debug.apk app-debug.apk
+          ls -lh app-debug.apk
+
+      - name: Upload Verified Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikasa-debug-v1.0.109
+          path: app-debug.apk
+          retention-days: 5
 
       - name: Build Signed Universal Release APK with gradlew
         env:

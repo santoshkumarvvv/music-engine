@@ -620,7 +620,7 @@
     <string name="plays">plays</string>
     <string name="casting_to">轉換為 %s</string>
     <string name="progress_percent">進度 %s%%</string>
-    <string name="listening_to_metrolist">收聽 Iride</string>
+    <string name="listening_to_mikasa">收聽 Iride</string>
     <string name="open">開啟</string>
     <string name="failed_to_create_image">無法創建影像：%s</string>
     <string name="copied_title">複製標題</string>
@@ -884,7 +884,7 @@
     <string name="recognition_notification_processing">識別中...</string>
     <string name="recognition_notification_no_match">No match found</string>
     <string name="recognition_notification_failed">識別失敗</string>
-    <string name="listen_on_metrolist">在 Iride 收聽</string>
+    <string name="listen_on_mikasa">在 Iride 收聽</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">映射 CSV 列</string>
@@ -918,9 +918,9 @@
     <string name="discord_rpc_preview">播放狀態預覽</string>
     <string name="discord_presence">在場</string>
     <string name="discord_connect_description">使用 Discord 登錄，分享你正在收聽的內容</string>
-    <string name="discord_playing_metrolist">播放 Iride</string>
-    <string name="discord_watching_metrolist">觀看 Iride</string>
-    <string name="discord_competing_metrolist">參與Iride評選</string>
+    <string name="discord_playing_mikasa">播放 Iride</string>
+    <string name="discord_watching_mikasa">觀看 Iride</string>
+    <string name="discord_competing_mikasa">參與Iride評選</string>
     <string name="discord_activity_name">活動名稱</string>
     <string name="discord_activity_name_description">自訂活動名稱（留空則使用預設值）</string>
     <string name="discord_advanced_mode">詳細設定</string>
@@ -974,7 +974,7 @@
     <string name="like_what_i_do">喜歡我做的事嗎？</string>
     <string name="buy_mo_a_coffee">請我喝杯咖啡</string>
     <string name="community_and_info">社區與資訊</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">想播放他們最喜歡的歌曲嗎？</string>
     <string name="yeah">是的</string>
     <string name="stands_with_palestine">這個計畫支持巴勒斯坦🇵🇸</string>

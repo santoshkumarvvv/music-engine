@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace 'com.metrolist.betterlyrics'
+    namespace 'com.mikasa.betterlyrics'
     compileSdk 37
 
     defaultConfig {

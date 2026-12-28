@@ -1,0 +1,6 @@
+package com.mikasa.music.utils.potoken
+
+class PoTokenResult(
+    val playerRequestPoToken: String,
+    val streamingDataPoToken: String,
+)

@@ -639,7 +639,7 @@
     <string name="plays">مرات التشغيل</string>
     <string name="casting_to">التحويل إلى %s</string>
     <string name="progress_percent">التقدم %s%%</string>
-    <string name="listening_to_metrolist">الاستماع إلى متروليست</string>
+    <string name="listening_to_mikasa">الاستماع إلى متروليست</string>
     <string name="open">فتح</string>
     <string name="failed_to_create_image">فشل إنشاء الصورة: %s</string>
     <string name="copied_title">العنوان منسوخ</string>
@@ -903,7 +903,7 @@
     <string name="recognition_notification_processing">Identifying…</string>
     <string name="recognition_notification_no_match">No match found</string>
     <string name="recognition_notification_failed">Recognition failed</string>
-    <string name="listen_on_metrolist">Listen on Iride</string>
+    <string name="listen_on_mikasa">Listen on Iride</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">تعيين خانات CSV</string>
@@ -937,9 +937,9 @@
     <string name="discord_rpc_preview">معاينة الحالة الغنية</string>
     <string name="discord_presence">التواجد</string>
     <string name="discord_connect_description">سجّل الدخول باستخدام Discord للمشاركة ما تستمع إليه</string>
-    <string name="discord_playing_metrolist">تشغيل Iride</string>
-    <string name="discord_watching_metrolist">مشاهدة Iride</string>
-    <string name="discord_competing_metrolist">التنافس في Iride</string>
+    <string name="discord_playing_mikasa">تشغيل Iride</string>
+    <string name="discord_watching_mikasa">مشاهدة Iride</string>
+    <string name="discord_competing_mikasa">التنافس في Iride</string>
     <string name="discord_activity_name">اسم النشاط</string>
     <string name="discord_activity_name_description">اسم مخصص للنشاط (اتركه فارغًا للافتراضي)</string>
     <string name="discord_advanced_mode">الوضع المتقدم</string>
@@ -993,7 +993,7 @@
     <string name="like_what_i_do">هل يعجبك ما أفعله؟</string>
     <string name="buy_mo_a_coffee">اشترِ لي قهوة</string>
     <string name="community_and_info">المجتمع والمعلومات</string>
-    <string name="metrolist">IRIDE</string>
+    <string name="mikasa_brand_name">IRIDE</string>
     <string name="wanna_play_favorite_song">هل تريد تشغيل أغنيتهم المفضلة؟</string>
     <string name="yeah">نعم</string>
     <string name="stands_with_palestine">هذا المشروع يقف مع فلسطين 🇵🇸</string>

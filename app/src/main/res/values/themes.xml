@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.InnerTubeMusic" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Mikasa.Legacy" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/gold_primary</item>
         <item name="colorOnPrimary">@color/bg_pure_black</item>
         <item name="colorSecondary">@color/gold_bright</item>
