@@ -11,7 +11,10 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.lifecycle.LifecycleOwner
@@ -212,26 +215,41 @@ object UpdateChecker {
 
                 if (updateInfo != null && !isDialogShowing) {
                     isDialogShowing = true
-                    val currentClean = currentSavedVersion.removePrefix("v").trim()
-                    val dialog = AlertDialog.Builder(activity)
-                        .setTitle("Update Available (v${updateInfo.latestVersion})")
-                        .setMessage(
-                            "A newer version of Mikasa (v${updateInfo.latestVersion}) is available. " +
-                                "Current version: v$currentClean. Please update to continue."
-                        )
+                    val dialog = AlertDialog.Builder(
+                        activity,
+                        android.R.style.Theme_DeviceDefault_Dialog_Alert,
+                    )
+                        .setTitle("Update Available · v${updateInfo.latestVersion}")
+                        .setMessage("A newer version is required for ad-free playback and security.")
                         .setCancelable(false)
                         .setPositiveButton("Update Now", null)
                         .create()
 
                     dialog.setCanceledOnTouchOutside(false)
                     dialog.setOnShowListener {
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                            Toast.makeText(
-                                activity,
-                                "Downloading Mikasa v${updateInfo.latestVersion}...",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            downloadAndInstallApk(activity.applicationContext, updateInfo.downloadUrl)
+                        val density = activity.resources.displayMetrics.density
+                        dialog.window?.setBackgroundDrawable(
+                            GradientDrawable().apply {
+                                setColor(Color.parseColor("#121212"))
+                                cornerRadius = 20f * density
+                                setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor("#262626"))
+                            }
+                        )
+                        val titleId = activity.resources.getIdentifier("alertTitle", "id", "android")
+                        if (titleId != 0) {
+                            dialog.findViewById<TextView>(titleId)?.setTextColor(Color.WHITE)
+                        }
+                        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(Color.parseColor("#CCCCCC"))
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                            setTextColor(Color.WHITE)
+                            setOnClickListener {
+                                Toast.makeText(
+                                    activity,
+                                    "Downloading Mikasa v${updateInfo.latestVersion}...",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                downloadAndInstallApk(activity.applicationContext, updateInfo.downloadUrl)
+                            }
                         }
                     }
                     dialog.setOnDismissListener {

@@ -117,12 +117,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private val HubCardBackground = Color(0xFF121212)
 private val HubCardBorder = Color(0xFF262626)
 private val HubChipSelectedBackground = Color(0xFF262626)
 private val HubChipUnselectedBackground = Color(0xFF1A1A1A)
 private val HubSignedInDot = Color(0xFF34C759)
 private val HubSignedOutAmber = Color(0xFFE09F3E)
+private val SpotifyGreen = Color(0xFF1DB954)
+private val AppleMusicRed = Color(0xFFFA243C)
+private val YouTubeRed = Color(0xFFFF0000)
 
 @OptIn(ExperimentalCoilApi::class)
 @Composable
@@ -194,10 +196,11 @@ fun UnifiedSettingsHubScreen(
             "account" -> 1
             "spotify" -> 2
             "apple" -> 3
-            "track" -> 4
-            "storage" -> 5
-            "update" -> 6
-            "about" -> 7
+            "youtube" -> 4
+            "track" -> 5
+            "storage" -> 6
+            "update" -> 7
+            "about" -> 8
             else -> null
         }
         if (targetIndex != null) {
@@ -345,7 +348,7 @@ fun UnifiedSettingsHubScreen(
                                 .align(Alignment.BottomEnd)
                                 .size(12.dp)
                                 .clip(CircleShape)
-                                .background(HubCardBackground)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
                                 .padding(2.dp)
                                 .clip(CircleShape)
                                 .then(
@@ -353,7 +356,7 @@ fun UnifiedSettingsHubScreen(
                                         Modifier.background(HubSignedInDot)
                                     } else {
                                         Modifier
-                                            .background(HubCardBackground)
+                                            .background(MaterialTheme.colorScheme.surfaceContainer)
                                             .border(1.5.dp, HubSignedOutAmber, CircleShape)
                                     }
                                 )
@@ -413,6 +416,7 @@ fun UnifiedSettingsHubScreen(
         item(key = "hub_spotify") {
             ConnectServiceCard(
                 iconRes = R.drawable.ic_spotify,
+                iconBackgroundColor = SpotifyGreen,
                 title = stringResource(R.string.settings_spotify_connect),
                 subtitle = stringResource(R.string.settings_spotify_connect_desc),
                 actionLabel = stringResource(R.string.connect),
@@ -424,10 +428,32 @@ fun UnifiedSettingsHubScreen(
         item(key = "hub_apple_music") {
             ConnectServiceCard(
                 iconRes = R.drawable.ic_apple_music,
+                iconBackgroundColor = AppleMusicRed,
                 title = stringResource(R.string.settings_apple_music_connect),
                 subtitle = stringResource(R.string.settings_apple_music_connect_desc),
                 actionLabel = stringResource(R.string.connect),
                 onClick = { navController.navigate("apple_music_import") },
+            )
+        }
+
+        // 4. YouTube Account Card
+        item(key = "hub_youtube") {
+            val youtubeActionLabel = stringResource(
+                if (isSignedIn) R.string.account_sign_out else R.string.account_sign_in
+            )
+            ConnectServiceCard(
+                iconRes = R.drawable.play,
+                iconBackgroundColor = YouTubeRed,
+                title = stringResource(R.string.music_import_youtube),
+                subtitle = if (isSignedIn) {
+                    displaySecondary ?: stringResource(R.string.account_signed_in)
+                } else {
+                    stringResource(R.string.music_services_youtube_capabilities)
+                },
+                actionLabel = youtubeActionLabel,
+                onClick = {
+                    if (isSignedIn) showSignOutDialog = true else navController.navigate("login")
+                },
             )
         }
 
@@ -875,7 +901,7 @@ private fun HubCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = FolioShape(20.dp),
-        color = HubCardBackground,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, HubCardBorder),
     ) {
         Column(
@@ -890,6 +916,7 @@ private fun HubCard(
 @Composable
 private fun ConnectServiceCard(
     iconRes: Int,
+    iconBackgroundColor: Color,
     title: String,
     subtitle: String,
     actionLabel: String,
@@ -917,13 +944,12 @@ private fun ConnectServiceCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF1C1C1C))
-                    .border(1.dp, HubCardBorder, CircleShape),
+                    .background(iconBackgroundColor),
             ) {
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
+                    tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
             }

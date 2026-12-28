@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Message
 import android.util.Base64
 import android.view.MotionEvent
 import android.view.View
@@ -37,13 +36,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import com.metrolist.innertube.R
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -124,9 +116,6 @@ fun ExportifyWebView(
     var canGoBack by remember { mutableStateOf(false) }
     var bridge by remember { mutableStateOf<ExportifyDownloadBridge?>(null) }
     val downloadScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
-    val popups = remember { mutableSetOf<WebView>() }
-    var popupBrowser by remember { mutableStateOf<WebView?>(null) }
-    val popupFolioState = rememberIrideFolioWebState()
     var disposed by remember { mutableStateOf(false) }
     var accountChangeStage by remember { mutableStateOf(ExportifyAccountChangeStage.IDLE) }
     var accountChangeFailed by remember { mutableStateOf(false) }
@@ -149,8 +138,6 @@ fun ExportifyWebView(
             bridge?.close()
             bridge = null
             downloadScope.cancel()
-            popups.forEach { it.destroy() }
-            popups.clear()
             browser?.apply {
                 stopLoading()
                 setDownloadListener(null)
@@ -206,8 +193,6 @@ fun ExportifyWebView(
                 view.stopLoading()
                 bridge?.close()
                 bridge = null
-                popups.forEach { it.destroy() }
-                popups.clear()
                 canGoBack = false
                 accountChangeFailed = false
                 accountChangeStage = ExportifyAccountChangeStage.SPOTIFY_LOGOUT
@@ -238,8 +223,8 @@ fun ExportifyWebView(
                     allowContentAccess = false
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     safeBrowsingEnabled = true
-                    setSupportMultipleWindows(true)
-                    javaScriptCanOpenWindowsAutomatically = service == PlaylistExportService.APPLE_MUSIC
+                    setSupportMultipleWindows(false)
+                    javaScriptCanOpenWindowsAutomatically = false
                     useWideViewPort = true
                     loadWithOverviewMode = true
                     builtInZoomControls = true
@@ -446,40 +431,6 @@ fun ExportifyWebView(
                             callback?.onCustomViewHidden()
                         }
 
-                        override fun onCreateWindow(
-                            view: WebView,
-                            isDialog: Boolean,
-                            isUserGesture: Boolean,
-                            resultMsg: Message,
-                        ): Boolean {
-                            if (!service.owns(view.url) || popups.isNotEmpty()) return false
-                            if (!isUserGesture && service != PlaylistExportService.APPLE_MUSIC) return false
-                            val popup = IrideFolioWebView(context).apply {
-                                popupFolioState.attach(this)
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.allowFileAccess = false
-                                settings.allowContentAccess = false
-                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
-                                        request.url.scheme !in listOf("https", "about")
-                                }
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onCloseWindow(window: WebView) {
-                                        popupBrowser = null
-                                        popups.remove(window)
-                                        window.post { window.destroy() }
-                                    }
-                                }
-                            }
-                            popups.add(popup)
-                            popupBrowser = popup
-                            (resultMsg.obj as WebView.WebViewTransport).webView = popup
-                            resultMsg.sendToTarget()
-                            return true
-                        }
                     }
                 setDownloadListener { url, userAgent, disposition, mimeType, _ ->
                     if (!service.owns(this.url)) return@setDownloadListener
@@ -519,27 +470,6 @@ fun ExportifyWebView(
             }
         },
     )
-    popupBrowser?.let { popup ->
-        val dismiss = {
-            popupBrowser = null
-            popups.remove(popup)
-            popup.destroy()
-        }
-        IrideFolioEditorDialog(onDismiss = dismiss) {
-            IridePageHeaderLayout(
-                title = stringResource(if (service == PlaylistExportService.SPOTIFY) R.string.music_import_spotify else R.string.music_import_apple),
-                scrollState = popupFolioState.rememberScrollState(),
-                scrollOffset = { popupFolioState.scrollOffset },
-                navigationIcon = if (gestureNavigationEnabled()) null else ({
-                    IconButton(onClick = dismiss) {
-                        Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back))
-                    }
-                }),
-            ) {
-                AndroidView(factory = { popup }, modifier = Modifier.fillMaxSize())
-            }
-        }
-    }
 }
 
 private fun exportFile(cacheDir: File, name: String): File {

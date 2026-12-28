@@ -1,11 +1,7 @@
 package com.metrolist.music.ui.screens
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +44,7 @@ import com.metrolist.music.ui.component.ExportifyWebView
 import com.metrolist.music.ui.component.IrideFolioMenuAction
 import com.metrolist.music.ui.component.IrideFolioPrimaryButton
 import com.metrolist.music.ui.component.IrideFolioSecondaryButton
+import com.metrolist.music.ui.component.IrideFolioSettingsPanel
 import com.metrolist.music.ui.component.gestureNavigationEnabled
 import com.metrolist.music.ui.component.IridePageBackButton
 import com.metrolist.music.ui.component.IridePageFrame
@@ -74,14 +70,11 @@ private fun ServicePlaylistImportScreen(
     ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val spotify = service == PlaylistExportService.SPOTIFY
     var connected by rememberPreference(if (spotify) SpotifyImportConnectedKey else AppleMusicImportConnectedKey, false)
     var loading by remember { mutableStateOf(true) }
     var receiving by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<ExportifyPageError?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    var changeAccount by remember { mutableIntStateOf(0) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importUri) }
     val chooseFile: () -> Unit = {
         picker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/*", "application/zip", "application/x-zip-compressed", "application/octet-stream"))
@@ -92,15 +85,9 @@ private fun ServicePlaylistImportScreen(
         title = stringResource(if (spotify) R.string.music_import_spotify else R.string.music_import_apple),
         scrollState = rememberScrollState(),
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
-        menuSections = listOf(buildList {
-            add(IrideFolioMenuAction(stringResource(R.string.spotify_exportify_import_csv), R.drawable.download, chooseFile))
-            add(IrideFolioMenuAction(stringResource(R.string.spotify_exportify_reload), R.drawable.refresh, { reload++ }))
-            if (spotify) add(IrideFolioMenuAction(stringResource(R.string.spotify_exportify_change_account), R.drawable.person, {
-                connected = false
-                changeAccount++
-            }))
-            add(IrideFolioMenuAction(stringResource(R.string.music_import_open_browser), R.drawable.link, { context.openPlaylistExporter(service) }))
-        }),
+        menuSections = listOf(listOf(
+            IrideFolioMenuAction(stringResource(R.string.spotify_exportify_import_csv), R.drawable.download, chooseFile),
+        )),
     ) {
         // Keep the browser composed while reviewing results, including multi-file exports.
         Column(
@@ -109,10 +96,29 @@ private fun ServicePlaylistImportScreen(
         ) {
             Text(stringResource(if (spotify) R.string.spotify_exportify_instructions else R.string.music_services_apple_instructions),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!spotify) {
+                IrideFolioSettingsPanel {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Playlisted online service is currently paused. Import a local Apple Music CSV or ZIP playlist file directly:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        IrideFolioPrimaryButton(
+                            onClick = chooseFile,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.spotify_exportify_import_csv))
+                        }
+                    }
+                }
+            }
             Box(Modifier.fillMaxWidth().height(browserHeight)) {
                 ExportifyWebView(
                     modifier = Modifier.fillMaxSize(), service = service, handleBackNavigation = false,
-                    reloadRequest = reload, changeAccountRequest = changeAccount,
                     onConnected = { if (!connected) connected = true }, connectionKnown = connected,
                     onExport = { file ->
                         receiving = false
@@ -132,8 +138,6 @@ private fun ServicePlaylistImportScreen(
                     ) {
                         Text(if (error is ExportifyPageError.Http) stringResource(R.string.spotify_exportify_http_error, error.statusCode)
                             else stringResource(R.string.spotify_exportify_connection_error))
-                        IrideFolioSecondaryButton(onClick = { reload++ }) { Text(stringResource(R.string.spotify_exportify_reload)) }
-                        IrideFolioSecondaryButton(onClick = { context.openPlaylistExporter(service) }) { Text(stringResource(R.string.music_import_open_browser)) }
                         IrideFolioSecondaryButton(onClick = chooseFile) { Text(stringResource(R.string.spotify_exportify_choose_file)) }
                     }
                 }
@@ -173,14 +177,6 @@ private fun ServicePlaylistImportScreen(
                 }
             }
         }
-    }
-}
-
-private fun Context.openPlaylistExporter(service: PlaylistExportService) {
-    try {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(service.url)))
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, R.string.music_import_no_browser, Toast.LENGTH_LONG).show()
     }
 }
 
