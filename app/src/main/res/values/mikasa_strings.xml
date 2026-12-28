@@ -31,5 +31,4 @@
     <string name="weekly_most_playlist_name">Weekly Most Played</string>
     <string name="monthly_most_playlist_name">Monthly Most Played</string>
     <string name="error_playing">Error playing track</string>
-    <color name="widget_on_primary_container">#FFFFFFFF</color>
 </resources>

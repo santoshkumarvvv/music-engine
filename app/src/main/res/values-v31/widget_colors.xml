@@ -2,6 +2,7 @@
 <resources>
     <!-- Widget colors for Android 12+ using Material 3 dynamic colors -->
     <!-- Material 3 Primary Container (Light) -->
+    <color name="widget_background_fallback">@android:color/system_accent1_100</color>
     <color name="widget_primary_container">@android:color/system_accent1_100</color>
     <color name="widget_on_primary_container">@android:color/system_accent1_900</color>
 

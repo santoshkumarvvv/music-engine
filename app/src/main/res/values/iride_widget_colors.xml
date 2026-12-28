@@ -1,19 +1,13 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    
-    
+    <color name="widget_background_fallback">#ECE6F0</color>
     <color name="widget_primary_container">#EADDFF</color>
+    <color name="widget_on_primary_container">#1D1B20</color>
     <color name="widget_tertiary_container">#FFD8E4</color>
     <color name="widget_on_tertiary_container">#31111D</color>
-
-    
     <color name="widget_play_button_low_bg">@color/widget_primary_container</color>
     <color name="widget_play_button_low_icon">@color/widget_on_primary_container</color>
-
-    
-    
     <color name="widget_mic_active_bg">#7965AF</color>
-    
     <color name="widget_mic_pulse_ring">#994F378B</color>
     <color name="widget_mic_pulse_ring_mid">#664F378B</color>
     <color name="widget_mic_pulse_ring_low">#334F378B</color>

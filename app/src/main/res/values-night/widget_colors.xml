@@ -2,6 +2,7 @@
 <resources>
     <!-- Widget colors fallback for Android < 12 (API 31) - Dark Mode -->
     <!-- Material 3 Primary Container (Dark) -->
+    <color name="widget_background_fallback">#1C1B1F</color>
     <color name="widget_primary_container">#4F378B</color>
     <color name="widget_on_primary_container">#EADDFF</color>
 

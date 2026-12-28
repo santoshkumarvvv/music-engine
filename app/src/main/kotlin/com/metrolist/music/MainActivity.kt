@@ -492,7 +492,7 @@ class MainActivity : ComponentActivity() {
         // DataStore operator: after App.onCreate has warmed the store they never touch disk,
         // so unlike the previous runBlocking round trip they cannot stall the main thread
         // even on a cold process.
-        setTheme(R.style.Theme_Metrolist_Splash)
+        setTheme(R.style.Theme_Mikasa_Splash)
         installSplashScreen()
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
