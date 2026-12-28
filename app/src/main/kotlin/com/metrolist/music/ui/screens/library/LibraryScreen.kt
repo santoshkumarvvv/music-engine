@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import com.metrolist.music.ui.component.GlassPlaylistCover
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
@@ -1703,11 +1702,16 @@ fun LibraryMixScreen(
     val (sortDescending, onSortDescendingChange) = rememberPreference(MixSortDescendingKey, true)
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
 
-    val sortOptions = listOf(
-        MixSortType.CREATE_DATE  to stringResource(R.string.sort_by_create_date),
-        MixSortType.NAME         to stringResource(R.string.sort_by_name),
-        MixSortType.LAST_UPDATED to stringResource(R.string.sort_by_last_updated),
-    )
+    val sortCreateDateStr = stringResource(R.string.sort_by_create_date)
+    val sortNameStr = stringResource(R.string.sort_by_name)
+    val sortLastUpdatedStr = stringResource(R.string.sort_by_last_updated)
+    val sortOptions = remember(sortCreateDateStr, sortNameStr, sortLastUpdatedStr) {
+        listOf(
+            MixSortType.CREATE_DATE  to sortCreateDateStr,
+            MixSortType.NAME         to sortNameStr,
+            MixSortType.LAST_UPDATED to sortLastUpdatedStr,
+        )
+    }
 
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
@@ -1725,23 +1729,6 @@ fun LibraryMixScreen(
     val debouncedSearchQuery by viewModel.debouncedSearchQuery.collectAsState()
     val normalizedQuery = remember(debouncedSearchQuery) { debouncedSearchQuery.normalizeForSearch() }
 
-    val isRefreshing by viewModel.isRefreshing.collectAsState()
-    val hardResetContext = LocalContext.current
-    var hardResetArmed by remember { mutableStateOf(false) }
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing) {
-            hardResetArmed = true
-        } else if (hardResetArmed) {
-            hardResetArmed = false
-            val restartIntent = hardResetContext.packageManager
-                .getLaunchIntentForPackage(hardResetContext.packageName)
-                ?.let { Intent.makeRestartActivityTask(it.component) }
-            if (restartIntent != null) {
-                hardResetContext.startActivity(restartIntent)
-                Runtime.getRuntime().exit(0)
-            }
-        }
-    }
     val topSize by viewModel.topValue.collectAsState(initial = 50)
     val lastLikedDate by viewModel.lastLikedDate.collectAsState()
     val lastLikedThumbnails by viewModel.lastLikedThumbnails.collectAsState()
@@ -1759,49 +1746,57 @@ fun LibraryMixScreen(
         )
     }
 
-    val downloadPlaylist =
+    val offlineLabel = stringResource(R.string.offline)
+    val downloadPlaylist = remember(offlineLabel) {
         Playlist(
             playlist =
                 PlaylistEntity(
                     id = "downloaded",
-                    name = stringResource(R.string.offline),
+                    name = offlineLabel,
                 ),
             songCount = 0,
             songThumbnails = emptyList(),
         )
+    }
 
-    val topPlaylist =
+    val topPlaylistTitle = stringResource(R.string.my_top) + " $topSize"
+    val topPlaylist = remember(topSize, topPlaylistTitle) {
         Playlist(
             playlist =
                 PlaylistEntity(
                     id = "$topSize",
-                    name = stringResource(R.string.my_top) + " $topSize",
+                    name = topPlaylistTitle,
                 ),
             songCount = 0,
             songThumbnails = emptyList(),
         )
+    }
 
-    val cachedPlaylist =
+    val cachedLabel = stringResource(R.string.offline_ready_songs)
+    val cachedPlaylist = remember(cachedLabel) {
         Playlist(
             playlist =
                 PlaylistEntity(
                     id = "cached",
-                    name = stringResource(R.string.offline_ready_songs),
+                    name = cachedLabel,
                 ),
             songCount = 0,
             songThumbnails = emptyList(),
         )
+    }
 
-    val uploadedPlaylist =
+    val uploadedLabel = stringResource(R.string.uploaded_playlist)
+    val uploadedPlaylist = remember(uploadedLabel) {
         Playlist(
             playlist =
                 PlaylistEntity(
                     id = "uploaded",
-                    name = stringResource(R.string.uploaded_playlist),
+                    name = uploadedLabel,
                 ),
             songCount = 0,
             songThumbnails = emptyList(),
         )
+    }
 
     val downloadedSongs by viewModel.downloadedSongs.collectAsState()
     val downloadedPlaylistIds by viewModel.downloadedPlaylistIds.collectAsState()

@@ -150,7 +150,24 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
+import com.metrolist.innertube.UpdateModalState
 import com.metrolist.innertube.YouTube
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import com.metrolist.innertube.cookie
 import com.metrolist.innertube.dataSyncId
 import com.metrolist.innertube.queue
@@ -923,13 +940,19 @@ class MainActivity : ComponentActivity() {
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(playerBottomSheetState, lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_STOP) {
-                            lifecycleScope.launch(Dispatchers.IO) {
-                                dataStore.edit {
-                                    it[PlayerAnchorKey] = persistableAnchor(App.playerAnchorCache)
-                                    it[LastSessionEndedAtKey] = System.currentTimeMillis()
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> {
+                                UpdateChecker.onHostResume(this@MainActivity)
+                            }
+                            Lifecycle.Event.ON_STOP -> {
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    dataStore.edit {
+                                        it[PlayerAnchorKey] = persistableAnchor(App.playerAnchorCache)
+                                        it[LastSessionEndedAtKey] = System.currentTimeMillis()
+                                    }
                                 }
                             }
+                            else -> Unit
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -1259,8 +1282,7 @@ class MainActivity : ComponentActivity() {
                                         fun topLevelIndex(route: String?) = navigationItems.indexOfFirst { it.route == route }
 
                                         val navAnimationsEnabled = !rememberReducedMotion()
-                                        val navEnterDuration = if (navAnimationsEnabled) IrideMotion.Short else 0
-                                        val navExitDuration = if (navAnimationsEnabled) IrideMotion.Quick else 0
+                                        val navCrossfadeDuration = if (navAnimationsEnabled) IrideMotion.Short else 0
 
                                         IrideArtistNavigationTransitions(
                                             navController,
@@ -1281,79 +1303,51 @@ class MainActivity : ComponentActivity() {
                                                         }.route
                                                     },
                                                 enterTransition = {
-                                                    val currentRouteIndex = topLevelIndex(targetState.destination.route)
-                                                    val previousRouteIndex = topLevelIndex(initialState.destination.route)
-
                                                     if (portraitNavigation?.isPair(initialState, targetState) == true || collectionNavigation?.isPair(initialState, targetState) == true) {
                                                         EnterTransition.None
-                                                    } else if (initialState.destination.route == Screens.Home.route && targetState.destination.route?.startsWith("artist/{artistId}?") == true) {
-                                                        if (targetState.arguments?.getString("portraitSource") != null) EnterTransition.None
-                                                        else fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
-                                                    } else if (currentRouteIndex != -1 && previousRouteIndex != -1) {
-                                                        fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
-                                                    } else if (currentRouteIndex == -1 || currentRouteIndex > previousRouteIndex) {
-                                                        slideInHorizontally(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo)) { it / 8 } +
-                                                            fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
+                                                    } else if (initialState.destination.route == Screens.Home.route &&
+                                                        targetState.destination.route?.startsWith("artist/{artistId}?") == true &&
+                                                        targetState.arguments?.getString("portraitSource") != null
+                                                    ) {
+                                                        EnterTransition.None
                                                     } else {
-                                                        slideInHorizontally(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo)) { -it / 8 } +
-                                                            fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
+                                                        fadeIn(tween(navCrossfadeDuration, easing = IrideMotion.EaseOutQuart))
                                                     }
                                                 },
                                                 exitTransition = {
-                                                    val currentRouteIndex = topLevelIndex(initialState.destination.route)
-                                                    val targetRouteIndex = topLevelIndex(targetState.destination.route)
-
                                                     if (portraitNavigation?.isPair(initialState, targetState) == true || collectionNavigation?.isPair(initialState, targetState) == true) {
                                                         ExitTransition.None
-                                                    } else if (initialState.destination.route == Screens.Home.route && targetState.destination.route?.startsWith("artist/{artistId}?") == true) {
-                                                        if (targetState.arguments?.getString("portraitSource") != null) ExitTransition.None
-                                                        else fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
-                                                    } else if (currentRouteIndex != -1 && targetRouteIndex != -1) {
-                                                        fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
-                                                    } else if (targetRouteIndex == -1 || targetRouteIndex > currentRouteIndex) {
-                                                        slideOutHorizontally(tween(navExitDuration, easing = IrideMotion.EaseOutQuart)) { -it / 8 } +
-                                                            fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
+                                                    } else if (initialState.destination.route == Screens.Home.route &&
+                                                        targetState.destination.route?.startsWith("artist/{artistId}?") == true &&
+                                                        targetState.arguments?.getString("portraitSource") != null
+                                                    ) {
+                                                        ExitTransition.None
                                                     } else {
-                                                        slideOutHorizontally(tween(navExitDuration, easing = IrideMotion.EaseOutQuart)) { it / 8 } +
-                                                            fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
+                                                        fadeOut(tween(navCrossfadeDuration, easing = IrideMotion.EaseOutQuart))
                                                     }
                                                 },
                                                 popEnterTransition = {
-                                                    val currentRouteIndex = topLevelIndex(targetState.destination.route)
-                                                    val previousRouteIndex = topLevelIndex(initialState.destination.route)
-
                                                     if (portraitNavigation?.isPair(initialState, targetState) == true || collectionNavigation?.isPair(initialState, targetState) == true) {
                                                         EnterTransition.None
-                                                    } else if (targetState.destination.route == Screens.Home.route && initialState.destination.route?.startsWith("artist/{artistId}?") == true) {
-                                                        if (initialState.arguments?.getString("portraitSource") != null) EnterTransition.None
-                                                        else fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
-                                                    } else if (currentRouteIndex != -1 && previousRouteIndex != -1) {
-                                                        fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
-                                                    } else if (previousRouteIndex != -1 && previousRouteIndex < currentRouteIndex) {
-                                                        slideInHorizontally(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo)) { it / 8 } +
-                                                            fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
+                                                    } else if (targetState.destination.route == Screens.Home.route &&
+                                                        initialState.destination.route?.startsWith("artist/{artistId}?") == true &&
+                                                        initialState.arguments?.getString("portraitSource") != null
+                                                    ) {
+                                                        EnterTransition.None
                                                     } else {
-                                                        slideInHorizontally(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo)) { -it / 8 } +
-                                                            fadeIn(tween(navEnterDuration, easing = IrideMotion.EaseOutExpo))
+                                                        fadeIn(tween(navCrossfadeDuration, easing = IrideMotion.EaseOutQuart))
                                                     }
                                                 },
                                                 popExitTransition = {
-                                                    val currentRouteIndex = topLevelIndex(initialState.destination.route)
-                                                    val targetRouteIndex = topLevelIndex(targetState.destination.route)
-
                                                     if (portraitNavigation?.isPair(initialState, targetState) == true || collectionNavigation?.isPair(initialState, targetState) == true) {
                                                         ExitTransition.None
-                                                    } else if (targetState.destination.route == Screens.Home.route && initialState.destination.route?.startsWith("artist/{artistId}?") == true) {
-                                                        if (initialState.arguments?.getString("portraitSource") != null) ExitTransition.None
-                                                        else fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
-                                                    } else if (currentRouteIndex != -1 && targetRouteIndex != -1) {
-                                                        fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
-                                                    } else if (currentRouteIndex != -1 && currentRouteIndex < targetRouteIndex) {
-                                                        slideOutHorizontally(tween(navExitDuration, easing = IrideMotion.EaseOutQuart)) { -it / 8 } +
-                                                            fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
+                                                    } else if (targetState.destination.route == Screens.Home.route &&
+                                                        initialState.destination.route?.startsWith("artist/{artistId}?") == true &&
+                                                        initialState.arguments?.getString("portraitSource") != null
+                                                    ) {
+                                                        ExitTransition.None
                                                     } else {
-                                                        slideOutHorizontally(tween(navExitDuration, easing = IrideMotion.EaseOutQuart)) { it / 8 } +
-                                                            fadeOut(tween(navExitDuration, easing = IrideMotion.EaseOutQuart))
+                                                        fadeOut(tween(navCrossfadeDuration, easing = IrideMotion.EaseOutQuart))
                                                     }
                                                 },
                                                 modifier = Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
@@ -1491,12 +1485,20 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    UpdateAvailableDialog(
-                        state = updateState,
-                        onDownloadNow = { mainViewModel.downloadUpdate(it) },
-                        onInstallNow = { mainViewModel.installUpdate() },
-                        onRemindLater = { mainViewModel.remindMeLater() },
-                        onDismissError = { mainViewModel.dismissError() },
+                    val updateCheckerState by UpdateChecker.modalState.collectAsStateWithLifecycle()
+                    if (updateCheckerState is UpdateModalState.Hidden) {
+                        UpdateAvailableDialog(
+                            state = updateState,
+                            onDownloadNow = { mainViewModel.downloadUpdate(it) },
+                            onInstallNow = { mainViewModel.installUpdate() },
+                            onRemindLater = { mainViewModel.remindMeLater() },
+                            onDismissError = { mainViewModel.dismissError() },
+                        )
+                    }
+                    UpdateCheckerModal(
+                        state = updateCheckerState,
+                        onUpdateNow = { UpdateChecker.startDownload(this@MainActivity) },
+                        onInstallNow = { UpdateChecker.installPendingApk(this@MainActivity) },
                     )
 
                     DebugBubble()
@@ -1682,3 +1684,211 @@ data class TopNavBarController(
     val accountImageUrl: String? = null,
 )
 val LocalTopNavBarController = compositionLocalOf<TopNavBarController?> { null }
+
+
+@Composable
+private fun UpdateCheckerModal(
+    state: UpdateModalState,
+    onUpdateNow: () -> Unit,
+    onInstallNow: () -> Unit,
+) {
+    if (state is UpdateModalState.Hidden) return
+
+    val context = LocalContext.current
+    val launcherBitmap = remember(context) {
+        runCatching {
+            context.applicationInfo.loadIcon(context.packageManager).toBitmap(width = 128, height = 128).asImageBitmap()
+        }.getOrNull()
+    }
+
+    val version = when (state) {
+        is UpdateModalState.Available -> state.updateInfo.latestVersion
+        is UpdateModalState.Downloading -> state.updateInfo.latestVersion
+        is UpdateModalState.ReadyToInstall -> state.updateInfo.latestVersion
+        is UpdateModalState.Error -> state.updateInfo.latestVersion
+        UpdateModalState.Hidden -> ""
+    }
+    val changelog = when (state) {
+        is UpdateModalState.Available -> state.updateInfo.changelogLine
+        is UpdateModalState.Downloading -> state.updateInfo.changelogLine
+        is UpdateModalState.ReadyToInstall -> state.updateInfo.changelogLine
+        is UpdateModalState.Error -> state.updateInfo.changelogLine
+        UpdateModalState.Hidden -> ""
+    }
+
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 360.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFF121212),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF262626)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (launcherBitmap != null) {
+                    Image(
+                        bitmap = launcherBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp)),
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                Text(
+                    text = "Update Available",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF22C55E).copy(alpha = 0.14f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.38f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22C55E)),
+                        )
+                        Text(
+                            text = "v$version",
+                            color = Color(0xFF4ADE80),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = changelog,
+                    color = Color(0xFFB3B3B3),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                when (state) {
+                    is UpdateModalState.Downloading -> {
+                        Spacer(modifier = Modifier.height(18.dp))
+                        if (state.totalBytes > 0L) {
+                            LinearProgressIndicator(
+                                progress = { (state.progressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = Color(0xFF22C55E),
+                                trackColor = Color(0xFF262626),
+                                strokeCap = StrokeCap.Round,
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = Color(0xFF22C55E),
+                                trackColor = Color(0xFF262626),
+                                strokeCap = StrokeCap.Round,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val downloadedMb = state.downloadedBytes / (1024f * 1024f)
+                        val totalMb = state.totalBytes / (1024f * 1024f)
+                        val statusLabel = if (state.totalBytes > 0L) {
+                            "${state.progressPercent}%  •  ${"%.1f".format(downloadedMb)} / ${"%.1f".format(totalMb)} MB"
+                        } else {
+                            "Downloading ${"%.1f".format(downloadedMb)} MB..."
+                        }
+                        Text(
+                            text = statusLabel,
+                            color = Color(0xFF9CA3AF),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
+                    }
+
+                    is UpdateModalState.Error -> {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = state.message,
+                            color = Color(0xFFF87171),
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    else -> Unit
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                val (buttonText, buttonEnabled, buttonAction) = when (state) {
+                    is UpdateModalState.Available -> Triple("Update Now", true, onUpdateNow)
+                    is UpdateModalState.Downloading -> Triple("Downloading ${state.progressPercent}%", false, {})
+                    is UpdateModalState.ReadyToInstall -> Triple(
+                        if (state.needsInstallPermission) "Allow & Install" else "Install Now",
+                        true,
+                        onInstallNow,
+                    )
+                    is UpdateModalState.Error -> Triple("Retry Download", true, onUpdateNow)
+                    UpdateModalState.Hidden -> Triple("", false, {})
+                }
+
+                Button(
+                    onClick = buttonAction,
+                    enabled = buttonEnabled,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black,
+                        disabledContainerColor = Color(0xFF262626),
+                        disabledContentColor = Color(0xFF9CA3AF),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Text(
+                        text = buttonText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
