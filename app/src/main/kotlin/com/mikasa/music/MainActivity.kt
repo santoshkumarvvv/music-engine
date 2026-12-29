@@ -9,6 +9,7 @@ import com.mikasa.music.BuildConfig
 
 import com.mikasa.music.R
 import com.mikasa.engine.UpdateChecker
+import com.mikasa.music.update.MikasaUpdateManager
 
 import com.mikasa.music.ui.component.IrideFolioDialog
 
@@ -323,6 +324,8 @@ class MainActivity : ComponentActivity() {
         private const val MAX_PENDING_UPDATE_NOTES_LENGTH = 2500
     }
 
+    private val mikasaUpdateManager: MikasaUpdateManager by lazy { MikasaUpdateManager(this) }
+
     @Inject
     lateinit var database: MusicDatabase
 
@@ -399,6 +402,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        mikasaUpdateManager.checkForUpdate(this)
         // Optional notifications are disabled; do not request notification permission.
         // Re-asking here on every launch would only nag users who deliberately declined:
         // Android silences the prompt after two denials anyway, so the call is dead weight.
@@ -426,6 +430,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        mikasaUpdateManager.checkForUpdate(this, isResumeCheck = true)
         lifecycleScope.launch {
             val prefs = dataStore.data.first()
             val cookie = prefs[InnerTubeCookieKey]
@@ -454,6 +459,12 @@ class MainActivity : ComponentActivity() {
 
     private fun persistableAnchor(anchor: Int): Int = persistablePlayerAnchor(anchor)
 
+    @Deprecated("Required for Play Core startUpdateFlowForResult callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        mikasaUpdateManager.handleActivityResult(this, requestCode, resultCode)
+    }
+
     override fun onDestroy() {
         if (isFinishing) {
             listenTogetherManager.disconnect()
@@ -463,6 +474,7 @@ class MainActivity : ComponentActivity() {
                 dataStore.edit { it[PlayerAnchorKey] = anchor }
             }
         }
+        mikasaUpdateManager.unregisterListener()
         super.onDestroy()
         val stopServiceOnClear =
             dataStore.get(StopMusicOnTaskClearKey, false) &&
