@@ -31,6 +31,10 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikasa.music.BuildConfig
 import com.mikasa.music.R
+import com.mikasa.music.constants.CheckForUpdatesKey
+import com.mikasa.music.utils.UpdateNetworkPolicy
+import com.mikasa.music.utils.UpdateNetworkStatus
+import com.mikasa.music.utils.dataStore
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -42,6 +46,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -130,6 +135,24 @@ object MikasaGitHubUpdateManager {
 
             scope.launch {
                 try {
+                    if (!force) {
+                        // Respect the Check for updates toggle (UpdaterSettings).
+                        val updatesEnabled = runCatching {
+                            appContext.dataStore.data.first()[CheckForUpdatesKey] ?: true
+                        }.getOrDefault(true)
+                        if (!updatesEnabled) {
+                            Timber.tag(TAG).d("Updates disabled in settings; skipping GitHub check")
+                            return@launch
+                        }
+                        // Network policy: do not even probe the API
+                        // without a validated internet connection.
+                        if (UpdateNetworkPolicy.currentStatus(appContext) ==
+                            UpdateNetworkStatus.NO_CONNECTION
+                        ) {
+                            Timber.tag(TAG).d("No validated network; skipping GitHub check")
+                            return@launch
+                        }
+                    }
                     val release = fetchLatestRelease(appContext)
                     // Record the check even when no update exists: the 12h
                     // throttle is about API calls, not about prompts.

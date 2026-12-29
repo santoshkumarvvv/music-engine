@@ -59,7 +59,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @Composable
 fun UpdaterScreen(navController: NavController) {
     val mainViewModel: MainViewModel = hiltViewModel()
-    val (checkForUpdates) = rememberPreference(CheckForUpdatesKey, true)
+    val (checkForUpdates, onCheckForUpdatesChange) =
+        rememberPreference(CheckForUpdatesKey, true)
     val (updateNotifications, onUpdateNotificationsChange) =
         rememberPreference(UpdateNotificationsEnabledKey, true)
 
@@ -139,6 +140,29 @@ fun UpdaterScreen(navController: NavController) {
                         ),
                 )
 
+                Spacer(Modifier.height(16.dp))
+
+                Material3SettingsGroup(
+                    title = stringResource(R.string.update_settings),
+                    items =
+                        listOf(
+                            Material3SettingsItem(
+                                title = {
+                                    Text(stringResource(R.string.check_for_updates_title))
+                                },
+                                icon = painterResource(R.drawable.refresh),
+                                trailingContent = {
+                                    IrideSwitch(
+                                        checked = checkForUpdates,
+                                        onCheckedChange = onCheckForUpdatesChange,
+                                    )
+                                },
+                                onClick = {
+                                    onCheckForUpdatesChange(!checkForUpdates)
+                                },
+                            )
+                        ),
+                )
                 Spacer(Modifier.height(16.dp))
 
                 if (OptionalNotificationsEnabled && checkForUpdates) {
