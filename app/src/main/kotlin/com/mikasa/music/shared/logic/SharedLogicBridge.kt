@@ -27,6 +27,8 @@ import com.mikasa.engine.ArtistProfile
 import com.mikasa.engine.InnerTubeEngine
 import com.mikasa.engine.TrackItem
 import com.mikasa.engine.data.remote.GenreArtworkRepository
+import com.mikasa.music.db.entities.ArtistEntity as DbArtistEntity
+import com.mikasa.music.db.entities.Song as DbSong
 import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.utils.GenreProvider
 import com.mikasa.music.viewmodels.HomeCache
@@ -122,7 +124,7 @@ object SharedLogicBridge {
         }
         val chips = engineHome.chips.map { chip ->
             HomePage.Chip(
-                title = chip.text,
+                title = chip.title,
                 endpoint = null,
                 deselectEndPoint = null,
                 isSelected = false,
@@ -291,6 +293,7 @@ object SharedLogicBridge {
         query: String,
         historyQueries: List<String>,
         remoteSuggestions: List<String>,
+        limit: Int = 8,
     ): List<String> {
         val normalized = query.trim().lowercase(Locale.ROOT)
         val combined = LinkedHashSet<String>()
@@ -301,7 +304,7 @@ object SharedLogicBridge {
         historyQueries
             .filter { it.lowercase(Locale.ROOT).contains(normalized) }
             .forEach { combined.add(it) }
-        return combined.toList()
+        return combined.filterNot { it in historyQueries }.take(limit.coerceAtLeast(0))
     }
 
     suspend fun prewarmOnboardingCatalogs(context: Context) = withContext(Dispatchers.IO) {
@@ -322,8 +325,17 @@ object SharedLogicBridge {
                 }
                 homeDeferred.await()?.let { page ->
                     val songs = page.sections.flatMap { it.items }.filterIsInstance<SongItem>()
+if (HomeCache.homePage == null) {
+                        HomeCache.homePage = page
+                    }
                     if (songs.isNotEmpty() && HomeCache.quickPicks.isNullOrEmpty()) {
-                        HomeCache.quickPicks = songs.take(20).map { it.toMediaMetadata() }
+                        HomeCache.quickPicks = songs.take(20).map { s ->
+                            val meta = s.toMediaMetadata()
+                            DbSong(
+                                song = meta.toSongEntity(),
+                                artists = s.artists.map { a -> DbArtistEntity(id = a.id ?: a.name, name = a.name) },
+                            )
+                        }
                     }
                 }
             }
