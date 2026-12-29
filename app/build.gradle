@@ -19,6 +19,7 @@ android {
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField "String", "LASTFM_API_KEY", "\"\""
+        buildConfigField "String", "GOOGLE_API_KEY", "\"${System.getenv('GOOGLE_API_KEY') ?: ''}\""
         buildConfigField "String", "LASTFM_SECRET", "\"\""
         buildConfigField "String", "ARCHITECTURE", "\"universal\""
         buildConfigField "Boolean", "CAST_AVAILABLE", "false"
