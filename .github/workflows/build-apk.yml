@@ -14,9 +14,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -58,7 +55,7 @@ jobs:
       - name: Build Debug APK with gradlew
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace -PversionName=1.0.111 -PversionCode=111
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace -PversionName=1.0.110 -PversionCode=110
           ls -la app/build/outputs/apk/debug/
           cp app/build/outputs/apk/debug/app-debug.apk app-debug.apk
           ls -lh app-debug.apk
@@ -66,7 +63,7 @@ jobs:
       - name: Upload Verified Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mikasa-debug-v1.0.111
+          name: mikasa-debug-v1.0.110
           path: app-debug.apk
           retention-days: 5
 
@@ -86,7 +83,7 @@ jobs:
           trap 'rm -f "$KS_TMP"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
-          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.111 -PversionCode=111
+          ./gradlew assembleRelease --no-daemon --stacktrace -PversionName=1.0.110 -PversionCode=110
           ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*-release*.apk app-release.apk
           ls -lh app-release.apk
@@ -131,17 +128,17 @@ jobs:
       - name: Upload Verified Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mikasa-release-v1.0.111
+          name: mikasa-release-v1.0.110
           path: app-release.apk
           retention-days: 5
 
-      - name: Publish Release v1.0.111
+      - name: Publish Release v1.0.110
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="v1.0.111"
+          TAG="v1.0.110"
           NOTES="Mikasa Release ${TAG}\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" app-release.apk --clobber
