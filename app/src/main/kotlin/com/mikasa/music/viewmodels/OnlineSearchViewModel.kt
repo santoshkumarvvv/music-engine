@@ -15,6 +15,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iride.innertube.YouTube
+import com.mikasa.music.shared.logic.SharedLogicBridge
 import com.iride.innertube.models.AlbumItem
 import com.iride.innertube.models.ArtistItem
 import com.iride.innertube.models.EpisodeItem
@@ -152,13 +153,21 @@ constructor(
                         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
-                        summaryPage = it.filterExplicit(hideExplicit)
+                        val filtered = it.filterExplicit(hideExplicit)
                             .filterVideoSongs(hideVideoSongs)
                             .filterYoutubeShorts(hideYoutubeShorts)
+                        summaryPage = if (filtered.summaries.isNotEmpty()) {
+                            filtered
+                        } else {
+                            SharedLogicBridge.fetchFallbackSearchSummary(requestedQuery) ?: filtered
+                        }
                     }
                 }.onFailure {
                     currentCoroutineContext().ensureActive()
                     reportException(it)
+                    if (requestedQuery == query) {
+                        summaryPage = SharedLogicBridge.fetchFallbackSearchSummary(requestedQuery)
+                    }
                 }
         }
         summaryJob = job
@@ -251,6 +260,12 @@ constructor(
                     .flatMap { it.items }
                     .filter { categoryOf(it) == category }
                     .distinctBy { it.id }
+                    .ifEmpty {
+                        SharedLogicBridge.fetchFallbackSearchSummary(requestedQuery)?.summaries.orEmpty()
+                            .flatMap { s -> s.items }
+                            .filter { item -> categoryOf(item) == category }
+                            .distinctBy { item -> item.id }
+                    }
                 viewStateMap[filter.value] = ItemsPage(summaryItems, null)
                 reportException(it)
             }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.encodeToString
+import com.mikasa.engine.playback.MikasaPlaybackBridge
 import kotlinx.serialization.json.Json
 
 data class PlayerUiState(
@@ -313,39 +314,52 @@ object MusicPlayerController {
         coordinator?.updateHomeCache(tracks, sections)
     }
 
+    fun syncExternalPlayerState(state: PlayerUiState) {
+        _playerState.value = state
+    }
+
     fun playQueue(tracks: List<TrackItem>, startIndex: Int, sectionIndex: Int = -1) {
+        if (MikasaPlaybackBridge.playTracks(tracks, startIndex)) return
         coordinator?.playQueue(tracks, startIndex, sectionIndex)
     }
 
     fun enqueuePlayNext(track: TrackItem) {
+        if (MikasaPlaybackBridge.enqueueNext(track)) return
         coordinator?.enqueuePlayNext(track)
     }
 
     fun togglePlayPause() {
+        if (MikasaPlaybackBridge.togglePlayPause()) return
         coordinator?.togglePlayPause()
     }
 
     fun pausePlayback() {
+        if (MikasaPlaybackBridge.pause()) return
         coordinator?.pausePlayback()
     }
 
     fun playNextInQueue(autoAdvance: Boolean = false) {
+        if (MikasaPlaybackBridge.seekToNext()) return
         coordinator?.playNextInQueue(autoAdvance)
     }
 
     fun playPreviousInQueue() {
+        if (MikasaPlaybackBridge.seekToPrevious()) return
         coordinator?.playPreviousInQueue()
     }
 
     fun seekTo(positionMs: Long) {
+        if (MikasaPlaybackBridge.seekTo(positionMs)) return
         coordinator?.seekTo(positionMs)
     }
 
     fun setRepeatMode(mode: RepeatMode) {
+        if (MikasaPlaybackBridge.setRepeatMode(mode)) return
         coordinator?.setRepeatMode(mode)
     }
 
     fun setShuffleEnabled(enabled: Boolean) {
+        if (MikasaPlaybackBridge.setShuffleEnabled(enabled)) return
         coordinator?.setShuffleEnabled(enabled)
     }
 

@@ -108,7 +108,7 @@ fun ExploreScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         Column(modifier = Modifier) {
-            if (isChartsLoading || chartsPage == null || explorePage == null) {
+            if (chartsPage == null && explorePage == null) {
                 ShimmerHost {
                     TextPlaceholder(
                         height = 36.dp,

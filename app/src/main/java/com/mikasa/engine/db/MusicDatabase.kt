@@ -11,6 +11,9 @@ import com.mikasa.engine.AlbumCardData
 import com.mikasa.engine.ArtistProfile
 import com.mikasa.engine.TrackItem
 import com.mikasa.engine.db.daos.DatabaseDao
+import com.mikasa.engine.db.daos.PrimaryDatabaseDaoAdapter
+import com.mikasa.engine.db.daos.PrimarySpeedDialDaoAdapter
+import com.mikasa.music.db.MusicDatabase as PrimaryMusicDatabase
 import com.mikasa.engine.db.daos.SpeedDialDao
 import com.mikasa.engine.db.entities.AlbumArtistMap
 import com.mikasa.engine.db.entities.AlbumEntity
@@ -79,7 +82,7 @@ abstract class InternalDatabase : RoomDatabase() {
     abstract fun speedDialDao(): SpeedDialDao
 
     companion object {
-        const val DB_NAME = "mikasa.db"
+        const val DB_NAME = "mikasa_engine_fallback.db"
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -133,37 +136,71 @@ abstract class InternalDatabase : RoomDatabase() {
     }
 }
 
-class MusicDatabase(
-    private val delegate: InternalDatabase,
-) : DatabaseDao by delegate.dao() {
+class MusicDatabase private constructor(
+    private val daoDelegate: DatabaseDao,
+    val speedDial: SpeedDialDao,
+    private val primaryDatabase: PrimaryMusicDatabase? = null,
+    private val fallbackDelegate: InternalDatabase? = null,
+) : DatabaseDao by daoDelegate {
 
-    val speedDial: SpeedDialDao get() = delegate.speedDialDao()
+    constructor(delegate: InternalDatabase) : this(
+        daoDelegate = delegate.dao(),
+        speedDial = delegate.speedDialDao(),
+        primaryDatabase = null,
+        fallbackDelegate = delegate,
+    )
 
     fun query(block: MusicDatabase.() -> Unit) {
-        delegate.runInTransaction { block() }
+        val primary = primaryDatabase
+        if (primary != null) {
+            primary.transaction { block() }
+        } else {
+            fallbackDelegate?.runInTransaction { block() } ?: block()
+        }
     }
 
     fun artistsBookmarkedByNameAsc(): Flow<List<Artist>> =
-        allArtists().map { list -> list.map { Artist(it) } }
+        allArtists().map { list ->
+            list.sortedBy { it.name.lowercase() }.map { Artist(it) }
+        }
 
     fun likedSongsByPlayTimeAsc(): Flow<List<Song>> =
-        likedSongs().map { list -> list.map { Song(it) } }
+        likedSongs().map { list ->
+            list.sortedBy { it.totalPlayTime }.map { Song(it) }
+        }
 
     fun mostPlayedCategories(
-        @Suppress("UNUSED_PARAMETER") fromTimeStamp: Long,
-        @Suppress("UNUSED_PARAMETER") limit: Int = 8,
-        @Suppress("UNUSED_PARAMETER") toTimeStamp: Long = Long.MAX_VALUE,
-    ): Flow<List<CategoryStats>> = flowOf(emptyList())
+        fromTimeStamp: Long,
+        limit: Int = 8,
+        toTimeStamp: Long = Long.MAX_VALUE,
+    ): Flow<List<CategoryStats>> =
+        primaryDatabase?.mostPlayedCategories(
+            fromTimeStamp = fromTimeStamp,
+            limit = limit,
+            toTimeStamp = toTimeStamp,
+        )?.map { list ->
+            list.map {
+                CategoryStats(
+                    categoryName = it.name,
+                    songCount = it.songCountListened,
+                    totalPlayTimeMs = it.timeListened ?: 0L,
+                )
+            }
+        } ?: flowOf(emptyList())
 
     data class RotationSongStat(val songId: String, val playTime: Long)
 
-    fun rotationSongStats(@Suppress("UNUSED_PARAMETER") fromTimeStamp: Long): Flow<List<RotationSongStat>> =
-        allSongs().map { list -> list.map { RotationSongStat(it.id, it.totalPlayTime) } }
+    fun rotationSongStats(fromTimeStamp: Long): Flow<List<RotationSongStat>> =
+        primaryDatabase?.rotationSongStats(fromTimeStamp)?.map { list ->
+            list.map { RotationSongStat(it.songId, it.playTime) }
+        } ?: allSongs().map { list -> list.map { RotationSongStat(it.id, it.totalPlayTime) } }
 
-    fun recentlyPlayedSongIds(@Suppress("UNUSED_PARAMETER") fromTimeStamp: Long): Flow<List<String>> =
-        flowOf(emptyList())
+    fun recentlyPlayedSongIds(fromTimeStamp: Long): Flow<List<String>> =
+        primaryDatabase?.recentlyPlayedSongIds(fromTimeStamp) ?: flowOf(emptyList())
 
-    fun close() = delegate.close()
+    fun close() {
+        fallbackDelegate?.close()
+    }
 
     suspend fun syncFeedSnapshot(
         tracks: List<TrackItem>,
@@ -227,6 +264,17 @@ class MusicDatabase(
     companion object {
         @Volatile
         private var instance: MusicDatabase? = null
+
+        fun fromPrimary(primaryDb: PrimaryMusicDatabase): MusicDatabase {
+            val unified = MusicDatabase(
+                daoDelegate = PrimaryDatabaseDaoAdapter(primaryDb),
+                speedDial = PrimarySpeedDialDaoAdapter(primaryDb),
+                primaryDatabase = primaryDb,
+                fallbackDelegate = null,
+            )
+            instance = unified
+            return unified
+        }
 
         fun getInstance(context: Context): MusicDatabase =
             instance ?: synchronized(this) {

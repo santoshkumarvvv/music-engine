@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iride.innertube.YouTube
 import com.iride.innertube.pages.ChartsPage
+import com.mikasa.music.shared.logic.SharedLogicBridge
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,17 +27,26 @@ class ChartsViewModel @Inject constructor() : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
 
+    init {
+        loadCharts()
+    }
+
     fun loadCharts() {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
-            YouTube.getChartsPage()
-                .onSuccess { page ->
-                    _chartsPage.value = page
+            val result = YouTube.getChartsPage()
+            val remote = result.getOrNull()
+            if (remote != null && remote.sections.isNotEmpty()) {
+                _chartsPage.value = remote
+            } else {
+                val fallback = SharedLogicBridge.fetchFallbackChartsPage()
+                if (fallback != null) {
+                    _chartsPage.value = fallback
+                } else {
+                    _error.value = result.exceptionOrNull()?.message?.let { "Failed to load charts: $it" }
                 }
-                .onFailure { e ->
-                    _error.value = "Failed to load charts: ${e.message}"
-                }
+            }
             _isLoading.value = false
         }
     }

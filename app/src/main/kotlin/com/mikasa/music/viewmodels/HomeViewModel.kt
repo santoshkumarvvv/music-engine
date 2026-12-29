@@ -11,6 +11,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mikasa.music.R
 import com.iride.innertube.YouTube
+import com.mikasa.engine.ArtistProfile
+import com.mikasa.engine.MusicPlayerController
+import com.mikasa.engine.TrackItem
+import com.mikasa.engine.formatDurationMs
+import com.mikasa.music.shared.logic.SharedLogicBridge
 import com.iride.innertube.models.AlbumItem
 import com.iride.innertube.models.Artist as YTArtist
 import com.iride.innertube.models.ArtistItem
@@ -1872,11 +1877,21 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            YouTube.explore().onSuccess { page ->
-                explorePage.value = page.copy(newReleaseAlbums = page.newReleaseAlbums.filterExplicit(hideExplicit))
+            val remoteExplore = YouTube.explore().onFailure { reportException(it) }.getOrNull()
+            val resolvedExplore = if (remoteExplore != null &&
+                (remoteExplore.newReleaseAlbums.isNotEmpty() || remoteExplore.moodAndGenres.isNotEmpty())
+            ) {
+                remoteExplore
+            } else {
+                SharedLogicBridge.fetchFallbackExplorePage()
+            }
+            if (resolvedExplore != null) {
+                explorePage.value = resolvedExplore.copy(
+                    newReleaseAlbums = resolvedExplore.newReleaseAlbums.filterExplicit(hideExplicit),
+                )
                 HomeCache.explorePage = explorePage.value
                 refreshHeroCarousel()
-            }.onFailure { reportException(it) }
+            }
         }
 
         if (YouTube.cookie != null) {
@@ -1940,7 +1955,14 @@ class HomeViewModel @Inject constructor(
             homeResult = YouTube.home()
         }
 
-        homeResult.onSuccess { page ->
+        val rawHome = homeResult.onFailure { reportException(it) }.getOrNull()
+        val resolvedRawHome = if (rawHome != null && rawHome.sections.isNotEmpty()) {
+            rawHome
+        } else {
+            SharedLogicBridge.fetchFallbackHomePage()
+        }
+        if (resolvedRawHome != null) {
+            val page = resolvedRawHome
             val transformedChips = transformChips(page.chips)
             val transformedPage = page.copy(
                 chips = transformedChips,
@@ -1952,7 +1974,25 @@ class HomeViewModel @Inject constructor(
                     if (filtered.isEmpty()) null else section.copy(items = filtered)
                 }
             )
-            if (transformedPage.sections.isEmpty()) return@onSuccess
+            if (transformedPage.sections.isEmpty()) return
+            val allItems = transformedPage.sections.flatMap { it.items }
+            val syncedTracks = allItems.filterIsInstance<SongItem>().distinctBy { it.id }.map { s ->
+                TrackItem(
+                    videoId = s.id,
+                    title = s.title,
+                    artist = s.artists.joinToString(" • ") { it.name }.ifBlank { "YouTube Music" },
+                    thumbnail = s.thumbnail,
+                    duration = s.duration?.takeIf { it > 0 }?.let { formatDurationMs(it * 1000L) } ?: "--:--",
+                    albumName = s.album?.name,
+                    artistBrowseId = s.artists.firstOrNull()?.id,
+                )
+            }
+            val syncedArtists = allItems.filterIsInstance<com.iride.innertube.models.ArtistItem>().distinctBy { it.id }.map { a ->
+                ArtistProfile(name = a.title, avatarUrl = a.thumbnail, browseId = a.id)
+            }
+            if (syncedTracks.isNotEmpty() || syncedArtists.isNotEmpty()) {
+                MusicPlayerController.updateHomeCache(syncedTracks, syncedArtists)
+            }
             homePage.value = transformedPage
             updateHomePersonalMixes(transformedPage)
 
@@ -1982,7 +2022,7 @@ class HomeViewModel @Inject constructor(
             context.dataStore.edit { it[HomeCacheLastLoadedKey] = HomeCache.lastLoadedAt }
             HomeFeedSnapshotStore.save(context, transformedPage)
             refreshHeroCarousel()
-        }.onFailure { reportException(it) }
+        }
     }
 
     fun toggleChip(chip: HomePage.Chip?) {

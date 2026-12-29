@@ -124,6 +124,8 @@ fun AccountScreen(
     val podcastPlaylists by viewModel.podcastPlaylists.collectAsState()
     val podcastChannels by viewModel.podcastChannels.collectAsState()
     val selectedContentType by viewModel.selectedContentType.collectAsState()
+    val isSignedIn by viewModel.isSignedIn.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
     val playerBackgroundStyle by rememberEnumPreference(PlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT)
@@ -176,6 +178,8 @@ fun AccountScreen(
                 menuState = menuState,
                 haptic = haptic,
                 coroutineScope = coroutineScope,
+                isSignedIn = isSignedIn,
+                isLoading = isLoading,
                 selectedContentType = selectedContentType,
                 playlists = playlists,
                 albums = albums,
@@ -198,6 +202,8 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
     menuState: com.mikasa.music.ui.component.MenuState,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     coroutineScope: kotlinx.coroutines.CoroutineScope,
+    isSignedIn: Boolean,
+    isLoading: Boolean,
     selectedContentType: AccountContentType,
     playlists: List<com.iride.innertube.models.PlaylistItem>?,
     albums: List<com.iride.innertube.models.AlbumItem>?,
@@ -220,7 +226,16 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                             Modifier
                                 .irideFolioCombinedClickable(
                                     onClick = {
-                                        navController.navigate("online_playlist/${item.id}")
+                                        val isRemote = item.playEndpoint != null ||
+                                            item.id == "SE" ||
+                                            item.id.startsWith("VL") ||
+                                            item.id.startsWith("PL") ||
+                                            item.id.startsWith("RD") ||
+                                            item.id.startsWith("OLAK")
+                                        navController.navigate(
+                                            if (isRemote) "online_playlist/${item.id}"
+                                            else "local_playlist/${item.id}"
+                                        )
                                     },
                                     onLongClick = {
                                         menuState.show(anchored = true) {
@@ -401,11 +416,20 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                     }
                 }
 
-                if (rdpnPlaylist == null && sePlaylist == null && podcastPlaylists.isEmpty() && podcastChannels.isEmpty()) {
+                if (isLoading && rdpnPlaylist == null && sePlaylist == null && podcastPlaylists.isEmpty() && podcastChannels.isEmpty()) {
                     items(4, span = { GridItemSpan(maxLineSpan) }) {
                         ShimmerHost {
                             ListItemPlaceHolder()
                         }
+                    }
+                } else if (!isSignedIn && rdpnPlaylist == null && sePlaylist == null && podcastPlaylists.isEmpty() && podcastChannels.isEmpty()) {
+                    item(key = "signin_podcasts_prompt", span = { GridItemSpan(maxLineSpan) }) {
+                        SePlaylistAccountItem(
+                            thumbnailUrl = null,
+                            title = stringResource(R.string.login),
+                            subtitle = stringResource(R.string.account),
+                            onClick = { navController.navigate("login") },
+                        )
                     }
                 }
             }

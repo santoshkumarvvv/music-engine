@@ -10,29 +10,31 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iride.innertube.YouTube
 import com.iride.innertube.models.AlbumItem
+import com.iride.innertube.models.Artist
 import com.iride.innertube.models.ArtistItem
 import com.iride.innertube.models.PlaylistItem
 import com.iride.innertube.models.filterYoutubeShorts
 import com.iride.innertube.utils.completed
 import com.mikasa.music.constants.HideYoutubeShortsKey
 import com.mikasa.music.db.MusicDatabase
-import com.mikasa.music.db.entities.PodcastEntity
+import com.mikasa.music.shared.logic.SharedLogicBridge
 import com.mikasa.music.ui.utils.resize
+import com.mikasa.music.utils.NetworkConnectivityObserver
 import com.mikasa.music.utils.dataStore
 import com.mikasa.music.utils.get
 import com.mikasa.music.utils.reportException
-import com.mikasa.music.utils.NetworkConnectivityObserver
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,7 +48,7 @@ enum class AccountContentType {
 @OptIn(FlowPreview::class)
 class AccountViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    database: MusicDatabase,
+    private val database: MusicDatabase,
     private val networkConnectivity: NetworkConnectivityObserver,
 ) : ViewModel() {
     private var refreshJob: Job? = null
@@ -55,14 +57,15 @@ class AccountViewModel @Inject constructor(
     val artists = MutableStateFlow<List<ArtistItem>?>(null)
     val sePlaylist = MutableStateFlow<PlaylistItem?>(null)
     val rdpnPlaylist = MutableStateFlow<PlaylistItem?>(null)
+    val isSignedIn = MutableStateFlow(!YouTube.cookie.isNullOrBlank())
+    val isLoading = MutableStateFlow(true)
     val podcastPlaylists = database.subscribedPodcasts()
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val podcastChannels = MutableStateFlow<List<ArtistItem>>(emptyList())
-
     val selectedContentType = MutableStateFlow(AccountContentType.PLAYLISTS)
 
-    private suspend fun <T> withRetry(maxRetries: Int = 3, block: suspend () -> T): T? {
-        var retryDelay = 1000L
+    private suspend fun <T> withRetry(maxRetries: Int = 2, block: suspend () -> T): T? {
+        var retryDelay = 700L
         var lastError: Exception? = null
         for (attempt in 0 until maxRetries) {
             try {
@@ -81,66 +84,149 @@ class AccountViewModel @Inject constructor(
         return null
     }
 
-    private suspend fun loadPlaylists() {
-        val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
-        withRetry {
-            YouTube.library("FEmusic_liked_playlists").completed().getOrThrow()
-        }?.let { page ->
-            val all = page.items.filterIsInstance<PlaylistItem>()
-            sePlaylist.value = all.find { it.id == "SE" }
-            playlists.value = all
-                .filterNot { it.id == "SE" }
-                .filterYoutubeShorts(hideYoutubeShorts)
+    private suspend fun localPlaylists(): List<PlaylistItem> =
+        runCatching {
+            database.playlistsByCreateDateAsc().first().asReversed().map { pl ->
+                PlaylistItem(
+                    id = pl.id,
+                    title = pl.playlist.name,
+                    author = null,
+                    songCountText = if (pl.songCount > 0) "${pl.songCount}" else null,
+                    thumbnail = pl.thumbnails.firstOrNull() ?: pl.playlist.thumbnailUrl,
+                    playEndpoint = null,
+                    shuffleEndpoint = null,
+                    radioEndpoint = null,
+                )
+            }
+        }.getOrDefault(emptyList())
+
+    private suspend fun localAlbums(): List<AlbumItem> =
+        runCatching {
+            database.albumsByPlayTimeAsc().first().asReversed().map { al ->
+                AlbumItem(
+                    browseId = al.id,
+                    playlistId = al.album.playlistId ?: al.id,
+                    title = al.title,
+                    artists = al.artists.map { Artist(name = it.name, id = it.id) },
+                    year = al.album.year,
+                    thumbnail = al.thumbnailUrl.orEmpty(),
+                    explicit = false,
+                )
+            }
+        }.getOrDefault(emptyList())
+
+    private suspend fun localArtists(): List<ArtistItem> =
+        runCatching {
+            database.artistsByPlayTimeAsc().first().asReversed().map { ar ->
+                ArtistItem(
+                    id = ar.id,
+                    title = ar.artist.name,
+                    thumbnail = ar.artist.thumbnailUrl?.resize(544, 544),
+                    shuffleEndpoint = null,
+                    radioEndpoint = null,
+                )
+            }
+        }.getOrDefault(emptyList())
+
+    private suspend fun loadPlaylists(hideYoutubeShorts: Boolean) {
+        val local = localPlaylists()
+        if (!YouTube.cookie.isNullOrBlank()) {
+            val remotePage = withRetry {
+                YouTube.library("FEmusic_liked_playlists").completed().getOrThrow()
+            }
+            if (remotePage != null) {
+                val all = remotePage.items.filterIsInstance<PlaylistItem>()
+                sePlaylist.value = all.find { it.id == "SE" }
+                val remote = all.filterNot { it.id == "SE" }.filterYoutubeShorts(hideYoutubeShorts)
+                playlists.value = (remote + local).distinctBy { it.id }
+                return
+            }
         }
+        val publicFallback = if (local.isEmpty()) {
+            SharedLogicBridge.fetchFallbackHomePage()
+                ?.sections.orEmpty()
+                .flatMap { it.items }
+                .filterIsInstance<PlaylistItem>()
+                .distinctBy { it.id }
+        } else {
+            emptyList()
+        }
+        playlists.value = (local + publicFallback).distinctBy { it.id }
     }
 
     fun refresh() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            launch {
-                loadPlaylists()
-            }
-            launch {
-                withRetry {
-                    YouTube.library("FEmusic_liked_albums").completed().getOrThrow()
-                }?.let { albums.value = it.items.filterIsInstance<AlbumItem>() }
-            }
-            launch {
-                withRetry {
-                    YouTube.library("FEmusic_library_corpus_artists").completed().getOrThrow()
-                }?.let {
-                    artists.value = it.items.filterIsInstance<ArtistItem>().map { artist ->
-                        artist.copy(thumbnail = artist.thumbnail?.resize(544, 544))
+            isLoading.value = true
+            isSignedIn.value = !YouTube.cookie.isNullOrBlank()
+            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+
+            // Hydrate immediately from local Room DB so lists are never stuck null.
+            playlists.value = playlists.value ?: localPlaylists()
+            albums.value = albums.value ?: localAlbums()
+            artists.value = artists.value ?: localArtists()
+
+            val jobs = listOf(
+                launch(Dispatchers.IO) { loadPlaylists(hideYoutubeShorts) },
+                launch(Dispatchers.IO) {
+                    val local = localAlbums()
+                    val remote = if (!YouTube.cookie.isNullOrBlank()) {
+                        withRetry { YouTube.library("FEmusic_liked_albums").completed().getOrThrow() }
+                            ?.items?.filterIsInstance<AlbumItem>().orEmpty()
+                    } else emptyList()
+                    val fallback = if (local.isEmpty() && remote.isEmpty()) {
+                        SharedLogicBridge.fetchFallbackExplorePage()?.newReleaseAlbums.orEmpty()
+                    } else emptyList()
+                    albums.value = (remote + local + fallback).distinctBy { it.id }
+                },
+                launch(Dispatchers.IO) {
+                    val local = localArtists()
+                    val remote = if (!YouTube.cookie.isNullOrBlank()) {
+                        withRetry { YouTube.library("FEmusic_library_corpus_artists").completed().getOrThrow() }
+                            ?.items?.filterIsInstance<ArtistItem>()
+                            ?.map { it.copy(thumbnail = it.thumbnail?.resize(544, 544)) }
+                            .orEmpty()
+                    } else emptyList()
+                    val fallback = if (local.isEmpty() && remote.isEmpty()) {
+                        SharedLogicBridge.fetchFallbackHomePage()
+                            ?.sections.orEmpty()
+                            .flatMap { it.items }
+                            .filterIsInstance<ArtistItem>()
+                    } else emptyList()
+                    artists.value = (remote + local + fallback).distinctBy { it.id }
+                },
+                launch(Dispatchers.IO) {
+                    if (!YouTube.cookie.isNullOrBlank()) {
+                        withRetry { YouTube.newEpisodesPlaylistInfo().getOrThrow() }
+                            ?.let { rdpnPlaylist.value = it }
                     }
-                }
-            }
-            launch {
-                withRetry { YouTube.newEpisodesPlaylistInfo().getOrThrow() }
-                    ?.let { rdpnPlaylist.value = it }
-            }
-            launch(Dispatchers.IO) {
-                withRetry { YouTube.libraryPodcastChannels().getOrThrow() }
-                    ?.let { podcastChannels.value = it.items.filterIsInstance<ArtistItem>() }
-            }
+                },
+                launch(Dispatchers.IO) {
+                    if (!YouTube.cookie.isNullOrBlank()) {
+                        withRetry { YouTube.libraryPodcastChannels().getOrThrow() }
+                            ?.let { podcastChannels.value = it.items.filterIsInstance<ArtistItem>() }
+                    }
+                },
+            )
+            jobs.forEach { it.join() }
+            isLoading.value = false
         }
     }
 
     init {
         refresh()
-
         viewModelScope.launch {
             networkConnectivity.networkChanged.debounce(1_000L).collect {
                 if (networkConnectivity.networkStatus.value) refresh()
             }
         }
-
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data
                 .map { it[HideYoutubeShortsKey] ?: false }
                 .distinctUntilChanged()
-                .collect {
+                .collect { hide ->
                     if (playlists.value != null) {
-                        loadPlaylists()
+                        loadPlaylists(hide)
                     }
                 }
         }

@@ -9,6 +9,7 @@ import com.mikasa.music.BuildConfig
 
 import com.mikasa.music.R
 import com.mikasa.engine.UpdateChecker
+import com.mikasa.engine.playback.MikasaPlaybackBridge
 import com.mikasa.music.update.MikasaUpdateManager
 import com.mikasa.music.update.MikasaGitHubUpdateManager
 import com.mikasa.music.update.MikasaGitHubUpdateDialog
@@ -359,6 +360,7 @@ class MainActivity : ComponentActivity() {
                     try {
                         playerConnection = PlayerConnection(this@MainActivity, service, database, lifecycleScope)
                         playerConnectionSnapshot = playerConnection
+                        playerConnection?.let { MikasaPlaybackBridge.attach(applicationContext, it) }
                         Timber.tag("MainActivity").d("PlayerConnection created successfully")
                         listenTogetherManager.setPlayerConnection(playerConnection)
                     } catch (e: Exception) {
@@ -368,6 +370,7 @@ class MainActivity : ComponentActivity() {
                             try {
                                 playerConnection = PlayerConnection(this@MainActivity, service, database, lifecycleScope)
                                 playerConnectionSnapshot = playerConnection
+                                playerConnection?.let { MikasaPlaybackBridge.attach(applicationContext, it) }
                                 listenTogetherManager.setPlayerConnection(playerConnection)
                             } catch (e2: Exception) {
                                 Timber.tag("MainActivity").e(e2, "Failed to create PlayerConnection on retry")
@@ -378,6 +381,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
+                MikasaPlaybackBridge.detach()
                 listenTogetherManager.setPlayerConnection(null)
                 playerConnection?.dispose()
                 playerConnection = null
@@ -393,6 +397,7 @@ class MainActivity : ComponentActivity() {
             Timber.tag("MainActivity").w(e, "Service was not bound when attempting to unbind in $source")
         } finally {
             isServiceBound = false
+            MikasaPlaybackBridge.detach()
             listenTogetherManager.setPlayerConnection(null)
             playerConnection?.dispose()
             playerConnection = null

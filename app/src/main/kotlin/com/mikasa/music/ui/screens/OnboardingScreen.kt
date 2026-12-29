@@ -44,6 +44,7 @@ import com.mikasa.music.constants.GestureTutorialCompletedKey
 import com.mikasa.music.constants.OnboardingCompletedKey
 import com.mikasa.music.ui.theme.InterFontFamily
 import com.mikasa.music.ui.utils.rememberReducedMotion
+import com.mikasa.music.shared.logic.SharedLogicBridge
 import com.mikasa.music.utils.dataStore
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -83,6 +84,10 @@ fun OnboardingScreen(navController: NavController) {
             popUpTo("onboarding") { inclusive = true }
             launchSingleTop = true
         }
+    }
+
+    LaunchedEffect(Unit) {
+        SharedLogicBridge.prewarmOnboardingCatalogs(context)
     }
 
     LaunchedEffect(composition, skipAnimation) {

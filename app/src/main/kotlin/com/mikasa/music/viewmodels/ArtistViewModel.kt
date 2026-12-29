@@ -14,6 +14,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iride.innertube.YouTube
+import com.iride.innertube.models.ArtistItem
+import com.iride.innertube.pages.ArtistSection
+import com.mikasa.music.models.toMediaMetadata
+import com.mikasa.music.shared.logic.SharedLogicBridge
+import kotlinx.coroutines.flow.first
 import com.iride.innertube.models.filterExplicit
 import com.iride.innertube.models.filterVideoSongs
 import com.iride.innertube.models.filterYoutubeShorts
@@ -353,6 +358,51 @@ class ArtistViewModel @Inject constructor(
                 }.onFailure {
                     currentCoroutineContext().ensureActive()
                     reportException(it)
+                    val localArtist = libraryArtist.value?.artist
+                    val fallbackPage = SharedLogicBridge.fetchFallbackArtistPage(
+                        artistId = artistId,
+                        artistNameHint = localArtist?.name ?: artistPage?.artist?.title,
+                    )
+                    if (fallbackPage != null) {
+                        showPage(fallbackPage)
+                    } else if (artistPage == null) {
+                        val localSongs = runCatching { database.artistSongsPreview(artistId).first() }.getOrDefault(emptyList())
+                        if (localArtist != null || localSongs.isNotEmpty()) {
+                            val songItems = localSongs.map { s ->
+                                val meta = s.toMediaMetadata()
+                                com.iride.innertube.models.SongItem(
+                                    id = meta.id,
+                                    title = meta.title,
+                                    artists = meta.artists.map { a -> com.iride.innertube.models.Artist(name = a.name, id = a.id) },
+                                    album = meta.album?.let { a -> com.iride.innertube.models.Album(id = a.id, name = a.title) },
+                                    duration = meta.duration,
+                                    thumbnail = meta.thumbnailUrl.orEmpty(),
+                                    explicit = meta.explicit,
+                                )
+                            }
+                            showPage(
+                                ArtistPage(
+                                    artist = ArtistItem(
+                                        id = artistId,
+                                        title = localArtist?.name ?: localSongs.firstOrNull()?.artists?.firstOrNull()?.name ?: "Artist",
+                                        thumbnail = localArtist?.thumbnailUrl ?: localSongs.firstOrNull()?.thumbnailUrl,
+                                        shuffleEndpoint = null,
+                                        radioEndpoint = null,
+                                    ),
+                                    sections = if (songItems.isEmpty()) emptyList() else listOf(
+                                        ArtistSection(
+                                            title = context.getString(R.string.songs),
+                                            items = songItems,
+                                            moreEndpoint = null,
+                                        )
+                                    ),
+                                    description = null,
+                                    subscriberCountText = null,
+                                    monthlyListenerCount = null,
+                                )
+                            )
+                        }
+                    }
                 }
         }
     }

@@ -11,6 +11,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iride.innertube.YouTube
+import com.mikasa.music.shared.logic.SharedLogicBridge
 import com.iride.innertube.models.AlbumItem
 import com.iride.innertube.models.ArtistItem
 import com.iride.innertube.models.PlaylistItem
@@ -85,8 +86,9 @@ class OnlineSearchSuggestionViewModel
                                 val (result, summary) = coroutineScope {
                                     val completions = async { YouTube.searchSuggestions(query).getOrNull() }
                                     val previews = async {
-                                        if (previewResultsEnabled && query.trim().length >= 3) {
+                                        if (query.trim().length >= 2) {
                                             YouTube.searchSummary(query).getOrNull()
+                                                ?: SharedLogicBridge.fetchFallbackSearchSummary(query)
                                         } else null
                                     }
                                     completions.await() to previews.await()
@@ -102,14 +104,12 @@ class OnlineSearchSuggestionViewModel
                                         val remainingSlots = (6 - history.size).coerceAtLeast(0)
                                         SearchSuggestionViewState(
                                             history = history,
-                                            suggestions =
-                                                result
-                                                    ?.queries
-                                                    ?.filter { suggestionQuery ->
-                                                        history.none { it.query == suggestionQuery }
-                                                    }
-                                                    ?.take(remainingSlots)
-                                                    .orEmpty(),
+                                            suggestions = SharedLogicBridge.rankSearchSuggestions(
+                                                query = query,
+                                                historyQueries = history.map { it.query },
+                                                remoteSuggestions = result?.queries.orEmpty(),
+                                                limit = remainingSlots,
+                                            ),
                                             items = (
                                                 result?.recommendedItems.orEmpty() +
                                                     summary?.summaries.orEmpty().flatMap { it.items }

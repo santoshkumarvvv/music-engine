@@ -510,6 +510,7 @@ fun NavGraphBuilder.NavigationBuilder(
     portraitComposable("library_artists_offline") {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.ARTISTS, initialOffline = true)
     }
+    registerEngineRoutes(navController = navController)
 }
 
 private fun NavGraphBuilder.portraitComposable(

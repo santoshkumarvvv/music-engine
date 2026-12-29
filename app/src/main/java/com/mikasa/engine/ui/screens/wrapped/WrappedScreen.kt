@@ -97,8 +97,15 @@ class WrappedViewModel @Inject constructor(
     val state: StateFlow<WrappedState> = combine(
         database.playEventCountSince(0L),
         MusicPlayerController.starredTracks,
-    ) { plays, starred ->
-        WrappedManager.summarize(plays, starred)
+        database.mostPlayedSongs(0L, limit = 10),
+        MusicPlayerController.cachedHomeTracks,
+    ) { plays, starred, dbSongs, homeFallback ->
+        val pool = when {
+            starred.isNotEmpty() -> starred
+            dbSongs.isNotEmpty() -> dbSongs.map { it.toTrackItem() }
+            else -> homeFallback
+        }
+        WrappedManager.summarize(plays, pool)
     }.stateIn(viewModelScope, SharingStarted.Lazily, WrappedState())
 }
 

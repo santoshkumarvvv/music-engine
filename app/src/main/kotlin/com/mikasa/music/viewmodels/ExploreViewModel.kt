@@ -13,6 +13,7 @@ import com.iride.innertube.models.filterExplicit
 import com.iride.innertube.pages.ExplorePage
 import com.mikasa.music.constants.HideExplicitKey
 import com.mikasa.music.db.MusicDatabase
+import com.mikasa.music.shared.logic.SharedLogicBridge
 import com.mikasa.music.utils.dataStore
 import com.mikasa.music.utils.get
 import com.mikasa.music.utils.reportException
@@ -34,41 +35,46 @@ constructor(
     val explorePage = MutableStateFlow<ExplorePage?>(null)
 
     private suspend fun load() {
-        YouTube
+        val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+        val remote = YouTube
             .explore()
-            .onSuccess { page ->
-                val artists: MutableMap<Int, String> = mutableMapOf()
-                val favouriteArtists: MutableMap<Int, String> = mutableMapOf()
-                database.allArtistsByPlayTime().first().let { list ->
-                    var favIndex = 0
-                    for ((artistsIndex, artist) in list.withIndex()) {
-                        artists[artistsIndex] = artist.id
-                        if (artist.artist.bookmarkedAt != null) {
-                            favouriteArtists[favIndex] = artist.id
-                            favIndex++
-                        }
-                    }
+            .onFailure { reportException(it) }
+            .getOrNull()
+        val page = if (remote != null && (remote.newReleaseAlbums.isNotEmpty() || remote.moodAndGenres.isNotEmpty())) {
+            remote
+        } else {
+            SharedLogicBridge.fetchFallbackExplorePage()
+        } ?: return
+
+        val artists: MutableMap<Int, String> = mutableMapOf()
+        val favouriteArtists: MutableMap<Int, String> = mutableMapOf()
+        database.allArtistsByPlayTime().first().let { list ->
+            var favIndex = 0
+            for ((artistsIndex, artist) in list.withIndex()) {
+                artists[artistsIndex] = artist.id
+                if (artist.artist.bookmarkedAt != null) {
+                    favouriteArtists[favIndex] = artist.id
+                    favIndex++
                 }
-                explorePage.value =
-                    page.copy(
-                        newReleaseAlbums =
-                        page.newReleaseAlbums
-                            .sortedBy { album ->
-                                val artistIds = album.artists.orEmpty().mapNotNull { it.id }
-                                val firstArtistKey =
-                                    artistIds.firstNotNullOfOrNull { artistId ->
-                                        if (artistId in favouriteArtists.values) {
-                                            favouriteArtists.entries.firstOrNull { it.value == artistId }?.key
-                                        } else {
-                                            artists.entries.firstOrNull { it.value == artistId }?.key
-                                        }
-                                    } ?: Int.MAX_VALUE
-                                firstArtistKey
-                            }.filterExplicit(context.dataStore.get(HideExplicitKey, false)),
-                    )
-            }.onFailure {
-                reportException(it)
             }
+        }
+        explorePage.value =
+            page.copy(
+                newReleaseAlbums =
+                page.newReleaseAlbums
+                    .sortedBy { album ->
+                        val artistIds = album.artists.orEmpty().mapNotNull { it.id }
+                        val firstArtistKey =
+                            artistIds.firstNotNullOfOrNull { artistId ->
+                                if (artistId in favouriteArtists.values) {
+                                    favouriteArtists.entries.firstOrNull { it.value == artistId }?.key
+                                } else {
+                                    artists.entries.firstOrNull { it.value == artistId }?.key
+                                }
+                            } ?: Int.MAX_VALUE
+                        firstArtistKey
+                    }.filterExplicit(hideExplicit),
+            )
     }
 
     init {

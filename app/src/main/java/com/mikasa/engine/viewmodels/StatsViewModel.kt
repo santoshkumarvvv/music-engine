@@ -10,17 +10,18 @@ import com.mikasa.engine.db.entities.Artist
 import com.mikasa.engine.db.entities.Song
 import com.mikasa.engine.db.entities.SongWithStats
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.YearMonth
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.time.YearMonth
+import javax.inject.Inject
 
 /**
- * Real @HiltViewModel StatsViewModel powered by Room SQLite play events & song catalog.
+ * Real @HiltViewModel StatsViewModel powered by unified Room SQLite play events & song catalog.
  */
 @HiltViewModel
 class StatsViewModel @Inject constructor(
@@ -33,20 +34,16 @@ class StatsViewModel @Inject constructor(
     val reverieMonths: StateFlow<List<YearMonth>> = MutableStateFlow(listOf(YearMonth.now()))
     val firstFullReverieMonth: StateFlow<YearMonth?> = MutableStateFlow(YearMonth.now())
 
-    val mostPlayedSongs: StateFlow<List<Song>> = database.allSongs()
-        .map { rows -> rows.take(20).map { Song(it) } }
+    val mostPlayedSongs: StateFlow<List<Song>> = database.mostPlayedSongs(0L, limit = 20)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val mostPlayedSongsStats: StateFlow<List<SongWithStats>> = database.allSongs()
-        .map { rows -> rows.take(20).map { SongWithStats(it, playCount = 1, totalTimeMs = it.totalPlayTime) } }
+    val mostPlayedSongsStats: StateFlow<List<SongWithStats>> = database.mostPlayedSongsStats(0L, limit = 20)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val mostPlayedArtists: StateFlow<List<Artist>> = database.allArtists()
-        .map { rows -> rows.take(20).map { Artist(it) } }
+    val mostPlayedArtists: StateFlow<List<Artist>> = database.mostPlayedArtists(0L, limit = 20)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val mostPlayedAlbums: StateFlow<List<Album>> = database.allAlbums()
-        .map { rows -> rows.take(20).map { Album(it) } }
+    val mostPlayedAlbums: StateFlow<List<Album>> = database.mostPlayedAlbums(0L, limit = 20)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun selectMonth(month: YearMonth) {
@@ -58,24 +55,30 @@ class StatsViewModel @Inject constructor(
     val totalPlayEvents: StateFlow<Int> = database.playEventCountSince(0L)
         .stateIn(viewModelScope, SharingStarted.Lazily, 0)
 
-    val topTracks: StateFlow<List<TrackItem>> = database.allSongs()
-        .map { rows ->
-            rows.take(15).map { e ->
-                TrackItem(
-                    videoId = e.id,
-                    title = e.title,
-                    artist = e.artist.ifBlank { "YouTube Music" },
-                    thumbnail = e.thumbnailUrl,
-                    duration = e.duration,
-                    albumName = e.albumName,
-                    year = e.year?.toString(),
-                    artistBrowseId = e.artistBrowseId,
-                )
-            }
+    val topTracks: StateFlow<List<TrackItem>> = combine(
+        database.mostPlayedSongsStats(0L, limit = 15),
+        database.allSongs(),
+        MusicPlayerController.cachedHomeTracks,
+    ) { stats, allRows, homeFallback ->
+        val fromStats = stats.map { it.song }.ifEmpty { allRows }.take(15).map { e ->
+            TrackItem(
+                videoId = e.id,
+                title = e.title,
+                artist = e.artist.ifBlank { "YouTube Music" },
+                thumbnail = e.thumbnailUrl,
+                duration = e.duration,
+                albumName = e.albumName,
+                year = e.year?.toString(),
+                artistBrowseId = e.artistBrowseId,
+            )
         }
-        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+        fromStats.ifEmpty { homeFallback.take(15) }
+    }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val starredCount: StateFlow<Int> = MusicPlayerController.starredTracks
-        .map { it.size }
-        .stateIn(viewModelScope, SharingStarted.Lazily, 0)
+    val starredCount: StateFlow<Int> = combine(
+        MusicPlayerController.starredTracks,
+        database.likedSongs(),
+    ) { prefsStarred, dbLiked ->
+        maxOf(prefsStarred.size, dbLiked.size)
+    }.stateIn(viewModelScope, SharingStarted.Lazily, 0)
 }
