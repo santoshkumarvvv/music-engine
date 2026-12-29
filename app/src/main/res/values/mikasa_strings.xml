@@ -31,4 +31,13 @@
     <string name="weekly_most_playlist_name">Weekly Most Played</string>
     <string name="monthly_most_playlist_name">Monthly Most Played</string>
     <string name="error_playing">Error playing track</string>
+    <string name="github_update_title">नया अपडेट उपलब्ध</string>
+    <string name="github_update_message">नया वर्ज़न %1$s उपलब्ध है।</string>
+    <string name="github_update_confirm">अपडेट करो</string>
+    <string name="github_update_dismiss">बाद में</string>
+    <string name="github_update_install">अभी इंस्टॉल करो</string>
+    <string name="github_update_retry">फिर कोशिश करो</string>
+    <string name="github_update_downloading">डाउनलोड हो रहा है… %1$d%%</string>
+    <string name="github_update_notification_title">Mikasa update downloading</string>
+    <string name="github_update_notification_channel">Mikasa updates</string>
 </resources>

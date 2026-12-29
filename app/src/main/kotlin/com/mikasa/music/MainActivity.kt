@@ -10,6 +10,8 @@ import com.mikasa.music.BuildConfig
 import com.mikasa.music.R
 import com.mikasa.engine.UpdateChecker
 import com.mikasa.music.update.MikasaUpdateManager
+import com.mikasa.music.update.MikasaGitHubUpdateManager
+import com.mikasa.music.update.MikasaGitHubUpdateDialog
 
 import com.mikasa.music.ui.component.IrideFolioDialog
 
@@ -403,6 +405,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         mikasaUpdateManager.checkForUpdate(this)
+        // GitHub-Releases auto-check for sideloaded installs (12h-throttled,
+        // skipped when installed from Play Store where Play Core owns updates).
+        MikasaGitHubUpdateManager.checkOnStart(this)
         // Optional notifications are disabled; do not request notification permission.
         // Re-asking here on every launch would only nag users who deliberately declined:
         // Android silences the prompt after two denials anyway, so the call is dead weight.
@@ -550,7 +555,10 @@ class MainActivity : ComponentActivity() {
                 syncUtils = syncUtils,
             )
         }
-        UpdateChecker.checkOnLaunch(this)
+        // NOTE: the automatic GitHub check is no longer fired from here on
+        // every launch. MikasaGitHubUpdateManager.checkOnStart() (called from
+        // onStart above) owns it with a persisted 12-hour throttle. The legacy
+        // engine UpdateChecker remains for manual checks from Settings.
     }
 
     /**
@@ -1512,6 +1520,12 @@ class MainActivity : ComponentActivity() {
                         onUpdateNow = { UpdateChecker.startDownload(this@MainActivity) },
                         onInstallNow = { UpdateChecker.installPendingApk(this@MainActivity) },
                     )
+
+                    // GitHub-Releases sideload dialog; suppressed while the
+                    // legacy manual-check modal above is on screen.
+                    if (updateCheckerState is UpdateModalState.Hidden) {
+                        MikasaGitHubUpdateDialog()
+                    }
 
                     DebugBubble()
                     if (artistTransitionTouchLocked) {
