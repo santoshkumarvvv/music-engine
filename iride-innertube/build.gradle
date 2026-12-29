@@ -9,6 +9,11 @@ android {
 
     defaultConfig {
         minSdk 24
+        buildConfigField "String", "GOOGLE_API_KEY", "\"${System.getenv('GOOGLE_API_KEY') ?: ''}\""
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
