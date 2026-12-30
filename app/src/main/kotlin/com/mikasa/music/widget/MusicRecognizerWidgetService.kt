@@ -106,7 +106,7 @@ class MusicRecognizerWidgetService : Service() {
             .setContentText(getString(R.string.widget_recognizer_notification_text))
             .setContentIntent(openAppIntent)
             .addAction(
-                android.android.R.drawable.ic_menu_close_clear_cancel,
+                android.R.drawable.ic_menu_close_clear_cancel,
                 getString(android.R.string.cancel),
                 stopIntent
             )

@@ -5,7 +5,7 @@ package com.mikasa.music.ai
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal fun extractJsonArray(raw: String): JSONArray {
+internal fun extractOrgJsonArray(raw: String): JSONArray {
     val trimmed =
         raw
             .trim()

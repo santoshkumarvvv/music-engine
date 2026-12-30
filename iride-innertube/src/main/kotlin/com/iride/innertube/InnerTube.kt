@@ -899,4 +899,9 @@ class InnerTube {
         }
     }
 
+
+    suspend fun getViewCount(videoId: String): Result<Long> = runCatching {
+        returnYouTubeDislike(videoId).body<com.iride.innertube.models.response.ReturnYouTubeDislikeResponse>().viewCount
+            ?: error("View count unavailable")
+    }
 }

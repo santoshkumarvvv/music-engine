@@ -1,7 +1,7 @@
 package com.mikasa.music.di
 
 import android.content.Context
-import com.mikasa.music.db.DatabaseDao
+import com.mikasa.music.db.MusicDatabase
 import com.mikasa.music.ui.screens.wrapped.WrappedAudioService
 import com.mikasa.music.ui.screens.wrapped.WrappedManager
 import dagger.Module
@@ -17,9 +17,9 @@ object WrappedModule {
     @Provides
     @Singleton
     fun provideWrappedManager(
-        databaseDao: DatabaseDao,
+        database: MusicDatabase,
         @ApplicationContext context: Context,
-    ): WrappedManager = WrappedManager(databaseDao, context)
+    ): WrappedManager = WrappedManager(database, context)
 
     @Provides
     @Singleton

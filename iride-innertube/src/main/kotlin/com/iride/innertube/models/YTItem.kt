@@ -69,7 +69,9 @@ data class AlbumItem(
         get() = if (browseId.startsWith("itunes:")) {
             val parts = browseId.split(':')
             "https://music.apple.com/${parts[1]}/album/${parts[2]}"
-        } else "https://music.youtube.com/playlist?list=$playlistId"
+        } else if (playlistId.isNotBlank()) {
+            "https://music.youtube.com/playlist?list=$playlistId"
+        } else "https://music.youtube.com/browse/$browseId"
 }
 
 @Serializable
@@ -177,9 +179,9 @@ data class EpisodeItem(
 val YTItem.isMixtape: Boolean
     get() = this is PlaylistItem && (id.startsWith("RD") || title.contains("Mix", ignoreCase = true))
 
-fun <T : YTItem> List<T>.filterExplicit(enabled: Boolean = true) =
+fun <T : YTItem> List<T>.filterExplicit(enabled: Boolean = true, keepSongs: Boolean = false) =
     if (enabled) {
-        filter { !it.explicit }
+        filter { !it.explicit || (keepSongs && it is SongItem) }
     } else {
         this
     }

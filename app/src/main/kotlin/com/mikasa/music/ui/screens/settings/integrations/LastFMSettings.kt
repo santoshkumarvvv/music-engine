@@ -418,7 +418,7 @@ fun LastFMSettings(navController: NavController) {
                                     )
                                 },
                                 enabled = isLoggedIn,
-                                icon = painterResource(androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
+                                icon = painterResource(androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
                             ),
                         ),
                 )

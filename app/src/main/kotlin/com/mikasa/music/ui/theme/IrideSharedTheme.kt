@@ -10,7 +10,6 @@ import com.materialkolor.rememberDynamicColorScheme
 import com.mikasa.music.ui.theme.IrideDesignTokens
 import com.mikasa.music.ui.utils.LocalReducedMotion
 
-private const val ForceDarkTheme = true
 
 /** Shared color resolver for Compose hosts without Android's wallpaper color API. */
 @Composable

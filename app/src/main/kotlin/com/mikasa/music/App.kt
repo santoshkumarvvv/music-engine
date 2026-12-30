@@ -177,7 +177,6 @@ class App :
                 .debounce(300)
                 .collectLatest {
                     YouTube.resetConnections()
-                    InnerTubeXResolver.onNetworkChanged(connectivity.networkStatus.value)
                     if (connectivity.networkStatus.value) {
                         try {
                             val prefs = dataStore.data.first()

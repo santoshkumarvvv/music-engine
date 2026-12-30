@@ -1,7 +1,13 @@
 package com.mikasa.music.ui.player
 
+/** History sits above the queue, so the latest listen must be nearest its lower edge. */
+fun <K> queueHistoryOldestFirst(newestFirst: List<K>, manualOrder: List<K>): List<K> {
+    val ranks = manualOrder.withIndex().associate { it.value to it.index }
+    return newestFirst.asReversed().sortedBy { ranks[it] ?: Int.MAX_VALUE }
+}
+
 /** Remembers manual order independently of temporary mood priorities and timeline indices. */
-internal class IrideMp3QueueOrder<K> {
+class IrideMp3QueueOrder<K> {
     private val baseline = mutableListOf<K>()
 
     fun setManualOrder(keys: List<K>) {
@@ -29,7 +35,8 @@ internal class IrideMp3QueueOrder<K> {
     fun move(from: K, to: K) {
         val source = baseline.indexOf(from)
         val target = baseline.indexOf(to)
-        if (source >= 0 && target >= 0 && source != target)
+        if (source >= 0 && target >= 0 && source != target) {
             baseline.add(target, baseline.removeAt(source))
+        }
     }
 }

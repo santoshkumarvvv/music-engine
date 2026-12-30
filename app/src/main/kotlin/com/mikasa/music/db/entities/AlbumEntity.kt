@@ -18,6 +18,7 @@ data class AlbumEntity(
     val year: Int? = null,
     @ColumnInfo(defaultValue = "NULL") val albumType: String? = null,
     @ColumnInfo(defaultValue = "NULL") val releaseDate: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val releaseDateSource: String? = null,
     val thumbnailUrl: String? = null,
     val themeColor: Int? = null,
     val songCount: Int,

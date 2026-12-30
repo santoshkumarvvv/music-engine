@@ -1,3 +1,4 @@
+
 package com.mikasa.music.viewmodels
 
 import androidx.lifecycle.ViewModel
@@ -38,6 +39,8 @@ class CommentsViewModel @Inject constructor() : ViewModel() {
     private val _replies = MutableStateFlow<Map<String, CommentReplies>>(emptyMap())
     val replies: StateFlow<Map<String, CommentReplies>> = _replies.asStateFlow()
     private var currentVideoId: String? = null
+    private val _emptyVideoId = MutableStateFlow<String?>(null)
+    val emptyVideoId = _emptyVideoId.asStateFlow()
     private var continuation: String? = null
     private var sortTokens: Map<CommentSortOrder, String> = emptyMap()
 
@@ -74,6 +77,7 @@ class CommentsViewModel @Inject constructor() : ViewModel() {
     fun loadComments(videoId: String, force: Boolean = false) {
         if (!force && currentVideoId == videoId && _status.value != CommentsStatus.Idle) return
         currentVideoId = videoId
+        _emptyVideoId.value = null
         val requestGeneration = ++generation
         resetReplies()
         moreJob?.cancel()
@@ -93,6 +97,7 @@ class CommentsViewModel @Inject constructor() : ViewModel() {
             YouTube.comments(videoId)
                 .onSuccess { page ->
                     if (requestGeneration != generation) return@onSuccess
+                    _emptyVideoId.value = videoId.takeIf { page.comments.isEmpty() }
                     _comments.value = page.comments.distinctBy { it.id }
                     continuation = page.continuation
                     _commentsCountText.value = page.commentsCountText

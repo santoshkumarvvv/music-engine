@@ -1,9 +1,7 @@
 package com.mikasa.music.utils.spotify
 
-import java.util.Locale
-
-/** Column labels from the official Exportify translations, plus its earlier English schema. */
-internal object SpotifyExportColumns {
+/** Localized Spotify export headers accepted by the platform-specific file reader. */
+object SpotifyExportColumns {
     val titles = setOf(
         "اسم الأغنية",
         "Track-Name",
@@ -17,7 +15,7 @@ internal object SpotifyExportColumns {
         "Nome da faixa",
         "Låtens namn",
         "Parça Adı",
-    ).map { it.lowercase(Locale.ROOT) }.toSet()
+    ).map { it.lowercase() }.toSet()
 
     val artists = setOf(
         "أسماء الفنانين",
@@ -32,7 +30,7 @@ internal object SpotifyExportColumns {
         "Nome(s) do artista",
         "Artistens namn",
         "Sanatçı Adı",
-    ).map { it.lowercase(Locale.ROOT) }.toSet()
+    ).map { it.lowercase() }.toSet()
 
     val durations = setOf(
         "مدة الأغنية (بالمللي ثانية)",
@@ -48,7 +46,7 @@ internal object SpotifyExportColumns {
         "Låtlängd (ms)",
         "Parça Süresi (ms)",
         "Duration (ms)",
-    ).map { it.lowercase(Locale.ROOT) }.toSet()
+    ).map { it.lowercase() }.toSet()
 
     val uris = setOf(
         "رابط الأغنية (URI)",
@@ -63,6 +61,17 @@ internal object SpotifyExportColumns {
         "URI da faixa",
         "Låtens URI",
         "Parça URI",
-    ).map { it.lowercase(Locale.ROOT) }.toSet()
+    ).map { it.lowercase() }.toSet()
 
+    val albumArtworkUrls = setOf(
+        "album image url",
+        "album artwork url",
+        "url immagine album",
+        "url immagine dell'album",
+        "url de imagen del álbum",
+        "url de la imagen del álbum",
+        "url de l'image de l'album",
+        "album-bild-url",
+        "albumafbeeldings-url",
+    ).map { it.lowercase() }.toSet()
 }

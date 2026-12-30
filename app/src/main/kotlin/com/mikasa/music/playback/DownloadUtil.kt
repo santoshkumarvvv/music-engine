@@ -176,7 +176,7 @@ constructor(
                 )
 
                 database.query {
-                    val existing = song(mediaId).first()?.song
+                    val existing = getSongByIdBlocking(mediaId)?.song
 
                     val updatedSong =
                         existing ?: SongEntity(

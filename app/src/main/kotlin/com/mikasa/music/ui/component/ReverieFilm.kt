@@ -78,7 +78,7 @@ internal class ReverieFilmPainter(private val context: Context, private val reca
         val colors = palette ?: reveriePalette(reverieEdition(recap.month).primary)
         paper = colors.background
         rect(canvas, 0f, 0f, 360f, 560f, paper)
-        text(canvas, "IRIDE / " + label(R.string.reverie_name).uppercase(Locale.ROOT), 24f, 16f, 10f, ink, maxLines = 1)
+        text(canvas, "MIKASA / " + label(R.string.reverie_name).uppercase(Locale.ROOT), 24f, 16f, 10f, ink, maxLines = 1)
         text(canvas, recap.month.year.toString(), 295f, 16f, 10f, ink, width = 41f, maxLines = 1)
         text(canvas, month.uppercase(Locale.getDefault()), 24f, 35f, 38f, ink, true, maxLines = 1)
         val hero = recap.albums.firstOrNull() ?: recap.songs.firstOrNull()

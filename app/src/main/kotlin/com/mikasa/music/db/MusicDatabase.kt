@@ -50,6 +50,96 @@ import java.util.Date
 class MusicDatabase(
     private val delegate: InternalDatabase,
 ) : DatabaseDao by delegate.dao {
+
+    suspend fun refreshGeneratedPlaylist(
+        playlistId: String,
+        name: String,
+        songIds: List<String>,
+        updatedAt: LocalDateTime = currentLocalDateTime(),
+    ) = withTransaction {
+        if (playlistBlocking(playlistId) == null) {
+            insert(PlaylistEntity(
+                id = playlistId, name = name, bookmarkedAt = updatedAt, lastUpdateTime = updatedAt,
+                isLocal = true, isEditable = false,
+            ))
+        } else {
+            updatePlaylistLastUpdated(playlistId, updatedAt)
+            clearPlaylist(playlistId)
+        }
+        songIds.forEachIndexed { position, songId ->
+            insert(PlaylistSongMap(playlistId = playlistId, songId = songId, position = position))
+        }
+    }
+
+    suspend fun saveLivePlaylist(
+        id: String,
+        name: String,
+        tracks: List<com.mikasa.music.models.MediaMetadata>,
+        thumbnailUrl: String?,
+        toggle: Boolean,
+    ) = withTransaction {
+        val type = requireNotNull(com.mikasa.music.db.entities.GeneratedPlaylist.fromId(id))
+        val current = playlistBlocking(id)?.playlist
+        if (toggle && current?.bookmarkedAt != null) {
+            update(current.copy(bookmarkedAt = null))
+            return@withTransaction
+        }
+        if (!toggle && current?.bookmarkedAt == null) return@withTransaction
+        val songs = tracks.distinctBy { it.id }
+        if (songs.isEmpty() && type != com.mikasa.music.db.entities.GeneratedPlaylist.MY_TOP) return@withTransaction
+        if (!toggle && playlistSongMaps(id, 0).map { it.songId } == songs.map { it.id }) return@withTransaction
+        val now = currentLocalDateTime()
+        val saved = (current ?: PlaylistEntity(id = id, name = name)).copy(
+            name = name, isLocal = true, isEditable = false, thumbnailUrl = thumbnailUrl,
+            bookmarkedAt = current?.bookmarkedAt ?: now, lastUpdateTime = now,
+        )
+        if (current == null) insert(saved) else {
+            update(saved)
+            clearPlaylist(id)
+        }
+        songs.forEachIndexed { index, track ->
+            if (type != com.mikasa.music.db.entities.GeneratedPlaylist.MY_TOP) {
+                if (getSongByIdBlocking(track.id) == null) {
+                    insert(track.toSongEntity())
+                }
+            }
+            insert(PlaylistSongMap(playlistId = id, songId = track.id, position = index))
+        }
+    }
+
+    suspend fun restoreMissingSongArtists(
+        songId: String,
+        artists: List<com.mikasa.music.repository.TrackArtistInput>,
+    ) = withTransaction {
+        if (artists.isEmpty()) return@withTransaction
+        val existing = getSongByIdBlocking(songId) ?: return@withTransaction
+        if (existing.artists.isNotEmpty()) return@withTransaction
+        artists.forEachIndexed { aIndex, artist ->
+            val artistId = artist.id.ifBlank { ArtistEntity.generateArtistId() }
+            if (getArtistById(artistId) == null) {
+                insert(ArtistEntity(id = artistId, name = artist.name))
+            }
+            insert(SongArtistMap(songId = songId, artistId = artistId, position = aIndex))
+        }
+    }
+
+    suspend fun restoreMissingSongArtists(mediaMetadata: com.mikasa.music.models.MediaMetadata) =
+        restoreMissingSongArtists(
+            mediaMetadata.id,
+            mediaMetadata.artists.map { com.mikasa.music.repository.TrackArtistInput(it.id.orEmpty(), it.name) },
+        )
+
+    suspend fun setSongLike(
+        song: SongEntity,
+        mediaMetadata: com.mikasa.music.models.MediaMetadata,
+        liked: Boolean,
+    ): SongEntity = withTransaction {
+        val updated = song.withLikeStatus(liked)
+        upsert(updated)
+        restoreMissingSongArtists(mediaMetadata)
+        updated
+    }
+
     val speedDialDao: SpeedDialDao
         get() = delegate.speedDialDao
 
@@ -169,7 +259,7 @@ class MusicDatabase(
         SortedSongAlbumMap::class,
         PlaylistSongMapPreview::class,
     ],
-    version = 50,
+    version = 51,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
@@ -218,6 +308,7 @@ class MusicDatabase(
         AutoMigration(from = 46, to = 47),
         AutoMigration(from = 47, to = 48),
         AutoMigration(from = 49, to = 50),
+        AutoMigration(from = 50, to = 51),
     ],
 )
 @TypeConverters(Converters::class)

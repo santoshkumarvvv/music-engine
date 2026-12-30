@@ -526,4 +526,29 @@ class VideoPlayback(
         active.prepare()
         active.play()
     }
+
+    /** Search results can be videos without the official-music-video marker. */
+    fun playSearchResultVideo(metadata: MediaMetadata, sourceRoute: String? = null) {
+        if (!canChangePlayback() || !metadata.isVideoSong || metadata.isEpisode) return
+        startVideo(metadata, sourceRoute)
+    }
+
+    private fun startVideo(metadata: MediaMetadata, sourceRoute: String?) {
+        val current = player().currentMediaItem
+        if (isVideoItem(current) && current?.mediaId == metadata.id) {
+            videoModeRequested = true
+            requestedMediaId = metadata.id
+            current.metadata?.let(::prepareAudioEdition)
+            mutableOpenPlayerRequests.value++
+            return
+        }
+        videoModeRequested = true
+        requestedMediaId = metadata.id
+        val thumbnailUrl = if (metadata.isExternalAlbumTrack) metadata.thumbnailUrl
+            else youtubeVideoThumbnail(metadata.id)
+        val entry = metadata.copy(thumbnailUrl = thumbnailUrl)
+        preloadArtwork(entry)
+        playQueue(ListQueue(items = listOf(videoItem(entry)), sourceRoute = sourceRoute))
+        mutableOpenPlayerRequests.value++
+    }
 }

@@ -34,6 +34,10 @@ import kotlin.math.sin
 private val ChartBackground = Color(0xFF19191D)
 private val ChartInk = android.graphics.Color.rgb(242, 240, 235)
 
+fun chartCountryName(code: String, locale: Locale, globalLabel: String): String =
+    if (code == "global") globalLabel
+    else Locale.Builder().setRegion(code.uppercase(Locale.ROOT)).build().getDisplayCountry(locale)
+
 fun chartCountryName(code: String): String = when (code) {
     "global" -> "Global"
     "gb" -> "United Kingdom"

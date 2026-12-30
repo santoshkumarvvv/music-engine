@@ -82,7 +82,7 @@ object AiTextService {
                 temperature = 0.15,
                 maxTokens = 8192,
             )
-        val array = extractJsonArray(response)
+        val array = extractOrgJsonArray(response)
         require(array.length() == lines.size) { "AI response changed the lyric segment count" }
         return List(array.length()) { index ->
             array.get(index) as? String

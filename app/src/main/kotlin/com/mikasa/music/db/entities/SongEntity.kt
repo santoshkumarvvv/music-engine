@@ -24,7 +24,6 @@ const val LYRICS_OFFSET_BIAS_MS = 250L
  * SupervisorJob: one failing sync never cancels the others; every body below
  * is wrapped in runCatching so nothing ever reaches the uncaught handler.
  */
-internal val EntitySyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 @Immutable
 @Entity(
@@ -85,6 +84,35 @@ data class SongEntity(
     @ColumnInfo(name = "noteText", defaultValue = "NULL")
     val noteText: String? = null,
 ) {
+
+    fun withLikeStatus(isLiked: Boolean): SongEntity {
+        if (!isLiked) return clearLike()
+        val timestamp = if (liked) likedDate ?: LocalDateTime.now() else LocalDateTime.now()
+        return copy(
+            liked = true,
+            likedDate = timestamp,
+            inLibrary = inLibrary ?: timestamp,
+        )
+    }
+
+    fun clearLike(): SongEntity =
+        copy(
+            liked = false,
+            starred = false,
+            likedDate = null,
+            inLibrary = if (wasAddedToLibraryByLike()) null else inLibrary,
+        )
+
+    private fun wasAddedToLibraryByLike(): Boolean =
+        likedDate != null && inLibrary != null && inLibrary >= likedDate
+
+    fun localToggleLibrary() =
+        copy(
+            liked = if (inLibrary == null) liked else false,
+            inLibrary = if (inLibrary == null) LocalDateTime.now() else null,
+            likedDate = if (inLibrary == null) likedDate else null,
+        )
+
     fun localToggleLike() =
         copy(
             liked = !liked,

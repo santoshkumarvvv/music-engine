@@ -13,7 +13,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 @Serializable
-internal data class GenreArtworkCandidate(
+data class GenreArtworkCandidate(
     val title: String,
     val imageUrl: String,
     val pageUrl: String,

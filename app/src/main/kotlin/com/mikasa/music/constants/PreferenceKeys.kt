@@ -414,6 +414,7 @@ enum class AlbumSortType {
     SONG_COUNT,
     LENGTH,
     PLAY_TIME,
+    RECENTLY_PLAYED,
 }
 
 enum class PlaylistSortType {
@@ -421,6 +422,7 @@ enum class PlaylistSortType {
     NAME,
     SONG_COUNT,
     LAST_UPDATED,
+    RECENTLY_PLAYED,
 }
 
 enum class MixSortType {
@@ -825,10 +827,8 @@ val CountryCodeToName =
 // UI parity preferences
 val OfflineModeKey = booleanPreferencesKey("offlineMode")
 
-val EnableDynamicIconKey = booleanPreferencesKey("enableDynamicIcon")
 val OpeningRevealDateKey = stringPreferencesKey("openingRevealDate")
 
-val DensityScaleKey = floatPreferencesKey("density_scale_factor")
 val ArtworkExpansionKey = booleanPreferencesKey("artworkExpansion")
 val ReducedFolioModeKey = booleanPreferencesKey("folioLightweightEntrances")
 val AutoReducedFolioModeKey = booleanPreferencesKey("autoReducedFolioMode")
@@ -852,7 +852,6 @@ val PlayerAnimatedCoversKey = booleanPreferencesKey("playerAnimatedCovers")
 val LegacyPlayerKey = booleanPreferencesKey("legacyPlayer")
 val PlayerWheelActionKey = stringPreferencesKey("playerWheelAction")
 
-val SearchSourceKey = stringPreferencesKey("searchSource")
 
 internal val LauncherIconReturnKey = stringPreferencesKey("launcherIconReturn")
 val PendingUpdateReleaseKey = stringPreferencesKey("pendingUpdateRelease")

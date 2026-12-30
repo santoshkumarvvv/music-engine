@@ -247,13 +247,17 @@ class PlayerConnection(
 
     private val artworkDuration = MutableStateFlow<Pair<String, Long>?>(null)
 
+    internal val playerArtworkRepository by lazy {
+        com.mikasa.music.data.remote.PlayerArtworkRepository(
+            com.mikasa.music.data.remote.ArtistArtworkRepository(context.applicationContext),
+            context.applicationContext,
+        )
+    }
+
     internal val playbackArtwork by lazy {
         com.mikasa.music.playback.PlaybackArtwork(
             context.applicationContext,
-            com.mikasa.music.data.remote.PlayerArtworkRepository(
-                com.mikasa.music.data.remote.ArtistArtworkRepository(),
-                context.applicationContext,
-            ),
+            playerArtworkRepository,
             scope,
             mediaMetadata,
             queueWindows,

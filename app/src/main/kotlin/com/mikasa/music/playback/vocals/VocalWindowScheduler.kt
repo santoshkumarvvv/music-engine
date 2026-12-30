@@ -1,7 +1,7 @@
 package com.mikasa.music.playback.vocals
 
 /** Prioritizes audible and upcoming samples, including seeks after reaching the track's end. */
-internal class VocalWindowScheduler(private val durationFrames: Long, positionFrame: Long, revision: Long) {
+class VocalWindowScheduler(private val durationFrames: Long, positionFrame: Long, revision: Long) {
     var nextFrame = positionFrame.coerceAtLeast(0)
         private set
     private var revision = revision
@@ -12,10 +12,10 @@ internal class VocalWindowScheduler(private val durationFrames: Long, positionFr
             revision = seekRevision
             nextFrame = position
         } else if (nextFrame + STEP_FRAMES <= position ||
-            (processingMs > STEP_FRAMES * 1000L / VocalTimeline.SAMPLE_RATE && nextFrame < position + processingMs * VocalTimeline.SAMPLE_RATE / 1000)) {
-            nextFrame = position + processingMs * VocalTimeline.SAMPLE_RATE / 1000
+            (processingMs > STEP_FRAMES * 1000L / SAMPLE_RATE && nextFrame < position + processingMs * SAMPLE_RATE / 1000)) {
+            nextFrame = position + processingMs * SAMPLE_RATE / 1000
         }
-        return nextFrame.takeIf { it < durationFrames && it <= position + VocalTimeline.SAMPLE_RATE * 30 }
+        return nextFrame.takeIf { it < durationFrames && it <= position + SAMPLE_RATE * 30 }
     }
 
     fun advance(startFrame: Long, emittedFrames: Int, ended: Boolean) {
@@ -23,8 +23,9 @@ internal class VocalWindowScheduler(private val durationFrames: Long, positionFr
     }
 
     companion object {
+        const val SAMPLE_RATE = 44100
         // Spleeter pads every call to 512 STFT hops. Smaller windows cost the same inference.
-        const val STEP_FRAMES = VocalTimeline.SAMPLE_RATE * 10
-        const val OVERLAP_FRAMES = VocalTimeline.SAMPLE_RATE
+        const val STEP_FRAMES = SAMPLE_RATE * 10
+        const val OVERLAP_FRAMES = SAMPLE_RATE
     }
 }

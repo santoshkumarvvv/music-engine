@@ -1,14 +1,16 @@
+
+
 package com.mikasa.music.discovery
 
-import com.iride.innertube.YouTube
 import com.iride.innertube.models.AlbumItem
 import com.iride.innertube.models.ArtistItem
 import com.iride.innertube.models.filterExplicit
 import com.iride.innertube.pages.ExplorePage
-import com.mikasa.music.db.MusicDatabase
 import com.mikasa.music.extensions.filterGenuineFavorites
 import com.mikasa.music.models.DischiPerTeItem
-import kotlinx.coroutines.flow.first
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
 import kotlin.random.Random
 
 /**
@@ -19,7 +21,7 @@ import kotlin.random.Random
  * artist they already know.
  */
 class AlbumRecommendationsGenerator(
-    private val database: MusicDatabase,
+    private val dataSource: AlbumRecommendationsDataSource,
 ) {
     private val targetSize = 20
     private val categoryPercents = listOf(10, 15, 50, 20, 10)
@@ -30,28 +32,28 @@ class AlbumRecommendationsGenerator(
         seed: Long,
     ): List<DischiPerTeItem> {
         val random = Random(seed)
-        val now = System.currentTimeMillis()
+        val now = Clock.System.now().toEpochMilliseconds()
         val recentFrom = now - 14L * 24 * 60 * 60 * 1000
         val staleFrom = now - 365L * 24 * 60 * 60 * 1000
         val staleTo = now - 30L * 24 * 60 * 60 * 1000
 
-        val recentAlbums = database.mostPlayedAlbums(fromTimeStamp = recentFrom, limit = 15).first()
+        val recentAlbums = dataSource.mostPlayedAlbums(fromTimeStamp = recentFrom, limit = 15, toTimeStamp = now)
             .filter { it.album.thumbnailUrl != null && it.album.songCount > 1 }
         val recentAlbumIds = recentAlbums.map { it.id }.toSet()
 
-        val staleAlbums = database.mostPlayedAlbums(fromTimeStamp = staleFrom, toTimeStamp = staleTo, limit = 15).first()
+        val staleAlbums = dataSource.mostPlayedAlbums(fromTimeStamp = staleFrom, toTimeStamp = staleTo, limit = 15)
             .filter { it.album.thumbnailUrl != null && it.album.songCount > 1 && it.id !in recentAlbumIds }
 
-        val knownArtists = database.mostPlayedArtists(fromTimeStamp = staleFrom, limit = 20).first()
+        val knownArtists = dataSource.mostPlayedArtists(fromTimeStamp = staleFrom, limit = 20, toTimeStamp = now)
             .filter { it.artist.isYouTubeArtist }
             .filterGenuineFavorites()
         val knownArtistIds = knownArtists.map { it.id }.toSet()
 
-        val allKnownAlbumIds = database.mostPlayedAlbums(fromTimeStamp = 0L, limit = 200).first()
+        val allKnownAlbumIds = dataSource.mostPlayedAlbums(fromTimeStamp = 0L, limit = 200, toTimeStamp = now)
             .map { it.id }.toSet()
 
         val similarArtistAlbums = knownArtists.shuffled(random).take(5).flatMap { artist ->
-            val relatedArtists = YouTube.artist(artist.id).getOrNull()
+            val relatedArtists = dataSource.artist(artist.id)
                 ?.sections?.flatMap { it.items }
                 ?.filterIsInstance<ArtistItem>()
                 ?.filterNot { it.id in knownArtistIds }
@@ -59,7 +61,7 @@ class AlbumRecommendationsGenerator(
                 ?.shuffled(random)?.take(2)
                 .orEmpty()
             relatedArtists.mapNotNull { relatedArtist ->
-                YouTube.artist(relatedArtist.id).getOrNull()
+                dataSource.artist(relatedArtist.id)
                     ?.sections?.flatMap { it.items }
                     ?.filterIsInstance<AlbumItem>()
                     ?.filterNot { it.isSingleRelease() }
@@ -69,7 +71,7 @@ class AlbumRecommendationsGenerator(
         }.distinctBy { it.first.id }.filter { !it.first.explicit || !hideExplicit }
 
         val unheardKnownArtistAlbums = knownArtists.shuffled(random).take(6).mapNotNull { artist ->
-            YouTube.artist(artist.id).getOrNull()
+            dataSource.artist(artist.id)
                 ?.sections?.flatMap { it.items }
                 ?.filterIsInstance<AlbumItem>()
                 ?.filterNot { it.id in allKnownAlbumIds || it.isSingleRelease() }
@@ -117,7 +119,8 @@ class AlbumRecommendationsGenerator(
         recentlySuggestedIds: Set<String> = emptySet(),
     ): List<DischiPerTeItem> {
         val random = Random(seed)
-        val currentYear = java.time.Year.now().value
+        val now = Clock.System.now().toEpochMilliseconds()
+        val currentYear = Clock.System.todayIn(TimeZone.currentSystemDefault()).year
         val targetSize = 20
         val lightlyPlayedCount = 3
         val heavilyPlayedCount = if (random.nextInt(100) < 20) 1 else 0
@@ -125,12 +128,12 @@ class AlbumRecommendationsGenerator(
         val unknownCount = ((targetSize - localCount) * 5 / 100).coerceAtLeast(1)
         val similarCount = targetSize - localCount - unknownCount
 
-        val knownArtists = database.mostPlayedArtists(fromTimeStamp = 0L, limit = 25).first()
+        val knownArtists = dataSource.mostPlayedArtists(fromTimeStamp = 0L, limit = 25, toTimeStamp = now)
             .filter { it.artist.isYouTubeArtist }
             .filterGenuineFavorites()
         val knownArtistIds = knownArtists.map { it.id }.toSet()
 
-        val playedAlbums = database.mostPlayedAlbums(fromTimeStamp = 0L, limit = 500).first()
+        val playedAlbums = dataSource.mostPlayedAlbums(fromTimeStamp = 0L, limit = 500, toTimeStamp = now)
         val playedAlbumIds = playedAlbums.map { it.id }.toSet()
         val fullExclusion = excludedAlbumIds + playedAlbumIds
 
@@ -149,7 +152,7 @@ class AlbumRecommendationsGenerator(
 
         val usedRelatedArtistIds = mutableSetOf<String>()
         val similarArtistAlbums = knownArtists.shuffled(random).take(10).flatMap { artist ->
-            val relatedArtists = YouTube.artist(artist.id).getOrNull()
+            val relatedArtists = dataSource.artist(artist.id)
                 ?.sections?.flatMap { it.items }
                 ?.filterIsInstance<ArtistItem>()
                 ?.filterNot { it.id in knownArtistIds }
@@ -157,7 +160,7 @@ class AlbumRecommendationsGenerator(
                 ?.shuffled(random)?.take(3)
                 .orEmpty()
             relatedArtists.mapNotNull { relatedArtist ->
-                val album = YouTube.artist(relatedArtist.id).getOrNull()
+                val album = dataSource.artist(relatedArtist.id)
                     ?.sections?.flatMap { it.items }
                     ?.filterIsInstance<AlbumItem>()
                     ?.filterNot { it.id in fullExclusion || it.isSingleRelease() }
@@ -202,63 +205,3 @@ class AlbumRecommendationsGenerator(
         return result.distinctBy { it.id }.shuffled(random)
     }
 }
-
-private fun <T> selectWithAgeSplit(
-    pool: List<T>,
-    count: Int,
-    currentYear: Int,
-    random: Random,
-    yearOf: (T) -> Int?,
-): List<T> {
-    if (count <= 0 || pool.isEmpty()) return emptyList()
-    val (recent, older) = pool.partition { (currentYear - (yearOf(it) ?: 0)) <= 3 }
-    val recentCount = count * 90 / 100
-    val olderCount = count - recentCount
-    val chosenRecent = recent.shuffled(random).take(recentCount)
-    val chosenOlder = older.shuffled(random).take(olderCount)
-    val chosen = (chosenRecent + chosenOlder).toMutableList()
-    if (chosen.size < count) {
-        val remaining = (recent + older).filterNot { it in chosen }.shuffled(random)
-        chosen += remaining.take(count - chosen.size)
-    }
-    return chosen
-}
-
-private fun <T> selectWithAgeSplitPreferringFresh(
-    pool: List<T>,
-    count: Int,
-    currentYear: Int,
-    random: Random,
-    recentlySuggestedIds: Set<String>,
-    idOf: (T) -> String,
-    yearOf: (T) -> Int?,
-): List<T> {
-    if (count <= 0 || pool.isEmpty()) return emptyList()
-    val (fresh, cooled) = pool.partition { idOf(it) !in recentlySuggestedIds }
-    val chosen = selectWithAgeSplit(fresh, count, currentYear, random, yearOf).toMutableList()
-    if (chosen.size < count) {
-        chosen += selectWithAgeSplit(cooled, count - chosen.size, currentYear, random, yearOf)
-    }
-    return chosen
-}
-
-private fun <T> selectPreferringFresh(
-    pool: List<T>,
-    count: Int,
-    recentlySuggestedIds: Set<String>,
-    random: Random,
-    idOf: (T) -> String,
-): List<T> {
-    if (count <= 0 || pool.isEmpty()) return emptyList()
-    val (fresh, cooled) = pool.partition { idOf(it) !in recentlySuggestedIds }
-    val chosen = fresh.shuffled(random).take(count).toMutableList()
-    if (chosen.size < count) {
-        chosen += cooled.shuffled(random).take(count - chosen.size)
-    }
-    return chosen
-}
-
-private val singleReleaseLabels = setOf("single", "singolo")
-
-private fun AlbumItem.isSingleRelease(): Boolean =
-    albumType?.trim()?.lowercase() in singleReleaseLabels

@@ -428,7 +428,7 @@ fun LocalPlaylistScreen(
                 val browseId = playlist?.playlist?.browseId
                 database.query {
                     // Resolve positions and the remote successor before changing the same rows.
-                    val remoteMove = withTransaction {
+                    val remoteMove = kotlinx.coroutines.runBlocking { withTransaction {
                         val maps = playlistSongMaps(viewModel.playlistId, 0)
                         val start = maps.indexOfFirst { it.id == moved.id }
                         val end = maps.indexOfFirst { it.id == target.id }
@@ -436,7 +436,7 @@ fun LocalPlaylistScreen(
                         val successor = maps.getOrNull(if (start > end) end else end + 1)
                         move(viewModel.playlistId, maps[start].position, maps[end].position)
                         maps[start].setVideoId?.let { it to successor?.setVideoId }
-                    }
+                    } }
                     if (browseId != null && remoteMove != null) {
                         YouTube.moveSongPlaylist(browseId, remoteMove.first, remoteMove.second)
                     }

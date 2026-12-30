@@ -444,7 +444,7 @@ private fun PlayerCover(
     onCoverReadyChange: (Boolean) -> Unit = {},
     artworkBorderColor: Color? = null,
 ) {
-    val repository = LocalPlayerConnection.current?.service?.playerArtworkRepository
+    val repository = LocalPlayerConnection.current?.playerArtworkRepository
     val animated = false
     val artworkSize = LocalPerformance.current.playerArtworkSize
     val offline by OfflineNetwork.enabled.collectAsState()

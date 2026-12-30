@@ -317,7 +317,7 @@ class PlaylistDraftRepository @Inject constructor(
 private fun MediaMetadata.toTrackWriteInput() =
     TrackWriteInput(
         song = toSongEntity(),
-        artists = artists.map { TrackArtistInput(it.id, it.name) },
+        artists = artists.map { TrackArtistInput(it.id.orEmpty(), it.name) },
     )
 
 internal fun playlistDraftRecommendations(

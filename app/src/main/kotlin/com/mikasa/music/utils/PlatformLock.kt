@@ -1,7 +1,7 @@
 package com.mikasa.music.utils
 
-actual class PlatformLock actual constructor() {
+class PlatformLock constructor() {
     private val guard = Any()
 
-    actual fun <T> withLock(block: () -> T): T = synchronized(guard, block)
+    fun <T> withLock(block: () -> T): T = synchronized(guard, block)
 }

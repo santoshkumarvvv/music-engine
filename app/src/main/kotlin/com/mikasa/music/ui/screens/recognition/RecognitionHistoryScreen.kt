@@ -66,11 +66,11 @@ fun RecognitionHistoryScreen(navController: NavController) {
             recognizedAtLabel = LocalDateTime.of(
                 date.year,
                 date.month.ordinal + 1,
-                date.day,
+                date.dayOfMonth,
                 date.hour,
                 date.minute,
                 date.second,
-                date.nanosecond,
+                date.nano,
             ).format(dateFormatter),
             coverArtUrl = item.coverArtUrl,
         )

@@ -1,30 +1,58 @@
+
+
 package com.mikasa.music.ui.screens.search
 
-import androidx.datastore.preferences.core.stringPreferencesKey
-import java.util.Locale
-
-internal data class SearchGenre(
+data class SearchGenre(
     val name: String,
     val family: String,
 )
 
-internal data class SearchGenreListening(
+data class SearchGenreListening(
     val tags: List<String>,
     val playTimeMs: Long,
 )
 
-internal object SearchGenrePersonalization {
+object SearchGenrePersonalization {
     const val MAX_LISTENING_SEEDS = 40
     const val TAP_POINTS = 10f
 
-    val listeningScoresKey = stringPreferencesKey("search_genre_listening_scores")
-    val tapScoresKey = stringPreferencesKey("search_genre_tap_scores")
+    /** Fixed editorial order for the search landing page; no listening or tap history involved. */
+    val featured = listOf(
+        "Pop" to "pop",
+        "Rap" to "rap",
+        "Rock" to "rock",
+        "R&B" to "soul",
+        "Latin" to "latin",
+        "Electronic" to "electronic",
+        "K-Pop" to "pop",
+        "Reggaeton" to "latin",
+        "Country" to "country",
+        "Dance" to "electronic",
+        "Indie" to "indie",
+        "Metal" to "metal",
+        "Jazz" to "jazz",
+        "Classical" to "classical",
+        "Afrobeats" to "world",
+        "House" to "house",
+        "Soul" to "soul",
+        "EDM" to "electronic",
+        "Techno" to "techno",
+        "Reggae" to "reggae",
+        "Folk" to "folk",
+        "Punk" to "punk",
+        "Blues" to "blues",
+        "Gospel" to "soul",
+        "Trap" to "rap",
+        "Drill" to "rap",
+        "Dance-Pop" to "pop",
+        "Phonk" to "rap",
+    ).map { (name, family) -> SearchGenre(name, family) }
 
     val catalog = listOf(
         "Pop" to "pop", "Rap" to "rap", "Rock" to "rock", "R&B" to "soul",
         "Electronic" to "electronic", "Dance" to "electronic", "EDM" to "electronic",
-        "Alternative" to "rock", "India" to "world", "Metal" to "metal", "Punk" to "punk",
-        "Jazz" to "jazz", "Blues" to "blues", "Soul" to "soul", "Indie" to "indie", "Funk" to "funk",
+        "Alternative" to "rock", "Indie" to "indie", "Metal" to "metal", "Punk" to "punk",
+        "Jazz" to "jazz", "Blues" to "blues", "Soul" to "soul", "Funk" to "funk",
         "Reggae" to "reggae", "Reggaeton" to "latin", "Latin" to "latin", "Country" to "country",
         "Folk" to "folk", "Classical" to "classical", "Ambient" to "ambient", "Soundtrack" to "classical",
         "Acoustic" to "folk", "Afrobeat" to "world", "Afrobeats" to "world", "Amapiano" to "world",
@@ -85,7 +113,7 @@ internal object SearchGenrePersonalization {
         "Noise" to "alternative", "Industrial" to "alternative", "Industrial Metal" to "metal",
         "Hyperpop" to "pop", "Art Pop" to "pop", "Baroque Pop" to "pop", "Power Pop" to "pop",
         "A cappella" to "vocal", "Chanson" to "vocal", "Schlager" to "pop",
-    ).distinctBy { it.first.lowercase(Locale.ROOT) }.map { SearchGenre(it.first, it.second) }
+    ).distinctBy { it.first.lowercase() }.map { SearchGenre(it.first, it.second) }
 
     private val affinity = mapOf(
         "Rap" to mapOf(
@@ -160,7 +188,7 @@ internal object SearchGenrePersonalization {
         }
     }
 
-    private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
+    private fun normalize(value: String): String = value.lowercase()
         .replace(Regex("[^a-z0-9]+"), " ")
         .trim()
 }

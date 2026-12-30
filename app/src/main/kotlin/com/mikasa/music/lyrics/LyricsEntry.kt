@@ -1,13 +1,19 @@
+
+
 package com.mikasa.music.lyrics
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.roundToLong
 
 data class WordTimestamp(
     val text: String,
     val startTime: Double,
     val endTime: Double,
     val hasTrailingSpace: Boolean = true
-)
+) {
+    val startMs: Long get() = (startTime * 1000).roundToLong()
+    val endMs: Long get() = (endTime * 1000).roundToLong().coerceAtLeast(startMs)
+}
 
 data class LyricsEntry(
     val time: Long,
@@ -18,6 +24,8 @@ data class LyricsEntry(
     val agent: String? = null,
     val isBackground: Boolean = false
 ) : Comparable<LyricsEntry> {
+    val sungEndMs: Long? = words?.maxOfOrNull { it.endMs }
+
     override fun compareTo(other: LyricsEntry): Int = (time - other.time).toInt()
 
     companion object {

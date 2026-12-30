@@ -1,16 +1,18 @@
 package com.mikasa.music.data.remote
 
-import java.net.URI
+data class ArtistVideoResource(val url: String, val range: LongRange? = null)
 
-internal data class ArtistVideoResource(val url: String, val range: LongRange? = null)
-
-internal data class ArtistVideoSegment(
+data class ArtistVideoSegment(
     val initialization: ArtistVideoResource?,
     val media: ArtistVideoResource,
 )
 
 /** Only the first, unencrypted segment is needed to decode the artist's still portrait. */
-internal fun firstArtistVideoSegment(playlist: String, playlistUrl: String): ArtistVideoSegment? {
+fun firstArtistVideoSegment(
+    playlist: String,
+    playlistUrl: String,
+    resolveUrl: (baseUrl: String, reference: String) -> String?,
+): ArtistVideoSegment? {
     if (!playlist.trimStart().startsWith("#EXTM3U")) return null
     var initialization: ArtistVideoResource? = null
     var range: LongRange? = null
@@ -24,12 +26,12 @@ internal fun firstArtistVideoSegment(playlist: String, playlistUrl: String): Art
                 val uri = Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1) ?: return null
                 val byteRange = Regex("BYTERANGE=\"([^\"]+)\"").find(line)?.groupValues?.get(1)
                 val parsedRange = byteRange?.let { artistVideoByteRange(it) ?: return null }
-                initialization = ArtistVideoResource(resolveArtistVideoUrl(playlistUrl, uri) ?: return null, parsedRange)
+                initialization = ArtistVideoResource(resolveUrl(playlistUrl, uri) ?: return null, parsedRange)
             }
             line.startsWith("#EXT-X-BYTERANGE:") -> range = artistVideoByteRange(line.substringAfter(':')) ?: return null
             !line.startsWith('#') -> {
                 if (encrypted) return null
-                return ArtistVideoSegment(initialization, ArtistVideoResource(resolveArtistVideoUrl(playlistUrl, line) ?: return null, range))
+                return ArtistVideoSegment(initialization, ArtistVideoResource(resolveUrl(playlistUrl, line) ?: return null, range))
             }
         }
     }
@@ -44,7 +46,3 @@ private fun artistVideoByteRange(value: String): LongRange? {
     if (parts.size != 2 || offset > Long.MAX_VALUE - length) return null
     return offset until offset + length
 }
-
-internal fun resolveArtistVideoUrl(baseUrl: String, reference: String): String? = runCatching {
-    URI(baseUrl).resolve(reference).takeIf { it.scheme == "https" && it.host != null && it.userInfo == null }?.toString()
-}.getOrNull()

@@ -3,7 +3,7 @@ package com.mikasa.music.ui.component
 import android.os.SystemClock
 
 /** Resume on a lyric change only after the finger has had time to leave the page. */
-internal class LyricsScrollPause(private val clock: () -> Long = SystemClock::elapsedRealtime) {
+class LyricsScrollPause(private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private var touching = false
     private var releasedAt = 0L
 

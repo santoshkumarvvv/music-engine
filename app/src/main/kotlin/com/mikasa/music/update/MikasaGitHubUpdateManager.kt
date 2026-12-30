@@ -497,7 +497,7 @@ object MikasaGitHubUpdateManager {
     private fun showProgressNotification(context: Context, release: GitHubUpdateRelease, percent: Int) {
         try {
             val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
-                .setSmallIcon(android.android.R.drawable.stat_sys_download)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(context.getString(R.string.github_update_notification_title))
                 .setContentText(release.versionName)
                 .setOngoing(true)

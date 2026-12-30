@@ -1,5 +1,7 @@
 package com.mikasa.music
 
+import com.mikasa.music.update.MikasaUpdateManager
+
 import com.mikasa.music.ui.component.MikasaFolioDialog
 import com.mikasa.music.ui.component.MikasaFolioToastHost
 import com.mikasa.music.ui.component.MikasaFolioToast

@@ -115,7 +115,7 @@ fun ShowMediaInfo(videoId: String) {
                         copyable(stringResource(R.string.song_artists), song?.artists?.joinToString { it.name }, R.drawable.artist),
                         copyable(stringResource(R.string.album), song?.song?.albumName, R.drawable.album),
                         copyable(stringResource(R.string.duration), song?.song?.duration?.let { makeTimeString(it * 1000L) }, R.drawable.timer),
-                        copyable(stringResource(R.string.views), info?.viewCount?.let(::numberFormatter), androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_feed),
+                        copyable(stringResource(R.string.views), info?.viewCount?.let(::numberFormatter), androidx.media3.session.R.drawable.media3_icon_feed),
                     )
 
                     Material3SettingsGroup(
@@ -158,9 +158,9 @@ fun ShowMediaInfo(videoId: String) {
                         Spacer(Modifier.height(8.dp))
 
                         val advancedItems = listOf(
-                            copyable(stringResource(R.string.media_id), song?.id, androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_bookmark_filled),
-                            copyable(stringResource(R.string.likes), info?.like?.let(::numberFormatter), androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
-                            copyable(stringResource(R.string.dislikes), info?.dislike?.let(::numberFormatter), androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_thumb_down_unfilled),
+                            copyable(stringResource(R.string.media_id), song?.id, androidx.media3.session.R.drawable.media3_icon_bookmark_filled),
+                            copyable(stringResource(R.string.likes), info?.like?.let(::numberFormatter), androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
+                            copyable(stringResource(R.string.dislikes), info?.dislike?.let(::numberFormatter), androidx.media3.session.R.drawable.media3_icon_thumb_down_unfilled),
                             copyable("Itag", currentFormat?.itag?.toString(), R.drawable.key),
                             copyable(stringResource(R.string.mime_type), currentFormat?.mimeType, R.drawable.info),
                             copyable(stringResource(R.string.codecs), currentFormat?.codecs, R.drawable.radio),

@@ -63,4 +63,4 @@ private fun artworkAt(url: String, size: Int): String = when {
     else -> url
 }
 
-fun irideFolioPlayerArtworkRequest(context: android.content.Context, thumbnailUrl: String?): coil3.request.ImageRequest = mikasaFolioPlayerArtworkRequest(context, thumbnailUrl)
+fun irideFolioPlayerArtworkRequest(context: android.content.Context, thumbnailUrl: String?): coil3.request.ImageRequest = mikasaFolioPlayerArtworkRequest(context, thumbnailUrl, IridePlayerArtworkSize)

@@ -2390,4 +2390,10 @@ private fun AlbumPage.toSongMediaMetadata(): List<MediaMetadata> = songs.map { s
             album = MediaMetadata.Album(id = album.browseId, title = album.title),
         )
     } else metadata
+
+    @Query("SELECT EXISTS(SELECT 1 FROM song JOIN song_artist_map ON song.id = song_artist_map.songId WHERE song_artist_map.artistId = :artistId AND song.liked = 1)")
+    fun artistHasLikedSongs(artistId: String): Flow<Boolean>
+
+    @Query("UPDATE album SET releaseDate = :releaseDate, releaseDateSource = :releaseDateSource WHERE id = :albumId AND releaseDate IS :previousReleaseDate")
+    fun updateAlbumReleaseDate(albumId: String, releaseDate: String, releaseDateSource: String?, previousReleaseDate: String?)
 }

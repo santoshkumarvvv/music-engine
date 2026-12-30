@@ -2100,4 +2100,32 @@ object YouTube {
      * Maximum file size for upload (300MB)
      */
     const val MAX_UPLOAD_SIZE = 314572800L
+
+    suspend fun albumGenre(id: String, title: String, artist: String?, year: Int?): String? =
+        ExternalAlbumCatalog.genre(id, title, artist, year, locale.gl.lowercase(Locale.ROOT))
+
+    @kotlinx.serialization.Serializable
+    data class TrackDetails(
+        val videoId: String,
+        val viewCount: String? = null,
+        val shortDescription: String? = null,
+        val musicVideoType: String? = null,
+        val defaultAudioLanguage: String? = null,
+    )
+
+    @kotlinx.serialization.Serializable
+    private data class TrackResponse(val videoDetails: TrackDetails? = null)
+
+    suspend fun trackDetails(videoId: String): TrackDetails? {
+        for (client in listOf(WEB, WEB_REMIX)) {
+            val details = runCatching {
+                innerTube.player(client, videoId, null, null, useLogin = false)
+                    .body<TrackResponse>().videoDetails
+            }.onFailure { currentCoroutineContext().ensureActive() }.getOrNull()
+            if (details?.videoId == videoId && details.viewCount?.toLongOrNull() != null) return details
+        }
+        return null
+    }
+
+    suspend fun getViewCount(videoId: String): Result<Long> = innerTube.getViewCount(videoId)
 }
