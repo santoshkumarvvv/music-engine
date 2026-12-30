@@ -54,7 +54,7 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Mikasa.Transparent" />
 
-        <!-- Verbatim Iride MainActivity hosting NavigationBuilder -->
+        <!-- Mikasa MainActivity hosting NavigationBuilder -->
         <activity
             android:name="com.mikasa.music.MainActivity"
             android:exported="true"
@@ -128,7 +128,7 @@
             android:exported="false"
             android:theme="@style/Theme.Mikasa.Legacy" />
 
-        <!-- Verbatim Iride playback, download, recognition & tile services -->
+        <!-- Mikasa playback, download, recognition & tile services -->
         <service
             android:name="com.mikasa.music.playback.MusicService"
             android:exported="true"
@@ -209,9 +209,9 @@
             android:label="@string/widget_music_player">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.iride.music.widget.PLAY_PAUSE" />
-                <action android:name="com.iride.music.widget.LIKE" />
-                <action android:name="com.iride.music.widget.UPDATE_WIDGET" />
+                <action android:name="com.mikasa.music.widget.PLAY_PAUSE" />
+                <action android:name="com.mikasa.music.widget.LIKE" />
+                <action android:name="com.mikasa.music.widget.UPDATE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -224,9 +224,9 @@
             android:label="@string/widget_turntable">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.iride.music.widget.TURNTABLE_PLAY_PAUSE" />
-                <action android:name="com.iride.music.widget.TURNTABLE_LIKE" />
-                <action android:name="com.iride.music.widget.UPDATE_TURNTABLE_WIDGET" />
+                <action android:name="com.mikasa.music.widget.TURNTABLE_PLAY_PAUSE" />
+                <action android:name="com.mikasa.music.widget.TURNTABLE_LIKE" />
+                <action android:name="com.mikasa.music.widget.UPDATE_TURNTABLE_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -239,9 +239,9 @@
             android:label="@string/widget_recognizer_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.iride.music.widget.recognizer.TAP_MIC" />
-                <action android:name="com.iride.music.widget.recognizer.UPDATE" />
-                <action android:name="com.iride.music.widget.recognizer.RESET" />
+                <action android:name="com.mikasa.music.widget.recognizer.TAP_MIC" />
+                <action android:name="com.mikasa.music.widget.recognizer.UPDATE" />
+                <action android:name="com.mikasa.music.widget.recognizer.RESET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

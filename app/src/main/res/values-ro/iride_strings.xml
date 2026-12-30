@@ -261,7 +261,7 @@
     <string name="default_links">Deschide linkurile suportate</string>
     <string name="open_app_settings_error">Nu s-au putut deschide setările aplicației</string>
     <string name="changelog_empty">Niciun jurnal de modificări disponibil</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">Vezi pe GitHub</string>
     <string name="current_version">Versiunea curentă</string>
@@ -275,7 +275,7 @@
     <string name="view_changelog">Vezi jurnalul modificărilor</string>
     <string name="failed_to_check_updates">Nu s-a putut verifica pentru actualizări: %s</string>
     <string name="update_dialog_title_new_version">New version available</string>
-    <string name="update_dialog_version_available">Iride %s is available.</string>
+    <string name="update_dialog_version_available">Mikasa %s is available.</string>
     <string name="update_dialog_experimental_build">This build may be experimental.</string>
     <string name="update_dialog_no_compatible_package">No compatible package found for this build.</string>
     <string name="update_dialog_back">Back</string>
@@ -284,7 +284,7 @@
     <string name="update_action_retry">Retry</string>
     <string name="update_state_downloading_percent">Downloading… %d%%</string>
     <string name="update_state_ready_to_install">Update downloaded — tap to install</string>
-    <string name="update_permission_explanation">To install the update, allow Iride to install apps on the next screen.</string>
+    <string name="update_permission_explanation">To install the update, allow Mikasa to install apps on the next screen.</string>
     <string name="update_action_allow">Allow</string>
     <string name="update_download_started">Update download started</string>
     <string name="update_download_failed">Could not download the update</string>
@@ -480,7 +480,7 @@
     <string name="enable_scrobbling">Activează scrobblingul</string>
     <string name="lastfm_now_playing">Trimite statusul Se redă acum</string>
     <string name="last_fm_send_likes">Sincronizează aprecierile</string>
-    <string name="last_fm_send_likes_description">Apreciază sau dezapreciază melodiile în Last.fm atunci când le apreciezi sau dezapreciezi în Iride</string>
+    <string name="last_fm_send_likes_description">Apreciază sau dezapreciază melodiile în Last.fm atunci când le apreciezi sau dezapreciezi în Mikasa</string>
     <string name="logging_in">Se conectează…</string>
 
     <string name="scrobbling_configuration">Configurare scrobbling</string>
@@ -551,15 +551,15 @@
     <string name="wrapped_total_artists_subtitle">artiști unici!</string>
     <string name="wrapped_total_songs_title">Ai ascultat</string>
     <string name="wrapped_total_songs_subtitle">(de) melodii unice!</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">este timpul să vedem ce ai ascultat în tot acest an…</string>
     <string name="wrapped_intro_button">să mergem!</string>
-    <string name="wrapped_logo_content_description">Logo-ul Iride</string>
+    <string name="wrapped_logo_content_description">Logo-ul Mikasa</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">WRAPPED-UL TĂU ESTE GATA!</string>
     <string name="wrapped_ready_subtitle">Este timpul să vedem ce ai apreciat în tot acest an…</string>
     <string name="wrapped_thank_you">Mulțumim pentru ascultare!</string>
-    <string name="wrapped_special_thanks">Mulțumire speciale lui MO Agamy pentru crearea Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Închide Wrapped</string>
     <string name="wrapped_playlist_title">Wrapped-ul tău %s</string>
     <string name="wrapped_create_playlist">Creează playlist</string>
@@ -628,7 +628,7 @@
     <string name="plays">redă</string>
     <string name="casting_to">Se difuzează către %s</string>
     <string name="progress_percent">Progres: %s%%</string>
-    <string name="listening_to_mikasa">Ascultă pe Iride</string>
+    <string name="listening_to_mikasa">Ascultă pe Mikasa</string>
     <string name="open">Deschide</string>
     <string name="failed_to_create_image">Nu s-a putut crea imaginea: %s</string>
     <string name="copied_title">Titlul a fost copiat</string>
@@ -647,13 +647,13 @@
     <!-- Widget strings -->
     <string name="album_art">Coperta albumului</string>
     <string name="no_song_playing">Nu se redă nicio melodie</string>
-    <string name="tap_to_open">Atinge pentru a deschide Iride</string>
+    <string name="tap_to_open">Atinge pentru a deschide Mikasa</string>
     <string name="previous">Anterioara</string>
     <string name="play_pause">Redă/Pauză</string>
     <string name="next">Următoarea</string>
     <string name="like">Apreciază</string>
     <string name="not_playing">Nu se redă nicio melodie</string>
-    <string name="tap_to_play">Atinge pentru a deschide Iride</string>
+    <string name="tap_to_play">Atinge pentru a deschide Mikasa</string>
     <string name="widget_description">Widget pentru playerul muzical cu butoane pentru redare</string>
     <string name="turntable_widget_description">Widget de muzică circular cu butoane de redare și apreciere</string>
     <string name="widget_music_player">Player de muzică</string>
@@ -819,7 +819,7 @@
     <string name="crash_description">A apărut o eroare neașteptată. Te rugăm să ne trimiți raportul de eroare pentru a ne ajuta să remediem problema</string>
     <string name="crash_share_logs">Partajează jurnalele</string>
     <string name="crash_share_title">Partajează raportul de eroare</string>
-    <string name="crash_report_subject">Raport de eroare Iride</string>
+    <string name="crash_report_subject">Raport de eroare Mikasa</string>
     <string name="crash_close">Închide</string>
     <string name="crash_no_log">Niciun jurnal de eroare disponibil</string>
 
@@ -884,7 +884,7 @@
     <string name="clear_recognition_history_confirm">Ești sigur(ă) că vrei să elimini tot istoricul recunoașterilor?</string>
     <string name="delete_from_history">Șterge din istoric</string>
     <string name="re_listen">Reascultă</string>
-    <string name="play_on_app">Redă pe Iride</string>
+    <string name="play_on_app">Redă pe Mikasa</string>
     <string name="qs_tile_music_recognizer">Recunoaște muzica</string>
     <string name="recognition_notification_channel_name">Recunoaștere muzicală</string>
     <string name="recognition_notification_channel_desc">Afișează o notificare în timpul identificării unei melodii din panoul cu setări rapide</string>
@@ -892,7 +892,7 @@
     <string name="recognition_notification_processing">Se identifică…</string>
     <string name="recognition_notification_no_match">Nicio potrivire găsită</string>
     <string name="recognition_notification_failed">Recunoaștere eșuată</string>
-    <string name="listen_on_mikasa">Ascultă pe Iride</string>
+    <string name="listen_on_mikasa">Ascultă pe Mikasa</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mapează coloanele CSV</string>
@@ -926,9 +926,9 @@
     <string name="discord_rpc_preview">Previzualizare Rich Presence</string>
     <string name="discord_presence">Prezență</string>
     <string name="discord_connect_description">Autentifică-te cu Discord pentru a partaja ce asculți</string>
-    <string name="discord_playing_mikasa">Se joacă Iride</string>
-    <string name="discord_watching_mikasa">Vizionează Iride</string>
-    <string name="discord_competing_mikasa">Concurează pe Iride</string>
+    <string name="discord_playing_mikasa">Se joacă Mikasa</string>
+    <string name="discord_watching_mikasa">Vizionează Mikasa</string>
+    <string name="discord_competing_mikasa">Concurează pe Mikasa</string>
     <string name="discord_activity_name">Numele activității</string>
     <string name="discord_activity_name_description">Nume personalizat pentru activitate. Lasă gol pentru a-l utiliza pe cel prestabilit</string>
     <string name="discord_advanced_mode">Mod avansat</string>
@@ -963,13 +963,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Dezvoltator principal</string>
-    <string name="about_creator_role">Creator of Iride</string>
+    <string name="about_creator_role">Creator of Mikasa</string>
     <string name="about_release_badge">First release soon</string>
-    <string name="credits_special_thanks">Special thanks</string>
     <string name="credits_collaborator">Colaborator</string>
     <string name="credits_collaborators_section">Colaboratori</string>
-    <string name="credits_license_name">Licența Publică Generală GNU v3.0</string>
-    <string name="credits_license_desc">Software liber, cu sursă deschisă. Poți să-l folosești, studiezi, distribui și să-l îmbunătățești</string>
     <string name="credits_donations">Donations</string>
     <string name="credits_donations_desc">Support the project on Ko-fi</string>
     <string name="credits_discord">Server de Discord</string>
@@ -982,7 +979,7 @@
     <string name="like_what_i_do">Îți place ceea ce fac?</string>
     <string name="buy_mo_a_coffee">Cumpără-mi o cafea!</string>
     <string name="community_and_info">Comunitate și informații</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Vrei să redai melodia lui/ei preferată?</string>
     <string name="yeah">Da!</string>
     <string name="stands_with_palestine">Acest proiect ține cu Palestina 🇵🇸</string>
@@ -1114,7 +1111,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Compact top bar</string>
     <string name="compact_top_navigation_bar_desc">Home and Library as text on the left, Search and your profile picture as icons on the right. Turn off to go back to the classic bar with every tab spelled out</string>
-    <string name="iride_animations">Iride animations</string>
+    <string name="iride_animations">Mikasa animations</string>
     <string name="iride_animations_desc">Typewriter titles, parallax and entrance transitions. Turn off if the app stutters</string>
     <string name="player_auto_hide_top_panel">Auto-hide return panel</string>
     <string name="player_auto_hide_top_panel_desc">Fades out the top return-to-app panel after 5s idle in the expanded player. Scrolling down brings it back</string>

@@ -87,7 +87,7 @@
     <string name="crop_album_art">חיתוך עטיפת אלבום</string>
     <string name="crop_album_art_desc">כפה יחס ריבועי על ידי חיתוך תמונות ממוזערות של וידאו</string>
 
-    <string name="already_in_playlist">כבר בפלייליסט: </string>
+    <string name="already_in_playlist">כבר בפלייליסט:</string>
 
         <plurals name="n_time">
         <item quantity="one">פעם אחת</item>
@@ -262,7 +262,7 @@
     <string name="default_links">פתיחת קישורים נתמכים</string>
     <string name="open_app_settings_error">פתיחת הגדרות האפליקציה נכשלה</string>
     <string name="changelog_empty">אין יומני שינויים זמינים</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">הצג ב-GitHub</string>
     <string name="current_version">הגרסה הנוכחית</string>
@@ -276,7 +276,7 @@
     <string name="view_changelog">הצג יומן שינויים</string>
     <string name="failed_to_check_updates">בדיקת העדכונים נכשלה: %s</string>
     <string name="update_dialog_title_new_version">גרסה חדשה זמינה</string>
-    <string name="update_dialog_version_available">Iride %s זמין.</string>
+    <string name="update_dialog_version_available">Mikasa %s זמין.</string>
     <string name="update_dialog_experimental_build">גרסה זו עשויה להיות ניסיונית.</string>
     <string name="update_dialog_no_compatible_package">לא נמצאה חבילה תואמת לגרסה זו.</string>
     <string name="update_dialog_back">חזרה</string>
@@ -285,7 +285,7 @@
     <string name="update_action_retry">ניסיון חוזר</string>
     <string name="update_state_downloading_percent">מוריד… %d%%</string>
     <string name="update_state_ready_to_install">העדכון הורד — הקש להתקנה</string>
-    <string name="update_permission_explanation">כדי להתקין את העדכון, אשרו ל-Iride להתקין אפליקציות במסך הבא.</string>
+    <string name="update_permission_explanation">כדי להתקין את העדכון, אשרו ל-Mikasa להתקין אפליקציות במסך הבא.</string>
     <string name="update_action_allow">אפשר</string>
     <string name="update_download_started">הורדת העדכון החלה</string>
     <string name="update_download_failed">הורדת העדכון נכשלה</string>
@@ -483,7 +483,7 @@
     <string name="enable_scrobbling">הפעל scrobbling</string>
     <string name="lastfm_now_playing">שלח סטטוס Now Playing</string>
     <string name="last_fm_send_likes">סנכרן Loved ו-Unloved</string>
-    <string name="last_fm_send_likes_description">סימון שירים כאהובים או ביטול הסימון ב-Last.fm בעת סימון או ביטול סימון ב-Iride</string>
+    <string name="last_fm_send_likes_description">סימון שירים כאהובים או ביטול הסימון ב-Last.fm בעת סימון או ביטול סימון ב-Mikasa</string>
     <string name="logging_in">מתחבר לחשבון…</string>
 
     <string name="scrobbling_configuration">הגדרות Scrobbling</string>
@@ -554,15 +554,15 @@
     <string name="wrapped_total_artists_subtitle">אמנים ייחודיים!</string>
     <string name="wrapped_total_songs_title">האזנת ל-</string>
     <string name="wrapped_total_songs_subtitle">שירים ייחודיים!</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">הגיע הזמן לראות מה הקשבת לכל השנה…</string>
     <string name="wrapped_intro_button">קדימה!</string>
-    <string name="wrapped_logo_content_description">לוגו Iride</string>
+    <string name="wrapped_logo_content_description">לוגו Mikasa</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">HA-WRAPPED שלך מוכן!</string>
     <string name="wrapped_ready_subtitle">הגיע הזמן לגלות מה אהבת לאורך השנה…</string>
     <string name="wrapped_thank_you">תודה שהקשבת!</string>
-    <string name="wrapped_special_thanks">תודה מיוחדת ל-MO Agamy על יצירת Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">סגור Wrapped</string>
     <string name="wrapped_playlist_title">%s Wrapped שלך</string>
     <string name="wrapped_create_playlist">צור פלייליסט</string>
@@ -633,7 +633,7 @@
     <string name="plays">השמעות</string>
     <string name="casting_to">מעביר אל %s</string>
     <string name="progress_percent">התקדמות %s%%</string>
-    <string name="listening_to_mikasa">מקשיב ל-Iride</string>
+    <string name="listening_to_mikasa">מקשיב ל-Mikasa</string>
     <string name="open">פתח</string>
     <string name="failed_to_create_image">יצירת התמונה נכשלה: %s</string>
     <string name="copied_title">הכותרת הועתקה</string>
@@ -652,13 +652,13 @@
     <!-- Widget strings -->
     <string name="album_art">עטיפת אלבום</string>
     <string name="no_song_playing">אין שיר מתנגן</string>
-    <string name="tap_to_open">הקש לפתיחת Iride</string>
+    <string name="tap_to_open">הקש לפתיחת Mikasa</string>
     <string name="previous">הקודם</string>
     <string name="play_pause">נגן/השהה</string>
     <string name="next">הבא</string>
     <string name="like">אהבתי</string>
     <string name="not_playing">אין שיר מתנגן</string>
-    <string name="tap_to_play">הקישו כדי לפתוח את Iride</string>
+    <string name="tap_to_play">הקישו כדי לפתוח את Mikasa</string>
     <string name="widget_description">ווידג\'ט נגן מוזיקה עם כפתורי נגינה</string>
     <string name="turntable_widget_description">ווידג\'ט מוזיקה מעגלי עם פקדי השמעה ואהבה</string>
     <string name="widget_music_player">נגן מוזיקה</string>
@@ -824,7 +824,7 @@
     <string name="crash_description">אירעה שגיאה בלתי צפויה. שתף את דוח הקריסה כדי לעזור לנו לתקן</string>
     <string name="crash_share_logs">שתף לוגים</string>
     <string name="crash_share_title">שתף דוח קריסה</string>
-    <string name="crash_report_subject">דוח קריסה של Iride</string>
+    <string name="crash_report_subject">דוח קריסה של Mikasa</string>
     <string name="crash_close">סגירה</string>
     <string name="crash_no_log">אין יומן קריסה זמין</string>
 
@@ -889,7 +889,7 @@
     <string name="clear_recognition_history_confirm">האם לנקות את כל היסטוריית הזיהוי?</string>
     <string name="delete_from_history">מחק מההיסטוריה</string>
     <string name="re_listen">האזנה חוזרת</string>
-    <string name="play_on_app">השמעה ב-Iride</string>
+    <string name="play_on_app">השמעה ב-Mikasa</string>
     <string name="qs_tile_music_recognizer">זהה מוזיקה</string>
     <string name="recognition_notification_channel_name">זיהוי מוזיקה</string>
     <string name="recognition_notification_channel_desc">מציג התראה בזמן זיהוי שיר מהגדרות מהירות</string>
@@ -897,7 +897,7 @@
     <string name="recognition_notification_processing">מזהה…</string>
     <string name="recognition_notification_no_match">לא נמצאה התאמה</string>
     <string name="recognition_notification_failed">הזיהוי נכשל</string>
-    <string name="listen_on_mikasa">האזינו ב-Iride</string>
+    <string name="listen_on_mikasa">האזינו ב-Mikasa</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">מפה עמודות CSV</string>
@@ -931,9 +931,9 @@
     <string name="discord_rpc_preview">תצוגה מקדימה של Rich Presence</string>
     <string name="discord_presence">נוכחות</string>
     <string name="discord_connect_description">התחבר עם Discord כדי לשתף את מה שאתה מקשיב</string>
-    <string name="discord_playing_mikasa">מנגן ב-Iride</string>
-    <string name="discord_watching_mikasa">צופה ב-Iride</string>
-    <string name="discord_competing_mikasa">מתחרה ב-Iride</string>
+    <string name="discord_playing_mikasa">מנגן ב-Mikasa</string>
+    <string name="discord_watching_mikasa">צופה ב-Mikasa</string>
+    <string name="discord_competing_mikasa">מתחרה ב-Mikasa</string>
     <string name="discord_activity_name">שם הפעילות</string>
     <string name="discord_activity_name_description">שם מותאם אישית לפעילות. השאירו ריק לשימוש בברירת המחדל</string>
     <string name="discord_advanced_mode">מצב מתקדם</string>
@@ -968,13 +968,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">מפתח ראשי</string>
-    <string name="about_creator_role">יוצר Iride</string>
+    <string name="about_creator_role">יוצר Mikasa</string>
     <string name="about_release_badge">ההוצאה הראשונה בקרוב</string>
-    <string name="credits_special_thanks">תודות מיוחדות</string>
     <string name="credits_collaborator">משתף פעולה</string>
     <string name="credits_collaborators_section">משתפי פעולה</string>
-    <string name="credits_license_name">GNU General Public License v3.0</string>
-    <string name="credits_license_desc">תוכנה חופשית בקוד פתוח. ניתן להשתמש בה, ללמוד אותה, לשתף אותה ולשפר אותה</string>
     <string name="credits_donations">תרומות</string>
     <string name="credits_donations_desc">תמיכה בפרויקט ב-Ko-fi</string>
     <string name="credits_discord">שרת Discord</string>
@@ -987,7 +984,7 @@
     <string name="like_what_i_do">אהבת את מה שאני עושה?</string>
     <string name="buy_mo_a_coffee">קנו לי קפה!</string>
     <string name="community_and_info">קהילה &amp; מידע</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">לנגן את השיר האהוב שלהם?</string>
     <string name="yeah">בכיף!</string>
     <string name="stands_with_palestine">הפרויקט הזה עומד עם פלסטין 🇵🇸</string>
@@ -1069,7 +1066,7 @@
     <string name="time_transfer_warning">אזהרה: לא ניתן לבטל פעולה זו לאחר השלמתה. צור גיבוי לפני שתמשיך. רק שירים עם לפחות השמעה רשומה אחת נכללים</string>
     <string name="time_transfer_source_song">השיר המקורי</string>
     <string name="time_transfer_target_song">שיר יעד</string>
-    <string name="time_transfer_listen_time_label">זמן האזנה: </string>
+    <string name="time_transfer_listen_time_label">זמן האזנה:</string>
     <string name="time_transfer_convert">המר</string>
     <string name="song_dropdown_more_results">המשך להקליד כדי לצמצם את התוצאות (%d נוספות)</string>
 
@@ -1121,7 +1118,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">סרגל עליון קומפקטי</string>
     <string name="compact_top_navigation_bar_desc">Home וספרייה כטקסט בשמאל, חיפוש ותמונת הפרופיל כאייקונים בימין. כבה כדי לחזור לסרגל הקלאסי עם כל הלשוניות כתובות</string>
-    <string name="iride_animations">אנימציות Iride</string>
+    <string name="iride_animations">אנימציות Mikasa</string>
     <string name="iride_animations_desc">כותרות בסגנון מכונת כתיבה, פרלקסה ומעברי כניסה. כבה אם האפליקציה מגמגמת</string>
     <string name="player_auto_hide_top_panel">הסתרה אוטומטית של פאנל החזרה</string>
     <string name="player_auto_hide_top_panel_desc">מדהים את פאנל החזרה-לאפליקציה אחרי 5 שניות חוסר פעילות בנגן המורחב. גלילה למטה מחזירה אותו</string>

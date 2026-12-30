@@ -260,7 +260,7 @@
     <string name="default_links">Öppna supporterade länkar</string>
     <string name="open_app_settings_error">Kunde inte öppna appinställningar</string>
     <string name="changelog_empty">Inga ändringsloggar tillgängliga</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">Visa på GitHub</string>
     <string name="current_version">Aktuell version</string>
@@ -274,7 +274,7 @@
     <string name="view_changelog">Visa ändringslogg</string>
     <string name="failed_to_check_updates">Det gick inte att söka efter uppdateringar: %s</string>
     <string name="update_dialog_title_new_version">Ny version tillgänglig</string>
-    <string name="update_dialog_version_available">Iride %s är tillgänglig.</string>
+    <string name="update_dialog_version_available">Mikasa %s är tillgänglig.</string>
     <string name="update_dialog_experimental_build">Det här bygget kan vara experimentellt.</string>
     <string name="update_dialog_no_compatible_package">Inget kompatibelt paket hittades för det här bygget.</string>
     <string name="update_dialog_back">Tillbaka</string>
@@ -283,7 +283,7 @@
     <string name="update_action_retry">Försök igen</string>
     <string name="update_state_downloading_percent">Hämtar… %d%%</string>
     <string name="update_state_ready_to_install">Uppdateringen har hämtats — tryck för att installera</string>
-    <string name="update_permission_explanation">För att installera uppdateringen, tillåt Iride att installera appar på nästa skärm.</string>
+    <string name="update_permission_explanation">För att installera uppdateringen, tillåt Mikasa att installera appar på nästa skärm.</string>
     <string name="update_action_allow">Tillåt</string>
     <string name="update_download_started">Hämtning av uppdateringen har startat</string>
     <string name="update_download_failed">Det gick inte att hämta uppdateringen</string>
@@ -477,7 +477,7 @@
     <string name="enable_scrobbling">Aktivera skrobbling</string>
     <string name="lastfm_now_playing">Skicka Now Playing-status</string>
     <string name="last_fm_send_likes">Synka älskade och icke älskade</string>
-    <string name="last_fm_send_likes_description">Älska eller ta bort älskad-markeringen för låtar på Last.fm när du gillar eller tar bort gillat i Iride</string>
+    <string name="last_fm_send_likes_description">Älska eller ta bort älskad-markeringen för låtar på Last.fm när du gillar eller tar bort gillat i Mikasa</string>
     <string name="logging_in">Loggar in…</string>
 
     <string name="scrobbling_configuration">Skrobblingskonfiguration</string>
@@ -548,15 +548,15 @@
     <string name="wrapped_total_artists_subtitle">unika artister!</string>
     <string name="wrapped_total_songs_title">Du har lyssnat på</string>
     <string name="wrapped_total_songs_subtitle">unika låtar!</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">dags att se vad du har lyssnat på hela året…</string>
     <string name="wrapped_intro_button">nu kör vi!</string>
-    <string name="wrapped_logo_content_description">Iride-logotyp</string>
+    <string name="wrapped_logo_content_description">Mikasa-logotyp</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">DIN WRAPPED ÄR KLAR!</string>
     <string name="wrapped_ready_subtitle">Dags att se vad du älskade hela året…</string>
     <string name="wrapped_thank_you">Tack för att du lyssnar!</string>
-    <string name="wrapped_special_thanks">Särskilt tack till MO Agamy för att ha skapat Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Stäng Wrapped</string>
     <string name="wrapped_playlist_title">Din Wrapped för %s</string>
     <string name="wrapped_create_playlist">Skapa spellista</string>
@@ -623,7 +623,7 @@
     <string name="plays">spelningar</string>
     <string name="casting_to">Strömmar till %s</string>
     <string name="progress_percent">Förlopp %s%%</string>
-    <string name="listening_to_mikasa">Lyssnar på Iride</string>
+    <string name="listening_to_mikasa">Lyssnar på Mikasa</string>
     <string name="open">Öppna</string>
     <string name="failed_to_create_image">Det gick inte att skapa bilden: %s</string>
     <string name="copied_title">Titel kopierad</string>
@@ -642,13 +642,13 @@
     <!-- Widget strings -->
     <string name="album_art">Albumomslag</string>
     <string name="no_song_playing">Ingen låt spelas</string>
-    <string name="tap_to_open">Tryck för att öppna Iride</string>
+    <string name="tap_to_open">Tryck för att öppna Mikasa</string>
     <string name="previous">Föregående</string>
     <string name="play_pause">Spela/Pausa</string>
     <string name="next">Nästa</string>
     <string name="like">Gilla</string>
     <string name="not_playing">Ingen låt spelas</string>
-    <string name="tap_to_play">Tryck för att öppna Iride</string>
+    <string name="tap_to_play">Tryck för att öppna Mikasa</string>
     <string name="widget_description">Musikspelarwidget med uppspelningskontroller</string>
     <string name="turntable_widget_description">Rund musikwidget med kontroller för uppspelning och gilla</string>
     <string name="widget_music_player">Musikspelare</string>
@@ -814,7 +814,7 @@
     <string name="crash_description">Ett oväntat fel inträffade. Dela gärna kraschrapporten så att vi kan åtgärda problemet</string>
     <string name="crash_share_logs">Dela loggar</string>
     <string name="crash_share_title">Dela kraschrapport</string>
-    <string name="crash_report_subject">Iride kraschrapport</string>
+    <string name="crash_report_subject">Mikasa kraschrapport</string>
     <string name="crash_close">Stäng</string>
     <string name="crash_no_log">Ingen kraschlogg tillgänglig</string>
 
@@ -879,7 +879,7 @@
     <string name="clear_recognition_history_confirm">Är du säker på att du vill rensa hela igenkänningshistoriken?</string>
     <string name="delete_from_history">Ta bort från historiken</string>
     <string name="re_listen">Lyssna igen</string>
-    <string name="play_on_app">Spela upp i Iride</string>
+    <string name="play_on_app">Spela upp i Mikasa</string>
     <string name="qs_tile_music_recognizer">Känn igen musik</string>
     <string name="recognition_notification_channel_name">Musikigenkänning</string>
     <string name="recognition_notification_channel_desc">Visar en avisering medan en låt identifieras från snabbinställningarna</string>
@@ -887,7 +887,7 @@
     <string name="recognition_notification_processing">Identifierar…</string>
     <string name="recognition_notification_no_match">Ingen träff hittades</string>
     <string name="recognition_notification_failed">Igenkänningen misslyckades</string>
-    <string name="listen_on_mikasa">Lyssna i Iride</string>
+    <string name="listen_on_mikasa">Lyssna i Mikasa</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mappa CSV-kolumner</string>
@@ -921,9 +921,9 @@
     <string name="discord_rpc_preview">Förhandsvisning av Rich Presence</string>
     <string name="discord_presence">Presence</string>
     <string name="discord_connect_description">Logga in med Discord för att dela vad du lyssnar på</string>
-    <string name="discord_playing_mikasa">Spelar Iride</string>
-    <string name="discord_watching_mikasa">Tittar på Iride</string>
-    <string name="discord_competing_mikasa">Tävlar i Iride</string>
+    <string name="discord_playing_mikasa">Spelar Mikasa</string>
+    <string name="discord_watching_mikasa">Tittar på Mikasa</string>
+    <string name="discord_competing_mikasa">Tävlar i Mikasa</string>
     <string name="discord_activity_name">Aktivitetsnamn</string>
     <string name="discord_activity_name_description">Anpassat namn för aktiviteten. Lämna tomt för att använda standardvärdet</string>
     <string name="discord_advanced_mode">Avancerat läge</string>
@@ -958,13 +958,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Huvudutvecklare</string>
-    <string name="about_creator_role">Skapare av Iride</string>
+    <string name="about_creator_role">Skapare av Mikasa</string>
     <string name="about_release_badge">Första releasen inom kort</string>
-    <string name="credits_special_thanks">Särskilt tack</string>
     <string name="credits_collaborator">Medarbetare</string>
     <string name="credits_collaborators_section">Medarbetare</string>
-    <string name="credits_license_name">GNU General Public License v3.0</string>
-    <string name="credits_license_desc">Fri programvara med öppen källkod. Du får använda, studera, dela och förbättra den</string>
     <string name="credits_donations">Donationer</string>
     <string name="credits_donations_desc">Stöd projektet på Ko-fi</string>
     <string name="credits_discord">Discord-server</string>
@@ -977,7 +974,7 @@
     <string name="like_what_i_do">Gillar du det jag gör?</string>
     <string name="buy_mo_a_coffee">Bjud mig på en kaffe!</string>
     <string name="community_and_info">Community &amp; Info</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Vill du spela deras favoritlåt?</string>
     <string name="yeah">Ja!</string>
     <string name="stands_with_palestine">Detta projekt står med Palestina 🇵🇸</string>
@@ -1107,7 +1104,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Kompakt översta fält</string>
     <string name="compact_top_navigation_bar_desc">Hem och Bibliotek som text till vänster, Sök och din profilbild som ikoner till höger. Stäng av för att återgå till det klassiska fältet där varje flik stavas ut</string>
-    <string name="iride_animations">Iride-animationer</string>
+    <string name="iride_animations">Mikasa-animationer</string>
     <string name="iride_animations_desc">Skrivmaskinstitlar, parallax och inledande övergångar. Stäng av om appen hackar</string>
     <string name="player_auto_hide_top_panel">Dölj panelen för att återgå automatiskt</string>
     <string name="player_auto_hide_top_panel_desc">Tonerar ut den övre panelen för att återgå till appen efter 5 sekunders inaktivitet i den utökade spelaren. Rulla nedåt för att visa den igen</string>

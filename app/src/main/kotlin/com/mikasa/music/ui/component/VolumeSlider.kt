@@ -1,16 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- * 
- * Material 3 Expressive Volume Slider
- * Based on M3 Expressive Slider specifications (Size M):
- * - Track height: 40dp
- * - Handle height: 52dp
- * - Handle width: 4dp
- * - Track corner radius: 12dp
- * - Inset icon size: 24dp
- */
-
 package com.mikasa.music.ui.component
 
 import androidx.compose.foundation.interaction.MutableInteractionSource

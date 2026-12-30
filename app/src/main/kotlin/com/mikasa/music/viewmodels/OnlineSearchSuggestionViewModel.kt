@@ -1,7 +1,4 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
+
 
 @file:OptIn(ExperimentalCoroutinesApi::class, kotlinx.coroutines.FlowPreview::class)
 

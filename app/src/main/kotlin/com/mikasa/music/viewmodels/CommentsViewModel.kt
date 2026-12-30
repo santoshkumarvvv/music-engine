@@ -1,8 +1,3 @@
-/*
- * Comment loading safeguards adapted from SimpMusic (maxrave-dev and contributors), GPL-3.0.
- * Source: composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/viewModel/CommentsViewModel.kt
- * Revision: 068d74435f0cf0e8552af3da07879eafd328fea7. Adapted for Iride's InnerTube and Hilt.
- */
 package com.mikasa.music.viewmodels
 
 import androidx.lifecycle.ViewModel

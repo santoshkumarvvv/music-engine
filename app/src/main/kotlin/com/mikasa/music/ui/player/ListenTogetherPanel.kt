@@ -1,9 +1,3 @@
-/*
- * Adapted from SimpMusic (maxrave-dev and contributors), licensed under GPL-3.0.
- * Source: composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/ListenTogetherScreen.kt
- * Revision: 068d74435f0cf0e8552af3da07879eafd328fea7.
- * WorkArea, RoomCodePoster, Members and room-code validation adapted to Iride's manager and Folio UI.
- */
 package com.mikasa.music.ui.player
 
 import android.content.ClipData

@@ -262,7 +262,7 @@
     <string name="default_links">Otevírat podporované odkazy</string>
     <string name="open_app_settings_error">Nepodařilo se otevřít nastavení aplikace</string>
     <string name="changelog_empty">Seznam změn není k dispozici</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">Zobrazit na GitHubu</string>
     <string name="current_version">Aktuální verze</string>
@@ -276,7 +276,7 @@
     <string name="view_changelog">Zobrazit seznam změn</string>
     <string name="failed_to_check_updates">Nepodařilo se zkontrolovat aktualizace: %s</string>
     <string name="update_dialog_title_new_version">Je k dispozici nová verze</string>
-    <string name="update_dialog_version_available">Iride %s je k dispozici.</string>
+    <string name="update_dialog_version_available">Mikasa %s je k dispozici.</string>
     <string name="update_dialog_experimental_build">Toto sestavení může být experimentální.</string>
     <string name="update_dialog_no_compatible_package">Pro toto sestavení nebyl nalezen žádný kompatibilní balíček.</string>
     <string name="update_dialog_back">Zpět</string>
@@ -285,7 +285,7 @@
     <string name="update_action_retry">Zkusit znovu</string>
     <string name="update_state_downloading_percent">Stahuje se… %d%%</string>
     <string name="update_state_ready_to_install">Aktualizace stažena — klepnutím nainstalujete</string>
-    <string name="update_permission_explanation">Chcete-li nainstalovat aktualizaci, povolte na další obrazovce aplikaci Iride instalovat aplikace.</string>
+    <string name="update_permission_explanation">Chcete-li nainstalovat aktualizaci, povolte na další obrazovce aplikaci Mikasa instalovat aplikace.</string>
     <string name="update_action_allow">Povolit</string>
     <string name="update_download_started">Stahování aktualizace zahájeno</string>
     <string name="update_download_failed">Aktualizaci se nepodařilo stáhnout</string>
@@ -483,7 +483,7 @@
     <string name="enable_scrobbling">Povolit scrobbling</string>
     <string name="lastfm_now_playing">Odesílat právě hrající skladbu</string>
     <string name="last_fm_send_likes">Odesílat stav oblíbení</string>
-    <string name="last_fm_send_likes_description">Přidat/odebrat srdíčko u skladby v Last.fm, když ji přidáte/odeberete z oblíbených v Irideu</string>
+    <string name="last_fm_send_likes_description">Přidat/odebrat srdíčko u skladby v Last.fm, když ji přidáte/odeberete z oblíbených v Mikasau</string>
     <string name="logging_in">Přihlašování…</string>
 
     <string name="scrobbling_configuration">Nastavení scrobblingu</string>
@@ -554,15 +554,15 @@
     <string name="wrapped_total_artists_subtitle">různých umělců</string>
     <string name="wrapped_total_songs_title">Poslouchali jste</string>
     <string name="wrapped_total_songs_subtitle">různých skladeb</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">je čas podívat se, co jste poslouchali</string>
     <string name="wrapped_intro_button">jdeme na to!</string>
-    <string name="wrapped_logo_content_description">Logo Iride</string>
+    <string name="wrapped_logo_content_description">Logo Mikasa</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">TVŮJ WRAPPED JE READY!</string>
     <string name="wrapped_ready_subtitle">Je čas podívat se, co se ti tento rok líbilo.</string>
     <string name="wrapped_thank_you">Děkujeme za poslouchání</string>
-    <string name="wrapped_special_thanks">Zvláštní poděkování patří MO Agamy za vytvoření Irideu</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Zavřít Wrapped</string>
     <string name="wrapped_playlist_title">Váš %s Wrapped</string>
     <string name="wrapped_create_playlist">Vytvořit playlist</string>
@@ -633,7 +633,7 @@
     <string name="plays">přehrání</string>
     <string name="casting_to">Přehrávání přes %s</string>
     <string name="progress_percent">Postup %s%%</string>
-    <string name="listening_to_mikasa">Poslouchá Iride</string>
+    <string name="listening_to_mikasa">Poslouchá Mikasa</string>
     <string name="open">Otevřít</string>
     <string name="failed_to_create_image">Nepodařilo se vytvořit obrázek: %s</string>
     <string name="copied_title">Název zkopírován</string>
@@ -652,13 +652,13 @@
     <!-- Widget strings -->
     <string name="album_art">Obal alba</string>
     <string name="no_song_playing">Nehraje žádná skladba</string>
-    <string name="tap_to_open">Klepnutím otevřete Iride</string>
+    <string name="tap_to_open">Klepnutím otevřete Mikasa</string>
     <string name="previous">Předchozí</string>
     <string name="play_pause">Přehrát/pozastavit</string>
     <string name="next">Další</string>
     <string name="like">Oblíbení</string>
     <string name="not_playing">Nehraje žádná skladba</string>
-    <string name="tap_to_play">Klepněte pro otevření Irideu</string>
+    <string name="tap_to_play">Klepněte pro otevření Mikasau</string>
     <string name="widget_description">Widget hudebního přehrávače s ovládáním přehrávání</string>
     <string name="turntable_widget_description">Kruhový widget přehrávače s možnostmi ovládání přehrání a oblíbení</string>
     <string name="widget_music_player">Hudební přehrávač</string>
@@ -824,7 +824,7 @@
     <string name="crash_description">Došlo k neočekávané chybě. Pošlete nám hlášení o chybě, abyste nám pomohli problém opravit.</string>
     <string name="crash_share_logs">Sdílet logy</string>
     <string name="crash_share_title">Sdílet hlášení o chybě</string>
-    <string name="crash_report_subject">Iride hlášení o chybě</string>
+    <string name="crash_report_subject">Mikasa hlášení o chybě</string>
     <string name="crash_close">Zavřít</string>
     <string name="crash_no_log">Není k dispozici žádný záznam o chybě</string>
 
@@ -889,7 +889,7 @@
     <string name="clear_recognition_history_confirm">Opravdu chcete vymazat celou historii rozpoznávání?</string>
     <string name="delete_from_history">Odstranit z historie</string>
     <string name="re_listen">Znovu poslechnout</string>
-    <string name="play_on_app">Přehrát v Irideu</string>
+    <string name="play_on_app">Přehrát v Mikasau</string>
     <string name="qs_tile_music_recognizer">Rozpoznat hudbu</string>
     <string name="recognition_notification_channel_name">Rozpoznávání hudby</string>
     <string name="recognition_notification_channel_desc">Zobrazí oznámení během rozpoznávání hudby z Rychlých nastavení</string>
@@ -897,7 +897,7 @@
     <string name="recognition_notification_processing">Identifikuji…</string>
     <string name="recognition_notification_no_match">Nenalezena žádná shoda</string>
     <string name="recognition_notification_failed">Rozpoznávání selhalo</string>
-    <string name="listen_on_mikasa">Přehrát v Irideu</string>
+    <string name="listen_on_mikasa">Přehrát v Mikasau</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mapovat sloupce CSV</string>
@@ -931,9 +931,9 @@
     <string name="discord_rpc_preview">Náhled stavu na Discordu</string>
     <string name="discord_presence">Stav</string>
     <string name="discord_connect_description">Přihlaste se k Discordu pro sdílení hudby, kterou posloucháte</string>
-    <string name="discord_playing_mikasa">Hraje Iride</string>
-    <string name="discord_watching_mikasa">Sleduje Iride</string>
-    <string name="discord_competing_mikasa">Soupeří v Iride</string>
+    <string name="discord_playing_mikasa">Hraje Mikasa</string>
+    <string name="discord_watching_mikasa">Sleduje Mikasa</string>
+    <string name="discord_competing_mikasa">Soupeří v Mikasa</string>
     <string name="discord_activity_name">Název aktivity</string>
     <string name="discord_activity_name_description">Vlastní název aktivity (ponechte prázdné pro výchozí)</string>
     <string name="discord_advanced_mode">Pokročilý režim</string>
@@ -968,13 +968,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Hlavní vývojář</string>
-    <string name="about_creator_role">Tvůrce Iride</string>
+    <string name="about_creator_role">Tvůrce Mikasa</string>
     <string name="about_release_badge">První vydání již brzy</string>
-    <string name="credits_special_thanks">Speciální poděkování</string>
     <string name="credits_collaborator">Přispěvatel</string>
     <string name="credits_collaborators_section">Přispěvatelé</string>
-    <string name="credits_license_name">GNU General Public License verze 3.0</string>
-    <string name="credits_license_desc">Volně dostupný open-source software. Můžete jej používat, studovat, sdílet a vylepšovat.</string>
     <string name="credits_donations">Dary</string>
     <string name="credits_donations_desc">Podpořte projekt na Ko-fi</string>
     <string name="credits_discord">Discord server</string>
@@ -987,7 +984,7 @@
     <string name="like_what_i_do">Líbí se vám, co dělám?</string>
     <string name="buy_mo_a_coffee">Pošlete mi kávu</string>
     <string name="community_and_info">Komunita a informace</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Chcete přehrát jejich oblíbenou skladbu?</string>
     <string name="yeah">Jasně</string>
     <string name="stands_with_palestine">Tento projekt podporuje Palestinu 🇵🇸</string>
@@ -1121,7 +1118,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Kompaktní horní lišta</string>
     <string name="compact_top_navigation_bar_desc">Domů a Knihovna jako text vlevo, Hledání a váš profilový obrázek jako ikony vpravo. Vypnutím se vrátíte ke klasické liště s názvy všech karet</string>
-    <string name="iride_animations">Animace Iride</string>
+    <string name="iride_animations">Animace Mikasa</string>
     <string name="iride_animations_desc">Psací titulky, paralaxa a vstupní přechody. Vypněte, pokud aplikace cuká</string>
     <string name="player_auto_hide_top_panel">Automatické skrývání panelu návratu</string>
     <string name="player_auto_hide_top_panel_desc">Po 5 s nečinnosti v rozbaleném přehrávači postupně skryje horní panel pro návrat do aplikace. Posunutím dolů se zase objeví</string>

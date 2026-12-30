@@ -1,8 +1,4 @@
-/**
- * Mikasa Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors
- *
- * Optimized for minimal recomposition during navigation
- */
+
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
 package com.mikasa.music.ui.component

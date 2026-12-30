@@ -3,7 +3,7 @@
 <!-- Upstream Mikasa strings -->
 <!-- Do not add new features here -->
 <!-- Try to re-use strings here, but be careful on its usage e.g. verb vs noun -->
-<!-- "Mikasa" is replaced with "Iride" -->
+<!-- Mikasa localization strings -->
 <!-- Translators: Do not modify this file for translations, use Mikasa's Weblate instead. -->
 
 <resources>
@@ -436,7 +436,7 @@
     <string name="restore_failed">Impossibile eseguire il ripristino dal backup</string>
 
     <string name="discord_integration">Integrazione Discord</string>
-    <string name="discord_information">Iride usa la libreria KizzyRPC per impostare lo stato del tuo account Discord. Ciò comporta l\'uso della connessione Discord Gateway, che può essere considerata una violazione dei Termini di Servizio di Discord. Tuttavia non ci sono casi noti di account utente sospesi per questo motivo. Usa questa funzione a tuo rischio.\n\nIride estrae solo il tuo token: tutto il resto viene archiviato localmente.</string>
+    <string name="discord_information">Mikasa usa la libreria KizzyRPC per impostare lo stato del tuo account Discord. Ciò comporta l\'uso della connessione Discord Gateway, che può essere considerata una violazione dei Termini di Servizio di Discord. Tuttavia non ci sono casi noti di account utente sospesi per questo motivo. Usa questa funzione a tuo rischio.\n\nMikasa estrae solo il tuo token: tutto il resto viene archiviato localmente.</string>
     <string name="dismiss">Ignora</string>
     <string name="options">Opzioni</string>
     <string name="preview">Anteprima</string>

@@ -1,4 +1,3 @@
-/** Mikasa Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors */
 package com.mikasa.music.ui.screens.settings
 
 import com.mikasa.music.ui.component.IrideFolioPrimaryButton
@@ -60,6 +59,8 @@ import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.AccountChannelHandleKey
+import com.mikasa.music.constants.AccountCustomPhotoPathKey
+import com.mikasa.music.constants.AccountPhotoUrlKey
 import com.mikasa.music.constants.AccountEmailKey
 import com.mikasa.music.constants.AccountNameKey
 import com.mikasa.music.constants.AdvancedModeKey
@@ -74,6 +75,8 @@ import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.InfoLabel
 import com.mikasa.music.ui.component.gestureNavigationEnabled
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.EditableAccountAvatar
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.IrideSwitch
@@ -105,6 +108,9 @@ fun MyAccountScreen(navController: NavController) {
     val (accountEmail, onAccountEmailChange) = rememberPreference(AccountEmailKey, "")
     val (accountChannelHandle, onAccountChannelHandleChange) =
         rememberPreference(AccountChannelHandleKey, "")
+    val (accountPhotoUrlPref, _) = rememberPreference(AccountPhotoUrlKey, "")
+    val (customAccountPhotoPath, setCustomAccountPhotoPath) = rememberPreference(AccountCustomPhotoPathKey, "")
+    val resolvedAvatarModel: Any? = customAccountPhotoPath.takeIf { it.isNotEmpty() } ?: accountPhotoUrlPref.takeIf { isLoggedIn && it.isNotEmpty() }
 
     var showToken by remember { mutableStateOf(false) }
     var showTokenEditor by rememberSaveable { mutableStateOf(false) }
@@ -443,6 +449,47 @@ fun MyAccountScreen(navController: NavController) {
                 Material3SettingsGroup(
                     items =
                         listOfNotNull(
+                            Material3SettingsItem(
+                                leadingContent = {
+                                    EditableAccountAvatar(
+                                        imageModel = resolvedAvatarModel,
+                                        size = 40.dp,
+                                        showEditBadge = true,
+                                        onClick = { navController.navigate(AppRoutes.SETTINGS_PROFILE_PHOTO) },
+                                    )
+                                },
+                                title = { Text(stringResource(R.string.account_profile_photo)) },
+                                description = {
+                                    Text(
+                                        text = if (customAccountPhotoPath.isNotEmpty()) {
+                                            stringResource(R.string.account_profile_photo_edit)
+                                        } else {
+                                            stringResource(R.string.account_profile_photo_description)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                                trailingContent = {
+                                    if (customAccountPhotoPath.isNotEmpty()) {
+                                        IconButton(onClick = { setCustomAccountPhotoPath("") }) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.close),
+                                                contentDescription = stringResource(R.string.account_profile_photo_remove),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            painter = painterResource(R.drawable.navigate_next),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                                onClick = { navController.navigate(AppRoutes.SETTINGS_PROFILE_PHOTO) },
+                            ),
                             Material3SettingsItem(
                                 icon = painterResource(R.drawable.stats),
                                 title = { Text(stringResource(R.string.stats)) },

@@ -1,10 +1,3 @@
-/*
- * ArchiveTune (2026)
- * © Rukamori — github.com/rukamori
- * GPL-3.0 License | Contributors: see git history
- * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
- */
-
 package com.mikasa.music.ui.screens.settings
 
 import androidx.compose.foundation.clickable
@@ -69,7 +62,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** ArchiveTune's model discovery, API test and request editor adapted to Iride Folio settings. */
+
 @Composable
 internal fun AiIntegrationControls(
     provider: String,

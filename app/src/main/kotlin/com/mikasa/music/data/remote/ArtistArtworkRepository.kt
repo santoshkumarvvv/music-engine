@@ -34,11 +34,7 @@ import kotlinx.serialization.Serializable
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Artist editorial fields adapted from SimpMusic/core (GPL-3.0), AMModels.kt and
- * LyricsCanvasRepositoryImpl.getArtistEditorial, revision 2894e549763b8a68225b4456d3290f3227bdbb01.
- * https://github.com/maxrave-dev/core
- */
+
 @Serializable
 data class AppleMusicArtistEditorial(
     val logoUrl: String?,
@@ -90,7 +86,6 @@ class ArtistArtworkRepository @Inject constructor(
                 }.getOrNull()
                 cached?.takeIf { it.expiresAt > System.currentTimeMillis() }
                     ?.let { return@withLock it.editorial }
-                // As in SimpMusic, only definitive catalog answers are cached; an offline visit
                 // must not suppress artwork for the entire seven-day cache lifetime.
                 val editorial = try {
                     fetchAppleMusicEditorial(artistName)
@@ -116,11 +111,7 @@ class ArtistArtworkRepository @Inject constructor(
             }
         }
 
-    /**
-     * Catalog request/field mapping adapted from SimpMusic/core SimpMusicLyrics.kt and
-     * LyricsCanvasRepositoryImpl.getArtistEditorial (GPL-3.0, revision 2894e549763b8a68225b4456d3290f3227bdbb01).
-     * An exact, unambiguous name match preserves Iride's artist identity policy.
-     */
+    
     private suspend fun fetchAppleMusicEditorial(name: String): AppleMusicArtistEditorial? {
         val search = appleMusicApi("https://amp-api-edge.music.apple.com/v1/catalog/us/search", mapOf(
             "term" to name,
@@ -152,7 +143,6 @@ class ArtistArtworkRepository @Inject constructor(
             ),
         )
         // With format[resources]=map, data contains references, not artist attributes.
-        // SimpMusic's getAMArtist dereferences resources.artists[id]; retain inline support
         // for catalog responses that do not use the map representation.
         val artistResource = details.obj("resources")?.objectMap("artists")?.get(artistId)
             ?: details.array("data")?.filterIsInstance<JsonObject>()?.firstOrNull { it.text("id") == artistId }

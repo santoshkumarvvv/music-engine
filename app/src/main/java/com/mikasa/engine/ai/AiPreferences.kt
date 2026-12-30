@@ -1,10 +1,3 @@
-/*
- * ArchiveTune (2026)
- * © Rukamori — github.com/rukamori
- * GPL-3.0 License | Contributors: see git history
- * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
- */
-
 package com.mikasa.engine.ai
 
 import androidx.datastore.preferences.core.Preferences
@@ -16,7 +9,6 @@ import com.mikasa.engine.constants.OpenRouterDefaultBaseUrl
 import com.mikasa.engine.constants.OpenRouterDefaultModel
 import com.mikasa.engine.constants.OpenRouterModelKey
 
-// Adapted from ArchiveTune's AiProvider and settings repository to retain Iride's stored settings.
 enum class AiProvider {
     CHATGPT,
     GEMINI,

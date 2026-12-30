@@ -36,9 +36,7 @@ import coil3.compose.AsyncImage
 import com.mikasa.engine.AlbumCardData
 import com.mikasa.engine.ui.theme.MikasaColors
 
-/**
- * Clean Material 3 mood/genre tile adapted from Mikasa's HomeComponents.GenreCard.
- */
+
 @Composable
 fun GenreCard(
     title: String,
@@ -79,9 +77,7 @@ fun GenreCard(
     }
 }
 
-/**
- * Clean Material 3 section header adapted from Mikasa's HomeComponents.SectionTitle.
- */
+
 @Composable
 fun SectionTitle(
     title: String,

@@ -3,7 +3,7 @@
 <!-- Upstream Mikasa strings -->
 <!-- Do not add new features here -->
 <!-- Try to re-use strings here, but be careful on its usage e.g. verb vs noun -->
-<!-- "Mikasa" is replaced with "Iride" -->
+<!-- Mikasa localization strings -->
 <!-- Translators: Do not modify this file for translations, use Mikasa's Weblate instead. -->
 
 <resources>
@@ -444,7 +444,7 @@
     <string name="restore_failed">שחזור הגיבוי נכשל</string>
 
     <string name="discord_integration">שילוב Discord</string>
-    <string name="discord_information">Iride משתמשת בספריית KizzyRPC כדי להגדיר את הסטטוס של חשבון ה-Discord שלך. הדבר כרוך בשימוש בחיבור Discord Gateway, שעשוי להיחשב להפרה של תנאי השירות של Discord. עם זאת, אין מקרים ידועים של השעיית חשבונות מסיבה זו. השתמש על אחריותך.\n\nIride תחלץ רק את האסימון שלך, וכל השאר נשמר מקומית.</string>
+    <string name="discord_information">Mikasa משתמשת בספריית KizzyRPC כדי להגדיר את הסטטוס של חשבון ה-Discord שלך. הדבר כרוך בשימוש בחיבור Discord Gateway, שעשוי להיחשב להפרה של תנאי השירות של Discord. עם זאת, אין מקרים ידועים של השעיית חשבונות מסיבה זו. השתמש על אחריותך.\n\nMikasa תחלץ רק את האסימון שלך, וכל השאר נשמר מקומית.</string>
     <string name="dismiss">שגר</string>
     <string name="options">אפשרויות</string>
     <string name="preview">תצוגה מקדימה</string>

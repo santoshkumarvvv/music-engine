@@ -264,7 +264,7 @@
     <string name="default_links">Apri link supportati</string>
     <string name="open_app_settings_error">Impossibile aprire le impostazioni dell\'app</string>
     <string name="changelog_empty">Nessuna News disponibile</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">Mostra su GitHub</string>
     <string name="current_version">Versione attuale</string>
@@ -278,7 +278,7 @@
     <string name="view_changelog">Mostra le News</string>
     <string name="failed_to_check_updates">Errore nel controllare gli aggiornamenti: %s</string>
     <string name="update_dialog_title_new_version">Nuova versione disponibile</string>
-    <string name="update_dialog_version_available">Iride %s è disponibile.</string>
+    <string name="update_dialog_version_available">Mikasa %s è disponibile.</string>
     <string name="update_dialog_experimental_build">Questa versione potrebbe essere sperimentale.</string>
     <string name="update_dialog_no_compatible_package">Nessun pacchetto compatibile trovato per questa versione.</string>
     <string name="update_dialog_back">Indietro</string>
@@ -287,7 +287,7 @@
     <string name="update_action_retry">Riprova</string>
     <string name="update_state_downloading_percent">Scaricamento… %d%%</string>
     <string name="update_state_ready_to_install">Aggiornamento scaricato: tocca per installare</string>
-    <string name="update_permission_explanation">Per installare l\'aggiornamento, nella prossima schermata consenti a Iride di installare app.</string>
+    <string name="update_permission_explanation">Per installare l\'aggiornamento, nella prossima schermata consenti a Mikasa di installare app.</string>
     <string name="update_action_allow">Consenti</string>
     <string name="update_download_started">Download dell\'aggiornamento avviato</string>
     <string name="update_download_failed">Impossibile scaricare l\'aggiornamento</string>
@@ -483,7 +483,7 @@
     <string name="enable_scrobbling">Attiva scrobbling</string>
     <string name="lastfm_now_playing">Invia l\'ascolto attuale</string>
     <string name="last_fm_send_likes">Invia Mi piace/Non mi piace</string>
-    <string name="last_fm_send_likes_description">Ama/non amare brani su Last.fm quando (non) vengono apprezzati su Iride</string>
+    <string name="last_fm_send_likes_description">Ama/non amare brani su Last.fm quando (non) vengono apprezzati su Mikasa</string>
     <string name="logging_in">Connessione in corso…</string>
 
     <string name="scrobbling_configuration">Configurazione dello scrobbling</string>
@@ -554,15 +554,15 @@
     <string name="wrapped_total_artists_subtitle">artisti diversi</string>
     <string name="wrapped_total_songs_title">Hai ascoltato</string>
     <string name="wrapped_total_songs_subtitle">canzoni diverse</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">è l\'ora di vedere cosa hai ascoltato</string>
     <string name="wrapped_intro_button">Cominciamo!</string>
-    <string name="wrapped_logo_content_description">Logo di Iride</string>
+    <string name="wrapped_logo_content_description">Logo di Mikasa</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">IL TUO WRAPPED È PRONTO!</string>
     <string name="wrapped_ready_subtitle">È l\'ora di vedere cosa hai amato quest\'anno.</string>
     <string name="wrapped_thank_you">Grazie per l\'ascolto!</string>
-    <string name="wrapped_special_thanks">Un ringraziamento speciale a MO Agami per aver creato Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Chiudi Wrapped</string>
     <string name="wrapped_playlist_title">Il tuo Wrapped %s</string>
     <string name="wrapped_create_playlist">Crea playlist</string>
@@ -644,7 +644,7 @@
     <string name="plays">riproduzioni</string>
     <string name="casting_to">Trasmissione a %s in corso</string>
     <string name="progress_percent">Progresso %s%%</string>
-    <string name="listening_to_mikasa">Ascoltando Iride</string>
+    <string name="listening_to_mikasa">Ascoltando Mikasa</string>
     <string name="open">Apri</string>
     <string name="failed_to_create_image">Impossibile creare l\'immagine: %s</string>
     <string name="copied_title">Titolo copiato</string>
@@ -663,13 +663,13 @@
     <!-- Widget strings -->
     <string name="album_art">Copertina</string>
     <string name="no_song_playing">Nessun brano in riproduzione</string>
-    <string name="tap_to_open">Premi per aprire Iride</string>
+    <string name="tap_to_open">Premi per aprire Mikasa</string>
     <string name="previous">Precedente</string>
     <string name="play_pause">Play/Pausa</string>
     <string name="next">Prossimo</string>
     <string name="like">Mi piace</string>
     <string name="not_playing">Nessun brano in riproduzione</string>
-    <string name="tap_to_play">Premi per aprire Iride</string>
+    <string name="tap_to_play">Premi per aprire Mikasa</string>
     <string name="widget_description">Widget lettore musicale con controlli della riproduzione</string>
     <string name="turntable_widget_description">Widget musicale circolare con controlli di riproduzione e mi piace</string>
     <string name="widget_music_player">Riproduttore Musicale</string>
@@ -836,7 +836,7 @@
     <string name="crash_description">Si è verificato un errore inaspettato. Condividi il rapporto sugli arresti anomali per aiutarci a risolvere il problema</string>
     <string name="crash_share_logs">Condividi i registri</string>
     <string name="crash_share_title">Condividi rapporto di errore</string>
-    <string name="crash_report_subject">Rapporto di errore Iride</string>
+    <string name="crash_report_subject">Rapporto di errore Mikasa</string>
     <string name="crash_close">Chiudi</string>
     <string name="crash_no_log">Nessun log di errore disponibile</string>
 
@@ -901,7 +901,7 @@
     <string name="clear_recognition_history_confirm">Sei sicuro di voler cancellare tutta la cronologia dei riconoscimenti?</string>
     <string name="delete_from_history">Elimina dalla cronologia</string>
     <string name="re_listen">Riascolta</string>
-    <string name="play_on_app">Riproduci su Iride</string>
+    <string name="play_on_app">Riproduci su Mikasa</string>
     <string name="qs_tile_music_recognizer">Riconosci musica</string>
     <string name="recognition_notification_channel_name">Riconoscimento musicale</string>
     <string name="recognition_notification_channel_desc">Mostra una notifica durante l\'identificazione di un brano dalle impostazioni rapide</string>
@@ -909,7 +909,7 @@
     <string name="recognition_notification_processing">Identificazione…</string>
     <string name="recognition_notification_no_match">Nessuna corrispondenza trovata</string>
     <string name="recognition_notification_failed">Riconoscimento fallito</string>
-    <string name="listen_on_mikasa">Ascolta su Iride</string>
+    <string name="listen_on_mikasa">Ascolta su Mikasa</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Mappa colonne CSV</string>
@@ -943,9 +943,9 @@
     <string name="discord_rpc_preview">Anteprima Rich Presence</string>
     <string name="discord_presence">Presenza</string>
     <string name="discord_connect_description">Accedi con Discord per condividere ciò che stai ascoltando</string>
-    <string name="discord_playing_mikasa">Riproducendo musica su Iride</string>
-    <string name="discord_watching_mikasa">Guardando video su Iride</string>
-    <string name="discord_competing_mikasa">Competendo su Iride</string>
+    <string name="discord_playing_mikasa">Riproducendo musica su Mikasa</string>
+    <string name="discord_watching_mikasa">Guardando video su Mikasa</string>
+    <string name="discord_competing_mikasa">Competendo su Mikasa</string>
     <string name="discord_activity_name">Nome dell\'attività</string>
     <string name="discord_activity_name_description">Nome personalizzato per l\'attività. Lascia vuoto per utilizzare l\'impostazione predefinita</string>
     <string name="discord_advanced_mode">Modalità avanzata</string>
@@ -980,13 +980,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Sviluppatore principale</string>
-    <string name="about_creator_role">Creatore di Iride</string>
+    <string name="about_creator_role">Creatore di Mikasa</string>
     <string name="about_release_badge">Prima release in arrivo</string>
-    <string name="credits_special_thanks">Ringraziamenti speciali</string>
     <string name="credits_collaborator">Collaboratore</string>
     <string name="credits_collaborators_section">Collaboratori</string>
-    <string name="credits_license_name">Licenza GNU General Public License v3.0</string>
-    <string name="credits_license_desc">Software gratuito e open source. Puoi usarlo, studiarlo, condividerlo e migliorarlo</string>
     <string name="credits_donations">Donazioni</string>
     <string name="credits_donations_desc">Sostieni il progetto su Ko-fi</string>
     <string name="credits_discord">Server Discord</string>
@@ -999,7 +996,7 @@
     <string name="like_what_i_do">Ti piace quello che faccio?</string>
     <string name="buy_mo_a_coffee">Offrimi un caffè</string>
     <string name="community_and_info">Comunità e Informazioni</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Vuoi riprodurre il loro brano preferito?</string>
     <string name="yeah">Sì!</string>
     <string name="stands_with_palestine">Questo progetto sostiene la Palestina 🇵🇸</string>
@@ -1131,7 +1128,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Barra superiore compatta</string>
     <string name="compact_top_navigation_bar_desc">Home e Libreria come testo a sinistra, Cerca e la tua foto profilo come icone a destra. Disattiva per tornare alla barra classica con tutte le schede scritte per esteso</string>
-    <string name="iride_animations">Animazioni Iride</string>
+    <string name="iride_animations">Animazioni Mikasa</string>
     <string name="iride_animations_desc">Titoli a macchina da scrivere, parallasse e transizioni d\'ingresso. Disattiva se l\'app scatta</string>
     <string name="player_auto_hide_top_panel">Dissolvenza pannello di ritorno</string>
     <string name="player_auto_hide_top_panel_desc">Dopo 5s di inattività nel player espanso, nasconde il pannello in alto per tornare all\'app. Scorrendo verso il basso riappare</string>

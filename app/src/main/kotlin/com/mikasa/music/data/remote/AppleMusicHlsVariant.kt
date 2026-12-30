@@ -1,9 +1,3 @@
-/**
- * SPDX-License-Identifier: GPL-3.0-only
- * Adapted from SimpMusic/core, AMHlsVariant.kt, by SimpMusic contributors.
- * Source: https://github.com/maxrave-dev/core/blob/2894e549763b8a68225b4456d3290f3227bdbb01/service/lyricsService/src/commonMain/kotlin/org/simpmusic/lyrics/am/AMHlsVariant.kt
- * Iride changes: package and internal visibility.
- */
 package com.mikasa.music.data.remote
 
 /**

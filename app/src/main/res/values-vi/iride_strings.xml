@@ -259,7 +259,7 @@
     <string name="default_links">Mở đường liên kết được hỗ trợ</string>
     <string name="open_app_settings_error">Không thể mở cài đặt</string>
     <string name="changelog_empty">Không có lịch sử cập nhật có sẵn</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">Xem trong GitHub</string>
     <string name="current_version">Phiên bản hiện tại</string>
@@ -273,7 +273,7 @@
     <string name="view_changelog">Hiện lịch sử cập nhật</string>
     <string name="failed_to_check_updates">Kiểm tra cập nhật không thành công: %s</string>
     <string name="update_dialog_title_new_version">Có phiên bản mới</string>
-    <string name="update_dialog_version_available">Đã có Iride %s.</string>
+    <string name="update_dialog_version_available">Đã có Mikasa %s.</string>
     <string name="update_dialog_experimental_build">Bản dựng này có thể là bản thử nghiệm.</string>
     <string name="update_dialog_no_compatible_package">Không tìm thấy gói tương thích cho bản dựng này.</string>
     <string name="update_dialog_back">Quay lại</string>
@@ -282,7 +282,7 @@
     <string name="update_action_retry">Thử lại</string>
     <string name="update_state_downloading_percent">Đang tải… %d%%</string>
     <string name="update_state_ready_to_install">Đã tải bản cập nhật — chạm để cài đặt</string>
-    <string name="update_permission_explanation">Để cài đặt bản cập nhật, hãy cho phép Iride cài đặt ứng dụng ở màn hình tiếp theo.</string>
+    <string name="update_permission_explanation">Để cài đặt bản cập nhật, hãy cho phép Mikasa cài đặt ứng dụng ở màn hình tiếp theo.</string>
     <string name="update_action_allow">Cho phép</string>
     <string name="update_download_started">Đã bắt đầu tải bản cập nhật</string>
     <string name="update_download_failed">Không thể tải bản cập nhật</string>
@@ -475,7 +475,7 @@
     <string name="enable_scrobbling">Kích hoạt scrobbling</string>
     <string name="lastfm_now_playing">Gửi Hiện Đang Phát</string>
     <string name="last_fm_send_likes">Gửi Thích/Không thích</string>
-    <string name="last_fm_send_likes_description">Đánh dấu yêu thích/bỏ yêu thích bài hát trên Last.fm khi chúng được thích/bỏ thích trong Iride</string>
+    <string name="last_fm_send_likes_description">Đánh dấu yêu thích/bỏ yêu thích bài hát trên Last.fm khi chúng được thích/bỏ thích trong Mikasa</string>
     <string name="logging_in">Đang đăng nhập…</string>
 
     <string name="scrobbling_configuration">Cấu hình Scrobbling</string>
@@ -546,15 +546,15 @@
     <string name="wrapped_total_artists_subtitle">các nghệ sĩ độc đáo</string>
     <string name="wrapped_total_songs_title">Bạn đã nghe</string>
     <string name="wrapped_total_songs_subtitle">các bài hát độc đáo</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">đã đến lúc xem bạn đã nghe những gì</string>
     <string name="wrapped_intro_button">đi nào!</string>
-    <string name="wrapped_logo_content_description">Iride Logo</string>
+    <string name="wrapped_logo_content_description">Mikasa Logo</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">WRAPPED CỦA BẠN ĐÃ SẴN SÀNG!</string>
     <string name="wrapped_ready_subtitle">Đã đến lúc xem những thứ bạn yêu thích trong năm nay.</string>
     <string name="wrapped_thank_you">Cảm ơn vì đã nghe</string>
-    <string name="wrapped_special_thanks">Trân trọng cảm ơn MO Agamy vì đã tạo ra Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Đóng wrapped</string>
     <string name="wrapped_playlist_title">Nhìn lại %s</string>
     <string name="wrapped_create_playlist">Tạo danh sách phát</string>
@@ -619,7 +619,7 @@
     <string name="plays">lượt nghe</string>
     <string name="casting_to">Lựa chọn %s</string>
     <string name="progress_percent">Tiến trình %s%%</string>
-    <string name="listening_to_mikasa">Đang nghe Iride</string>
+    <string name="listening_to_mikasa">Đang nghe Mikasa</string>
     <string name="open">Mở</string>
     <string name="failed_to_create_image">Không thể tạo ảnh: %s</string>
     <string name="copied_title">Tiêu Đề Đã Sao Chép</string>
@@ -638,13 +638,13 @@
     <!-- Widget strings -->
     <string name="album_art">Cài đặt widget</string>
     <string name="no_song_playing">Không có bài hát đang phát</string>
-    <string name="tap_to_open">Chạm để mở Iride</string>
+    <string name="tap_to_open">Chạm để mở Mikasa</string>
     <string name="previous">Bài trước</string>
     <string name="play_pause">Phát/Tạm dừng</string>
     <string name="next">Bài tiếp</string>
     <string name="like">Thích</string>
     <string name="not_playing">Không có bài hát đang phát</string>
-    <string name="tap_to_play">Ấn để mở Iride</string>
+    <string name="tap_to_play">Ấn để mở Mikasa</string>
     <string name="widget_description">Widget trình phát nhạc với các nút điều khiển</string>
     <string name="turntable_widget_description">Widget âm nhạc hình tròn với điều khiển phát và yêu thích</string>
     <string name="widget_music_player">Máy phát Nhạc</string>
@@ -810,7 +810,7 @@
     <string name="crash_description">Đã xảy ra lỗi không mong muốn. Vui lòng chia sẻ báo cáo sự cố để giúp chúng tôi khắc phục lỗi.</string>
     <string name="crash_share_logs">Chia sẻ nhật ký</string>
     <string name="crash_share_title">Chia sẻ báo cáo sự cố</string>
-    <string name="crash_report_subject">Báo cáo sự cố Iride</string>
+    <string name="crash_report_subject">Báo cáo sự cố Mikasa</string>
     <string name="crash_close">Đóng</string>
     <string name="crash_no_log">Không có nhật ký sự cố</string>
 
@@ -875,7 +875,7 @@
     <string name="clear_recognition_history_confirm">Bạn có chắc muốn xóa toàn bộ lịch sử nhận dạng không?</string>
     <string name="delete_from_history">Xóa khỏi lịch sử</string>
     <string name="re_listen">Nghe lại</string>
-    <string name="play_on_app">Phát trên Iride</string>
+    <string name="play_on_app">Phát trên Mikasa</string>
     <string name="qs_tile_music_recognizer">Nhận dạng nhạc</string>
     <string name="recognition_notification_channel_name">Nhận dạng nhạc</string>
     <string name="recognition_notification_channel_desc">Hiện thông báo khi nhận dạng bài hát từ cài đặt nhanh</string>
@@ -883,7 +883,7 @@
     <string name="recognition_notification_processing">Đang nhận dạng…</string>
     <string name="recognition_notification_no_match">Không tìm thấy kết quả khớp</string>
     <string name="recognition_notification_failed">Nhận dạng thất bại</string>
-    <string name="listen_on_mikasa">Nghe trên Iride</string>
+    <string name="listen_on_mikasa">Nghe trên Mikasa</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Ghép cột CSV</string>
@@ -917,9 +917,9 @@
     <string name="discord_rpc_preview">Xem trước Rich Presence</string>
     <string name="discord_presence">Presence</string>
     <string name="discord_connect_description">Đăng nhập bằng Discord để chia sẻ bạn đang nghe gì</string>
-    <string name="discord_playing_mikasa">Đang chơi Iride</string>
-    <string name="discord_watching_mikasa">Đang xem Iride</string>
-    <string name="discord_competing_mikasa">Đang thi đấu trong Iride</string>
+    <string name="discord_playing_mikasa">Đang chơi Mikasa</string>
+    <string name="discord_watching_mikasa">Đang xem Mikasa</string>
+    <string name="discord_competing_mikasa">Đang thi đấu trong Mikasa</string>
     <string name="discord_activity_name">Tên hoạt động</string>
     <string name="discord_activity_name_description">Tên tùy chỉnh cho hoạt động. Để trống để dùng mặc định</string>
     <string name="discord_advanced_mode">Chế độ nâng cao</string>
@@ -954,13 +954,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Lập trình viên trưởng</string>
-    <string name="about_creator_role">Người tạo ra Iride</string>
+    <string name="about_creator_role">Người tạo ra Mikasa</string>
     <string name="about_release_badge">Bản phát hành đầu tiên sắp ra mắt</string>
-    <string name="credits_special_thanks">Lời cảm ơn đặc biệt</string>
     <string name="credits_collaborator">Cộng tác viên</string>
     <string name="credits_collaborators_section">Cộng tác viên</string>
-    <string name="credits_license_name">GNU General Public License v3.0</string>
-    <string name="credits_license_desc">Phần mềm miễn phí, mã nguồn mở. Bạn có thể sử dụng, học hỏi, chia sẻ và cải thiện nó.</string>
     <string name="credits_donations">Quyên góp</string>
     <string name="credits_donations_desc">Ủng hộ dự án trên Ko-fi</string>
     <string name="credits_discord">Máy chủ Discord</string>
@@ -973,7 +970,7 @@
     <string name="like_what_i_do">Thích những gì tôi làm?</string>
     <string name="buy_mo_a_coffee">Ủng hộ tôi một ly cà phê</string>
     <string name="community_and_info">Cộng đồng &amp; Thông tin</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Muốn phát bài hát yêu thích của họ?</string>
     <string name="yeah">Có chứ!</string>
     <string name="stands_with_palestine">Dự án này đứng về Palestine 🇵🇸</string>
@@ -1101,7 +1098,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Thanh trên gọn</string>
     <string name="compact_top_navigation_bar_desc">Trang chủ và Thư viện dạng chữ bên trái, Tìm kiếm và ảnh đại diện dạng biểu tượng bên phải. Tắt để quay lại thanh cổ điển có đầy đủ tên từng tab</string>
-    <string name="iride_animations">Hoạt ảnh của Iride</string>
+    <string name="iride_animations">Hoạt ảnh của Mikasa</string>
     <string name="iride_animations_desc">Tiêu đề kiểu đánh máy, hiệu ứng parallax và chuyển cảnh xuất hiện. Tắt nếu ứng dụng bị giật lag</string>
     <string name="player_auto_hide_top_panel">Tự ẩn bảng quay lại</string>
     <string name="player_auto_hide_top_panel_desc">Làm mờ bảng quay lại ứng dụng phía trên sau 5 giây không tương tác trong trình phát mở rộng. Cuộn xuống để hiện lại</string>

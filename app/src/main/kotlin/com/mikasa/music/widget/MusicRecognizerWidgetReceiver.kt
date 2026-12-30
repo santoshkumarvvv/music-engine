@@ -1,8 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
 package com.mikasa.music.widget
 
 import android.app.PendingIntent
@@ -322,8 +317,8 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
         )
 
     companion object {
-        const val ACTION_START_RECOGNITION = "com.iride.music.widget.recognizer.TAP_MIC"
-        const val ACTION_UPDATE_WIDGET = "com.iride.music.widget.recognizer.UPDATE"
-        const val ACTION_RESET_STATE = "com.iride.music.widget.recognizer.RESET"
+        const val ACTION_START_RECOGNITION = "com.mikasa.music.widget.recognizer.TAP_MIC"
+        const val ACTION_UPDATE_WIDGET = "com.mikasa.music.widget.recognizer.UPDATE"
+        const val ACTION_RESET_STATE = "com.mikasa.music.widget.recognizer.RESET"
     }
 }

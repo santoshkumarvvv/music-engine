@@ -1,8 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
 package com.mikasa.music.widget
 
 import android.appwidget.AppWidgetManager
@@ -75,10 +70,10 @@ class MusicWidgetReceiver : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_PLAY_PAUSE = "com.iride.music.widget.PLAY_PAUSE"
-        const val ACTION_LIKE = "com.iride.music.widget.LIKE"
-        const val ACTION_NEXT = "com.iride.music.widget.NEXT"
-        const val ACTION_PREVIOUS = "com.iride.music.widget.PREVIOUS"
-        const val ACTION_UPDATE_WIDGET = "com.iride.music.widget.UPDATE_WIDGET"
+        const val ACTION_PLAY_PAUSE = "com.mikasa.music.widget.PLAY_PAUSE"
+        const val ACTION_LIKE = "com.mikasa.music.widget.LIKE"
+        const val ACTION_NEXT = "com.mikasa.music.widget.NEXT"
+        const val ACTION_PREVIOUS = "com.mikasa.music.widget.PREVIOUS"
+        const val ACTION_UPDATE_WIDGET = "com.mikasa.music.widget.UPDATE_WIDGET"
     }
 }

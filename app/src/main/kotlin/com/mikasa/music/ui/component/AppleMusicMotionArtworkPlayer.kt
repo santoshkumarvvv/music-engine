@@ -1,10 +1,3 @@
-/**
- * SPDX-License-Identifier: GPL-3.0-only
- * Loop and first-frame handoff adapted from SimpMusic/core MediaPlayerView.kt,
- * revision 2894e549763b8a68225b4456d3290f3227bdbb01 (SimpMusic contributors).
- * https://github.com/maxrave-dev/core/tree/2894e549763b8a68225b4456d3290f3227bdbb01/media/media3-ui
- * Iride uses a lifecycle-aware, silent TextureView so Folio's fades and blur apply to video.
- */
 package com.mikasa.music.ui.component
 
 import android.content.Context

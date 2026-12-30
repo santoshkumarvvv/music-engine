@@ -83,7 +83,7 @@
     <string name="crop_album_art">Crop album art</string>
     <string name="crop_album_art_desc">Force a square aspect ratio by cropping video thumbnails</string>
 
-    <string name="already_in_playlist">Already in playlist: </string>
+    <string name="already_in_playlist">Already in playlist:</string>
 
     <plurals name="n_time">
         <item quantity="one">%d time</item>
@@ -549,7 +549,7 @@
     <string name="wrapped_ready_title">YOUR WRAPPED IS READY!</string>
     <string name="wrapped_ready_subtitle">Time to see what you loved all this year…</string>
     <string name="wrapped_thank_you">Thank you for listening!</string>
-    <string name="wrapped_special_thanks">Special thanks to MO Agamy for creating Mikasa</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Close Wrapped</string>
     <string name="wrapped_playlist_title">Your %s Wrapped</string>
     <string name="wrapped_create_playlist">Create playlist</string>
@@ -954,11 +954,8 @@
     <string name="credits_lead_developer">Lead developer</string>
     <string name="about_creator_role">Creator of Mikasa</string>
     <string name="about_release_badge">First release soon</string>
-    <string name="credits_special_thanks">Special thanks</string>
     <string name="credits_collaborator">Collaborator</string>
     <string name="credits_collaborators_section">Collaborators</string>
-    <string name="credits_license_name">GNU General Public License v3.0</string>
-    <string name="credits_license_desc">Free, open-source software. You may use, study, share, and improve it</string>
     <string name="credits_donations">Donations</string>
     <string name="credits_donations_desc">Support the project on Ko-fi</string>
     <string name="credits_discord">Discord server</string>
@@ -1049,7 +1046,7 @@
     <string name="time_transfer_warning">WARNING: This action cannot be undone once completed. Create a backup before proceeding. Only songs with at least one registered play are eligible</string>
     <string name="time_transfer_source_song">Source song</string>
     <string name="time_transfer_target_song">Target song</string>
-    <string name="time_transfer_listen_time_label">Listen time: </string>
+    <string name="time_transfer_listen_time_label">Listen time:</string>
     <string name="time_transfer_convert">Convert</string>
     <string name="song_dropdown_more_results">Keep typing to narrow results (%d more)</string>
 

@@ -259,7 +259,7 @@
     <string name="default_links">Buka link yang didukung</string>
     <string name="open_app_settings_error">Tidak dapat membuka pengaturan aplikasi</string>
     <string name="changelog_empty">Tidak ada catatan perubahan</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">Lihat di GitHub</string>
     <string name="current_version">Versi saat ini</string>
@@ -273,7 +273,7 @@
     <string name="view_changelog">Lihat catatan perubahan</string>
     <string name="failed_to_check_updates">Gagal memeriksa pembaruan: %s</string>
     <string name="update_dialog_title_new_version">New version available</string>
-    <string name="update_dialog_version_available">Iride %s is available.</string>
+    <string name="update_dialog_version_available">Mikasa %s is available.</string>
     <string name="update_dialog_experimental_build">This build may be experimental.</string>
     <string name="update_dialog_no_compatible_package">No compatible package found for this build.</string>
     <string name="update_dialog_back">Back</string>
@@ -282,7 +282,7 @@
     <string name="update_action_retry">Retry</string>
     <string name="update_state_downloading_percent">Downloading… %d%%</string>
     <string name="update_state_ready_to_install">Update downloaded — tap to install</string>
-    <string name="update_permission_explanation">To install the update, allow Iride to install apps on the next screen.</string>
+    <string name="update_permission_explanation">To install the update, allow Mikasa to install apps on the next screen.</string>
     <string name="update_action_allow">Allow</string>
     <string name="update_download_started">Update download started</string>
     <string name="update_download_failed">Could not download the update</string>
@@ -475,7 +475,7 @@
     <string name="enable_scrobbling">Aktifkan scrobbling</string>
     <string name="lastfm_now_playing">Kirim Now Playing</string>
     <string name="last_fm_send_likes">Kirim Likes/Unlikes</string>
-    <string name="last_fm_send_likes_description">Love/Unlove lagu di Last.fm saat di-Like/Unlike di Iride</string>
+    <string name="last_fm_send_likes_description">Love/Unlove lagu di Last.fm saat di-Like/Unlike di Mikasa</string>
     <string name="logging_in">Sedang login…</string>
 
     <string name="scrobbling_configuration">Atur Scrobbling</string>
@@ -546,15 +546,15 @@
     <string name="wrapped_total_artists_subtitle">artis unik</string>
     <string name="wrapped_total_songs_title">Anda telah mendengarkan</string>
     <string name="wrapped_total_songs_subtitle">lagu unik</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">saatnya melihat apa yang telah Anda dengarkan</string>
     <string name="wrapped_intro_button">ayo mulai!</string>
-    <string name="wrapped_logo_content_description">Logo Iride</string>
+    <string name="wrapped_logo_content_description">Logo Mikasa</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">WRAPPED ANDA SUDAH SIAP!</string>
     <string name="wrapped_ready_subtitle">Saatnya melihat apa yang Anda sukai sepanjang tahun ini.</string>
     <string name="wrapped_thank_you">Terima kasih telah mendengarkan</string>
-    <string name="wrapped_special_thanks">Terima kasih khusus kepada MO Agamy karena telah membuat Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Tutup wrapped</string>
     <string name="wrapped_playlist_title">Wrapped %s Anda</string>
     <string name="wrapped_create_playlist">Buat playlist</string>
@@ -619,7 +619,7 @@
     <string name="plays">diputar</string>
     <string name="casting_to">Casting ke %s</string>
     <string name="progress_percent">Progres %s%%</string>
-    <string name="listening_to_mikasa">Mendengarkan Iride</string>
+    <string name="listening_to_mikasa">Mendengarkan Mikasa</string>
     <string name="open">Buka</string>
     <string name="failed_to_create_image">Gagal membuat gambar: %s</string>
     <string name="copied_title">Judul Disalin</string>
@@ -638,13 +638,13 @@
     <!-- Widget strings -->
     <string name="album_art">Sampul album</string>
     <string name="no_song_playing">Tidak ada lagu yang sedang diputar</string>
-    <string name="tap_to_open">Ketuk untuk membuka Iride</string>
+    <string name="tap_to_open">Ketuk untuk membuka Mikasa</string>
     <string name="previous">Sebelumnya</string>
     <string name="play_pause">Putar/Jeda</string>
     <string name="next">Selanjutnya</string>
     <string name="like">Suka</string>
     <string name="not_playing">Tidak ada lagu yang diputar</string>
-    <string name="tap_to_play">Ketuk untuk membuka Iride</string>
+    <string name="tap_to_play">Ketuk untuk membuka Mikasa</string>
     <string name="widget_description">Widget pemutar musik dengan kontrol pemutaran</string>
     <string name="turntable_widget_description">Widget musik berbentuk lingkaran dengan kontrol putar dan suka</string>
     <string name="widget_music_player">Pemutar Musik</string>
@@ -810,7 +810,7 @@
     <string name="crash_description">Terjadi kesalahan yang tidak terduga. Silakan bagikan laporan crash untuk membantu kami memperbaiki masalah ini.</string>
     <string name="crash_share_logs">Bagikan log</string>
     <string name="crash_share_title">Bagikan laporan crash</string>
-    <string name="crash_report_subject">Laporan Crash Iride</string>
+    <string name="crash_report_subject">Laporan Crash Mikasa</string>
     <string name="crash_close">Tutup</string>
     <string name="crash_no_log">Tidak ada log crash yang tersedia</string>
 
@@ -875,7 +875,7 @@
     <string name="clear_recognition_history_confirm">Apakah Anda yakin ingin menghapus semua riwayat pengenalan?</string>
     <string name="delete_from_history">Hapus dari riwayat</string>
     <string name="re_listen">Dengarkan ulang</string>
-    <string name="play_on_app">Putar di Iride</string>
+    <string name="play_on_app">Putar di Mikasa</string>
     <string name="qs_tile_music_recognizer">Mengenali Musik</string>
     <string name="recognition_notification_channel_name">Music recognition</string>
     <string name="recognition_notification_channel_desc">Shows a notification while identifying a song from quick settings</string>
@@ -883,7 +883,7 @@
     <string name="recognition_notification_processing">Identifying…</string>
     <string name="recognition_notification_no_match">No match found</string>
     <string name="recognition_notification_failed">Recognition failed</string>
-    <string name="listen_on_mikasa">Listen on Iride</string>
+    <string name="listen_on_mikasa">Listen on Mikasa</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">Petakan Kolom CSV</string>
@@ -917,9 +917,9 @@
     <string name="discord_rpc_preview">Pratinjau Rich Presence</string>
     <string name="discord_presence">Kehadiran</string>
     <string name="discord_connect_description">Masuk dengan Discord untuk membagikan apa yang Anda dengarkan</string>
-    <string name="discord_playing_mikasa">Bermain Iride</string>
-    <string name="discord_watching_mikasa">Menonton Iride</string>
-    <string name="discord_competing_mikasa">Berkompetisi di Iride</string>
+    <string name="discord_playing_mikasa">Bermain Mikasa</string>
+    <string name="discord_watching_mikasa">Menonton Mikasa</string>
+    <string name="discord_competing_mikasa">Berkompetisi di Mikasa</string>
     <string name="discord_activity_name">Nama aktivitas</string>
     <string name="discord_activity_name_description">Nama kustom untuk aktivitas (biarkan kosong untuk default)</string>
     <string name="discord_advanced_mode">Mode lanjutan</string>
@@ -954,13 +954,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Pengembang Utama</string>
-    <string name="about_creator_role">Creator of Iride</string>
+    <string name="about_creator_role">Creator of Mikasa</string>
     <string name="about_release_badge">First release soon</string>
-    <string name="credits_special_thanks">Special thanks</string>
     <string name="credits_collaborator">Kolaborator</string>
     <string name="credits_collaborators_section">Para Kolaborator</string>
-    <string name="credits_license_name">Lisensi Publik Umum GNU v3.0</string>
-    <string name="credits_license_desc">Perangkat lunak gratis dan sumber terbuka. Anda boleh menggunakan, mempelajari, berbagi, dan meningkatkannya.</string>
     <string name="credits_donations">Donations</string>
     <string name="credits_donations_desc">Support the project on Ko-fi</string>
     <string name="credits_discord">Server Discord</string>
@@ -973,7 +970,7 @@
     <string name="like_what_i_do">Suka dengan yang saya lakukan?</string>
     <string name="buy_mo_a_coffee">Belikan saya kopi</string>
     <string name="community_and_info">Komunitas &amp; Info</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Ingin memutar lagu favorit mereka?</string>
     <string name="yeah">Ya</string>
     <string name="stands_with_palestine">Proyek ini berpihak pada Palestina 🇵🇸</string>
@@ -1049,7 +1046,7 @@
     <string name="time_transfer_warning">WARNING: This action cannot be undone once completed. Create a backup before proceeding. Only songs with at least one registered play are eligible</string>
     <string name="time_transfer_source_song">Source song</string>
     <string name="time_transfer_target_song">Target song</string>
-    <string name="time_transfer_listen_time_label">Listen time: </string>
+    <string name="time_transfer_listen_time_label">Listen time:</string>
     <string name="time_transfer_convert">Convert</string>
     <string name="song_dropdown_more_results">Keep typing to narrow results (%d more)</string>
 
@@ -1101,7 +1098,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Compact top bar</string>
     <string name="compact_top_navigation_bar_desc">Home and Library as text on the left, Search and your profile picture as icons on the right. Turn off to go back to the classic bar with every tab spelled out</string>
-    <string name="iride_animations">Iride animations</string>
+    <string name="iride_animations">Mikasa animations</string>
     <string name="iride_animations_desc">Typewriter titles, parallax and entrance transitions. Turn off if the app stutters</string>
     <string name="player_auto_hide_top_panel">Auto-hide return panel</string>
     <string name="player_auto_hide_top_panel_desc">Fades out the top return-to-app panel after 5s idle in the expanded player. Scrolling down brings it back</string>

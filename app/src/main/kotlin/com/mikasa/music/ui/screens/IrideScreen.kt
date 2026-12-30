@@ -248,7 +248,7 @@ fun IrideScreen(
         )
     Box(modifier = Modifier.fillMaxSize()) {
         IridePageFrame(
-            title = "Iride",
+            title = "Mikasa",
             scrollState = rememberScrollState(),
             navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
             modifier = Modifier.fillMaxSize(),

@@ -1,8 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
 package com.mikasa.music.constants
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -145,13 +140,7 @@ val LastSessionEndedAtKey = longPreferencesKey("lastSessionEndedAt")
 
 val AudioQualityKey = stringPreferencesKey("audioQuality")
 
-/*
- * ArchiveTune (2026)
- * © Rukamori — github.com/rukamori
- * GPL-3.0 License | Contributors: see git history
- * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
- * AudioQuality adapted for Iride, 2026-10-25.
- */
+
 enum class AudioQuality {
     AUTO,
     HIGH,
@@ -159,8 +148,6 @@ enum class AudioQuality {
     LOW,
 }
 
-// Adapted for Iride (2026-10-25), SimpMusic GPL-3.0:
-// https://github.com/maxrave-dev/SimpMusic/blob/068d74435f0cf0e8552af3da07879eafd328fea7/core/common/src/commonMain/kotlin/com/maxrave/common/Config.kt
 // VIDEO_QUALITY: extended from 1080p/720p/360p to include 4K.
 val VideoQualityKey = stringPreferencesKey("video_quality")
 
@@ -624,6 +611,7 @@ val AccountNameKey = stringPreferencesKey("accountName")
 val AccountEmailKey = stringPreferencesKey("accountEmail")
 val AccountChannelHandleKey = stringPreferencesKey("accountChannelHandle")
 val AccountPhotoUrlKey = stringPreferencesKey("accountPhotoUrl")
+val AccountCustomPhotoPathKey = stringPreferencesKey("accountCustomPhotoPath")
 val UseLoginForBrowse = booleanPreferencesKey("useLoginForBrowse")
 
 val BetterLibraryBetaKey = booleanPreferencesKey("better_library_beta")

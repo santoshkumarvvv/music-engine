@@ -260,7 +260,7 @@
     <string name="default_links">Desteklenen bağlantıları aç</string>
     <string name="open_app_settings_error">Uygulama ayarları açılamadı</string>
     <string name="changelog_empty">Değişiklik günlüğü mevcut değil</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">GitHub\'da görüntüle</string>
     <string name="current_version">Mevcut sürüm</string>
@@ -274,7 +274,7 @@
     <string name="view_changelog">Değişiklik günlüğünü görüntüle</string>
     <string name="failed_to_check_updates">Güncellemeleri kontrol etme başarısız oldu: %s</string>
     <string name="update_dialog_title_new_version">Yeni sürüm mevcut</string>
-    <string name="update_dialog_version_available">Iride %s kullanılabilir.</string>
+    <string name="update_dialog_version_available">Mikasa %s kullanılabilir.</string>
     <string name="update_dialog_experimental_build">Bu derleme deneysel olabilir.</string>
     <string name="update_dialog_no_compatible_package">Bu derleme için uyumlu paket bulunamadı.</string>
     <string name="update_dialog_back">Geri</string>
@@ -283,7 +283,7 @@
     <string name="update_action_retry">Yeniden dene</string>
     <string name="update_state_downloading_percent">İndiriliyor… %d%%</string>
     <string name="update_state_ready_to_install">Güncelleme indirildi — yüklemek için dokunun</string>
-    <string name="update_permission_explanation">Güncellemeyi yüklemek için bir sonraki ekranda Iride\'nin uygulama yüklemesine izin verin.</string>
+    <string name="update_permission_explanation">Güncellemeyi yüklemek için bir sonraki ekranda Mikasa\'nin uygulama yüklemesine izin verin.</string>
     <string name="update_action_allow">İzin ver</string>
     <string name="update_download_started">Güncelleme indirilmeye başladı</string>
     <string name="update_download_failed">Güncelleme indirilemedi</string>
@@ -477,7 +477,7 @@
     <string name="enable_scrobbling">Scrobbling\'i etkinleştir</string>
     <string name="lastfm_now_playing">Şimdi çalanı gönder</string>
     <string name="last_fm_send_likes">Beğenilenler/Beğenilmeyenleri Gönder</string>
-    <string name="last_fm_send_likes_description">Iride\'te Beğenilen/Beğenilmeyen şarkıları Last.fm\'de de Beğen/Beğenme</string>
+    <string name="last_fm_send_likes_description">Mikasa\'te Beğenilen/Beğenilmeyen şarkıları Last.fm\'de de Beğen/Beğenme</string>
     <string name="logging_in">Giriş yapılıyor…</string>
 
     <string name="scrobbling_configuration">Scrobbling Yapılandırması</string>
@@ -548,15 +548,15 @@
     <string name="wrapped_total_artists_subtitle">benzersiz sanatçılar</string>
     <string name="wrapped_total_songs_title">Şunları dinlediniz</string>
     <string name="wrapped_total_songs_subtitle">benzersiz şarkılar</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">Dinlediklerinize göz atmanın zamanı geldi</string>
     <string name="wrapped_intro_button">hadi başlayalım!</string>
-    <string name="wrapped_logo_content_description">Iride Logosu</string>
+    <string name="wrapped_logo_content_description">Mikasa Logosu</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">ÖZETİNİZ HAZIR!</string>
     <string name="wrapped_ready_subtitle">Bu yıl neleri sevdiğini görme zamanı.</string>
     <string name="wrapped_thank_you">Dinlediğin için teşekkürler</string>
-    <string name="wrapped_special_thanks">Iride\'i oluşturduğu için MO Agamy\'ye özel teşekkürler</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Özeti kapat</string>
     <string name="wrapped_playlist_title">%s Özetin</string>
     <string name="wrapped_create_playlist">Oynatma listesi oluştur</string>
@@ -623,7 +623,7 @@
     <string name="plays">oynatılanlar</string>
     <string name="casting_to">%s cihazına yansıtılıyor</string>
     <string name="progress_percent">İlerleme %s%%</string>
-    <string name="listening_to_mikasa">Iride dinleniyor</string>
+    <string name="listening_to_mikasa">Mikasa dinleniyor</string>
     <string name="open">Aç</string>
     <string name="failed_to_create_image">Görsel oluşturulamadı: %s</string>
     <string name="copied_title">Başlık kopyalandı</string>
@@ -642,13 +642,13 @@
     <!-- Widget strings -->
     <string name="album_art">Albüm kapağı</string>
     <string name="no_song_playing">Oynatılan şarkı yok</string>
-    <string name="tap_to_open">Iride\'i açmak için bas</string>
+    <string name="tap_to_open">Mikasa\'i açmak için bas</string>
     <string name="previous">Bir önceki</string>
     <string name="play_pause">Devam Et/Duraklat</string>
     <string name="next">Bir sonraki</string>
     <string name="like">Beğen</string>
     <string name="not_playing">Herhangi bir şarkı oynatılmıyor</string>
-    <string name="tap_to_play">Iride\'i açmak için tıkla</string>
+    <string name="tap_to_play">Mikasa\'i açmak için tıkla</string>
     <string name="widget_description">Oynatıcı widgetı için arkaplan kontrolcüsü</string>
     <string name="turntable_widget_description">Şarkıyı oynatmak ve değiştirmek yapılmış için dairesel müzik widget\'ı</string>
     <string name="widget_music_player">Müzik oynatıcı</string>
@@ -814,7 +814,7 @@
     <string name="crash_description">Beklenmedik bir hata oluştu. Sorunu çözebilmemiz için lütfen bize oluşan hatayı raporlayın.</string>
     <string name="crash_share_logs">Logları paylaş</string>
     <string name="crash_share_title">Hata raporlarını paylaş</string>
-    <string name="crash_report_subject">Iride Hata Bildirimi</string>
+    <string name="crash_report_subject">Mikasa Hata Bildirimi</string>
     <string name="crash_close">Kapat</string>
     <string name="crash_no_log">Hata logları bulunmamakta</string>
 
@@ -879,7 +879,7 @@
     <string name="clear_recognition_history_confirm">Tüm tanımlama geçmişini silmek istediğinize emin misiniz?</string>
     <string name="delete_from_history">Geçmişten sil</string>
     <string name="re_listen">Yeniden dinle</string>
-    <string name="play_on_app">Iride\'te Oynat</string>
+    <string name="play_on_app">Mikasa\'te Oynat</string>
     <string name="qs_tile_music_recognizer">Müziği Tanı</string>
     <string name="recognition_notification_channel_name">Müzik Tanıma</string>
     <string name="recognition_notification_channel_desc">Hızlı Ayarlar\'dan bir şarkı tanımlanırken bildirim gösterilir</string>
@@ -887,7 +887,7 @@
     <string name="recognition_notification_processing">Tanımlanıyor…</string>
     <string name="recognition_notification_no_match">Eşleşme bulunamadı</string>
     <string name="recognition_notification_failed">Tanıma başarısız oldu</string>
-    <string name="listen_on_mikasa">Iride\'te dinle</string>
+    <string name="listen_on_mikasa">Mikasa\'te dinle</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">CSV Sütunlarını Eşleştir</string>
@@ -921,9 +921,9 @@
     <string name="discord_rpc_preview">Rich Presence Önizlemesi</string>
     <string name="discord_presence">Durum</string>
     <string name="discord_connect_description">Ne dinlediğini paylaşmak için Discord\'a giriş yap</string>
-    <string name="discord_playing_mikasa">Iride oynuyor</string>
-    <string name="discord_watching_mikasa">Iride izliyor</string>
-    <string name="discord_competing_mikasa">Iride\'te yarışıyor</string>
+    <string name="discord_playing_mikasa">Mikasa oynuyor</string>
+    <string name="discord_watching_mikasa">Mikasa izliyor</string>
+    <string name="discord_competing_mikasa">Mikasa\'te yarışıyor</string>
     <string name="discord_activity_name">Etkinlik adı</string>
     <string name="discord_activity_name_description">Etkinlik için özel ad (varsayılan için boş bırakın)</string>
     <string name="discord_advanced_mode">Gelişmiş mod</string>
@@ -958,13 +958,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Baş Geliştirici</string>
-    <string name="about_creator_role">Iride\'nin yaratıcısı</string>
+    <string name="about_creator_role">Mikasa\'nin yaratıcısı</string>
     <string name="about_release_badge">İlk sürüm yakında</string>
-    <string name="credits_special_thanks">Özel teşekkürler</string>
     <string name="credits_collaborator">Katkıda bulunan</string>
     <string name="credits_collaborators_section">Katkıda bulunanlar</string>
-    <string name="credits_license_name">GNU Genel Açık Laynak Lisansı v3.0</string>
-    <string name="credits_license_desc">Ücretsiz, açık kaynaklı yazılım. Kullanabilir, inceleyebilir, paylaşabilir ve geliştirebilirsiniz.</string>
     <string name="credits_donations">Bağışlar</string>
     <string name="credits_donations_desc">Projeyi Ko-fi üzerinde destekleyin</string>
     <string name="credits_discord">Discord Sunucusu</string>
@@ -977,7 +974,7 @@
     <string name="like_what_i_do">Yaptıklarımdan hoşlanıyor musunuz?</string>
     <string name="buy_mo_a_coffee">Bana bir kahve ısmarla</string>
     <string name="community_and_info">Topluluk ve Bilgi</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Onların en sevdiği şarkıyı çalmak ister misin?</string>
     <string name="yeah">Evet</string>
     <string name="stands_with_palestine">Bu proje Filistin\'in yanındadır 🇵🇸</string>
@@ -1107,7 +1104,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Kompakt üst çubuk</string>
     <string name="compact_top_navigation_bar_desc">Solda Ana Sayfa ve Kitaplık metin olarak, sağda Ara ve profil fotoğrafınız simge olarak. Her sekmenin adının yazılı olduğu klasik çubuğa dönmek için kapatın</string>
-    <string name="iride_animations">Iride animasyonları</string>
+    <string name="iride_animations">Mikasa animasyonları</string>
     <string name="iride_animations_desc">Daktilo usulü başlıklar, paralaks ve giriş geçişleri. Uygulama takılırsa kapatın</string>
     <string name="player_auto_hide_top_panel">Dönüş panelini otomatik gizle</string>
     <string name="player_auto_hide_top_panel_desc">Genişletilmiş oynatıcıda 5 sn boşta kalınca üstteki uygulamaya dönüş panelini soldurur. Aşağı kaydırmak geri getirir</string>

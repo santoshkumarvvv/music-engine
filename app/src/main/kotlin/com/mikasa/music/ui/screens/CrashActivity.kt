@@ -1,4 +1,3 @@
-/** Mikasa Project (C) 2026 Licensed under GPL-3.0 | See git history for contributors */
 package com.mikasa.music.ui.screens
 
 import android.content.ClipData
@@ -81,7 +80,7 @@ class CrashActivity : ComponentActivity() {
     private fun copyCrashLog(crashLog: String) {
         try {
             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Iride crash log", crashLog))
+            clipboard.setPrimaryClip(ClipData.newPlainText("Mikasa crash log", crashLog))
             Toast.makeText(this, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {}
     }

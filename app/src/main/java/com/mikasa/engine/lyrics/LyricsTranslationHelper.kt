@@ -1,8 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
 package com.mikasa.engine.lyrics
 
 import android.content.Context
@@ -278,7 +273,6 @@ object LyricsTranslationHelper {
                     val archiveProvider = archiveAiProvider(provider)
                     val result =
                         if (archiveProvider != null) {
-                            // ArchiveTune's shared API path also powers model tests in settings.
                             val requestParameters = context.dataStore.data.first()[AiRequestParametersKey].orEmpty()
                             val config = AiServiceConfig(archiveProvider, apiKey, baseUrl, model, requestParameters)
                             val extraPrompt = buildString {

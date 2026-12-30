@@ -1,8 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
 package com.mikasa.music.utils
 
 import android.content.ContentValues
@@ -46,7 +41,7 @@ class CrashHandler private constructor(
 
     private fun saveCrashReportToFile(report: String) {
         try {
-            val fileName = "iride-crash-${System.currentTimeMillis()}.txt"
+            val fileName = "mikasa-crash-${System.currentTimeMillis()}.txt"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)

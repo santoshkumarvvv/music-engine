@@ -259,7 +259,7 @@
     <string name="default_links">対応のリンクを開く</string>
     <string name="open_app_settings_error">アプリの設定を開けませんでした</string>
     <string name="changelog_empty">変更履歴はありません</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">GitHubを開く</string>
     <string name="current_version">バージョン</string>
@@ -273,7 +273,7 @@
     <string name="view_changelog">変更履歴を表示</string>
     <string name="failed_to_check_updates">アップデートの確認に失敗しました: %s</string>
     <string name="update_dialog_title_new_version">新しいバージョンがあります</string>
-    <string name="update_dialog_version_available">Iride %s が利用可能です。</string>
+    <string name="update_dialog_version_available">Mikasa %s が利用可能です。</string>
     <string name="update_dialog_experimental_build">このビルドは実験的なものである可能性があります。</string>
     <string name="update_dialog_no_compatible_package">このビルドに対応する互換パッケージが見つかりませんでした。</string>
     <string name="update_dialog_back">戻る</string>
@@ -282,7 +282,7 @@
     <string name="update_action_retry">再試行</string>
     <string name="update_state_downloading_percent">ダウンロード中… %d%%</string>
     <string name="update_state_ready_to_install">更新をダウンロードしました。タップしてインストール</string>
-    <string name="update_permission_explanation">更新をインストールするには、次の画面で Iride によるアプリのインストールを許可してください。</string>
+    <string name="update_permission_explanation">更新をインストールするには、次の画面で Mikasa によるアプリのインストールを許可してください。</string>
     <string name="update_action_allow">許可</string>
     <string name="update_download_started">更新のダウンロードを開始しました</string>
     <string name="update_download_failed">更新をダウンロードできませんでした</string>
@@ -474,7 +474,7 @@
     <string name="enable_scrobbling">再生履歴を送信</string>
     <string name="lastfm_now_playing">再生中の曲を反映する</string>
     <string name="last_fm_send_likes">高評価/低評価を反映する</string>
-    <string name="last_fm_send_likes_description">Irideで曲に高評価/低評価をつけると、Last.fmでもラブ/アンラブされます</string>
+    <string name="last_fm_send_likes_description">Mikasaで曲に高評価/低評価をつけると、Last.fmでもラブ/アンラブされます</string>
     <string name="logging_in">ログインしています…</string>
 
     <string name="scrobbling_configuration">再生履歴の設定</string>
@@ -545,15 +545,15 @@
     <string name="wrapped_total_artists_subtitle">ユニークなアーティスト数</string>
     <string name="wrapped_total_songs_title">再生した</string>
     <string name="wrapped_total_songs_subtitle">ユニークな曲数</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">これまでに聴いてきた音楽を振り返りましょう</string>
     <string name="wrapped_intro_button">さあ、始めよう！</string>
-    <string name="wrapped_logo_content_description">Irideロゴ</string>
+    <string name="wrapped_logo_content_description">Mikasaロゴ</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">あなたのWrappedが完成しました！</string>
     <string name="wrapped_ready_subtitle">今年あなたが夢中になった音楽を見てみましょう。</string>
     <string name="wrapped_thank_you">聴いてくれてありがとう</string>
-    <string name="wrapped_special_thanks">Irideを制作したMO Agamyに特別な感謝を</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Wrappedを閉じる</string>
     <string name="wrapped_playlist_title">あなたの%sWrapped</string>
     <string name="wrapped_create_playlist">プレイリストを作成</string>
@@ -618,7 +618,7 @@
     <string name="plays">回再生</string>
     <string name="casting_to">%sにキャスト中</string>
     <string name="progress_percent">進行状況：%s%%</string>
-    <string name="listening_to_mikasa">Irideで再生中</string>
+    <string name="listening_to_mikasa">Mikasaで再生中</string>
     <string name="open">開く</string>
     <string name="failed_to_create_image">画像の作成に失敗しました：%s</string>
     <string name="copied_title">タイトルをコピーしました</string>
@@ -637,13 +637,13 @@
     <!-- Widget strings -->
     <string name="album_art">アルバムアート</string>
     <string name="no_song_playing">再生中の曲はありません</string>
-    <string name="tap_to_open">タップしてIrideを開く</string>
+    <string name="tap_to_open">タップしてMikasaを開く</string>
     <string name="previous">前へ</string>
     <string name="play_pause">再生/停止</string>
     <string name="next">次へ</string>
     <string name="like">高評価</string>
     <string name="not_playing">再生していません</string>
-    <string name="tap_to_play">タップしてIrideを開く</string>
+    <string name="tap_to_play">タップしてMikasaを開く</string>
     <string name="widget_description">再生コントロール付きのウィジェット</string>
     <string name="turntable_widget_description">再生と高評価の操作ができる円形のウィジェット</string>
     <string name="widget_music_player">音楽プレーヤー</string>
@@ -809,7 +809,7 @@
     <string name="crash_description">予期しないエラーが発生しました。問題の解決に役立てるため、クラッシュレポートを共有してください。</string>
     <string name="crash_share_logs">クラッシュログを共有</string>
     <string name="crash_share_title">クラッシュレポートを共有</string>
-    <string name="crash_report_subject">Irideのクラッシュレポート</string>
+    <string name="crash_report_subject">Mikasaのクラッシュレポート</string>
     <string name="crash_close">閉じる</string>
     <string name="crash_no_log">クラッシュログがありません</string>
 
@@ -874,7 +874,7 @@
     <string name="clear_recognition_history_confirm">認識履歴をすべて削除しますか？</string>
     <string name="delete_from_history">履歴から削除</string>
     <string name="re_listen">もう一度聴く</string>
-    <string name="play_on_app">Irideで再生</string>
+    <string name="play_on_app">Mikasaで再生</string>
     <string name="qs_tile_music_recognizer">楽曲を認識</string>
     <string name="recognition_notification_channel_name">楽曲認識</string>
     <string name="recognition_notification_channel_desc">クイック設定から曲を認識中に通知を表示します</string>
@@ -882,7 +882,7 @@
     <string name="recognition_notification_processing">認識中...</string>
     <string name="recognition_notification_no_match">一致する曲が見つかりませんでした</string>
     <string name="recognition_notification_failed">認識に失敗しました</string>
-    <string name="listen_on_mikasa">Irideで聴く</string>
+    <string name="listen_on_mikasa">Mikasaで聴く</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">CSV列の対応設定</string>
@@ -916,9 +916,9 @@
     <string name="discord_rpc_preview">再生状況のプレビュー</string>
     <string name="discord_presence">プレゼンス</string>
     <string name="discord_connect_description">Discordにサインインして、再生中の内容を共有しよう</string>
-    <string name="discord_playing_mikasa">Irideで再生中</string>
-    <string name="discord_watching_mikasa">Irideで視聴中</string>
-    <string name="discord_competing_mikasa">Irideで大会に参加中</string>
+    <string name="discord_playing_mikasa">Mikasaで再生中</string>
+    <string name="discord_watching_mikasa">Mikasaで視聴中</string>
+    <string name="discord_competing_mikasa">Mikasaで大会に参加中</string>
     <string name="discord_activity_name">アクティビティ名</string>
     <string name="discord_activity_name_description">アクティビティのカスタム名（空欄の場合はデフォルトを使用）</string>
     <string name="discord_advanced_mode">詳細設定</string>
@@ -953,13 +953,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">主任開発者</string>
-    <string name="about_creator_role">Iride のクリエイター</string>
+    <string name="about_creator_role">Mikasa のクリエイター</string>
     <string name="about_release_badge">初回リリースはもうすぐ</string>
-    <string name="credits_special_thanks">スペシャルサンクス</string>
     <string name="credits_collaborator">共同開発者</string>
     <string name="credits_collaborators_section">共同開発者</string>
-    <string name="credits_license_name">GNU一般公衆ライセンス v3.0</string>
-    <string name="credits_license_desc">無料でオープンソースのソフトウェアで、使用、学習、共有、改良が可能です。</string>
     <string name="credits_donations">寄付</string>
     <string name="credits_donations_desc">Ko-fi でプロジェクトを支援できます</string>
     <string name="credits_discord">Discordサーバー</string>
@@ -972,7 +969,7 @@
     <string name="like_what_i_do">私の活動を気に入ってもらえましたか？</string>
     <string name="buy_mo_a_coffee">コーヒーをおごる</string>
     <string name="community_and_info">コミュニティと情報</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">お気に入りの曲を再生しますか？</string>
     <string name="yeah">はい</string>
     <string name="stands_with_palestine">このプロジェクトはパレスチナを支持しています 🇵🇸</string>
@@ -1100,7 +1097,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">コンパクトな上部バー</string>
     <string name="compact_top_navigation_bar_desc">左側にホームとライブラリのテキスト、右側に検索とプロフィール画像のアイコンを表示します。オフにすると、すべてのタブ名が表示される従来のバーに戻ります</string>
-    <string name="iride_animations">Iride のアニメーション</string>
+    <string name="iride_animations">Mikasa のアニメーション</string>
     <string name="iride_animations_desc">タイプライター風タイトル、パララックス、表示時のトランジション。アプリがカクつく場合はオフにしてください</string>
     <string name="player_auto_hide_top_panel">戻るパネルを自動的に隠す</string>
     <string name="player_auto_hide_top_panel_desc">展開したプレーヤーで5秒間操作がないと、上部のアプリに戻るパネルをフェードアウトします。下にスクロールすると再度表示されます</string>

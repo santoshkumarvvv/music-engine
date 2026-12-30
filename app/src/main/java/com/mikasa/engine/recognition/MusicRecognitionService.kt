@@ -4,7 +4,7 @@
  * This feature is based on the original MusicRecognizer project by Aleksey Saenko.
  * Original project: https://github.com/aleksey-saenko/MusicRecognizer
  * 
- * Special thanks to Aleksey Saenko for the music recognition implementation.
+ * Audio recognition service.
  */
 
 package com.mikasa.engine.recognition

@@ -121,7 +121,7 @@ internal suspend fun renderReverieImage(context: Context, recap: ReverieRecap, i
 
 internal suspend fun writeReverieImage(context: Context, month: String, image: Bitmap): Uri = withContext(Dispatchers.IO) {
     val folder = File(context.cacheDir, "reverie").apply { check(isDirectory || mkdirs()) }
-    val file = File(folder, "Iride-$month-${UUID.randomUUID()}.png")
+    val file = File(folder, "Mikasa-$month-${UUID.randomUUID()}.png")
     try {
         file.outputStream().buffered().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

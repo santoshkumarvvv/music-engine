@@ -2,8 +2,6 @@
 <resources>
     <string name="mp3_comments_view_replies">Mostra risposte</string>
     <string name="mp3_comments_more_replies">Altre risposte</string>
-    <string name="credits_simpmusic_adaptations">SimpMusic contributors · artist motion artwork, comments and listening room adaptations</string>
-    <string name="credits_archivetune_adaptations">© Rukamori and ArchiveTune contributors · AI integration and audio quality selection</string>
     <string name="mp3_listen_together_buffering">Waiting for %1$s…</string>
     <string name="audio_quality_highest">Highest · YT Music Premium</string>
     <string name="audio_quality_highest_description">Uses the highest quality offered by your signed-in account. Premium audio requires an active YouTube Music subscription; otherwise the best available stream is used.</string>

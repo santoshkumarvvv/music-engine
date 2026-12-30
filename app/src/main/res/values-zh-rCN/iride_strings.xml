@@ -259,7 +259,7 @@
     <string name="default_links">打开支持的链接</string>
     <string name="open_app_settings_error">无法打开应用设置</string>
     <string name="changelog_empty">暂无更新日志</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">在 GitHub 上查看</string>
     <string name="current_version">当前版本</string>
@@ -273,7 +273,7 @@
     <string name="view_changelog">查看更新日志</string>
     <string name="failed_to_check_updates">无法检查更新：%s</string>
     <string name="update_dialog_title_new_version">New version available</string>
-    <string name="update_dialog_version_available">Iride %s is available.</string>
+    <string name="update_dialog_version_available">Mikasa %s is available.</string>
     <string name="update_dialog_experimental_build">This build may be experimental.</string>
     <string name="update_dialog_no_compatible_package">No compatible package found for this build.</string>
     <string name="update_dialog_back">Back</string>
@@ -282,7 +282,7 @@
     <string name="update_action_retry">Retry</string>
     <string name="update_state_downloading_percent">Downloading… %d%%</string>
     <string name="update_state_ready_to_install">Update downloaded — tap to install</string>
-    <string name="update_permission_explanation">To install the update, allow Iride to install apps on the next screen.</string>
+    <string name="update_permission_explanation">To install the update, allow Mikasa to install apps on the next screen.</string>
     <string name="update_action_allow">Allow</string>
     <string name="update_download_started">Update download started</string>
     <string name="update_download_failed">Could not download the update</string>
@@ -474,7 +474,7 @@
     <string name="enable_scrobbling">启用记录</string>
     <string name="lastfm_now_playing">发送“正在播放”状态</string>
     <string name="last_fm_send_likes">同步喜欢和取消喜欢</string>
-    <string name="last_fm_send_likes_description">在 Iride 中对歌曲点赞或取消点赞时，Last.fm 中的喜欢或取消喜欢歌曲会同步更新</string>
+    <string name="last_fm_send_likes_description">在 Mikasa 中对歌曲点赞或取消点赞时，Last.fm 中的喜欢或取消喜欢歌曲会同步更新</string>
     <string name="logging_in">正在登录…</string>
 
     <string name="scrobbling_configuration">音乐记录配置</string>
@@ -545,15 +545,15 @@
     <string name="wrapped_total_artists_subtitle">独特的音乐人！</string>
     <string name="wrapped_total_songs_title">您已听了</string>
     <string name="wrapped_total_songs_subtitle">独特的歌曲！</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">是时候回顾这一年都在听什么了…</string>
     <string name="wrapped_intro_button">让我们开始吧！</string>
-    <string name="wrapped_logo_content_description">Iride 徽标</string>
+    <string name="wrapped_logo_content_description">Mikasa 徽标</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">您的年度总结已准备好！</string>
     <string name="wrapped_ready_subtitle">是时候回顾这一年最喜欢什么了…</string>
     <string name="wrapped_thank_you">感谢您的收听！</string>
-    <string name="wrapped_special_thanks">特别感谢 MO Agamy 创建了 Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">关闭年度总结</string>
     <string name="wrapped_playlist_title">您的 %s 年度总结</string>
     <string name="wrapped_create_playlist">创建播放列表</string>
@@ -618,7 +618,7 @@
     <string name="plays">播放量</string>
     <string name="casting_to">转换为 %s</string>
     <string name="progress_percent">进度 %s%%</string>
-    <string name="listening_to_mikasa">收听 Iride</string>
+    <string name="listening_to_mikasa">收听 Mikasa</string>
     <string name="open">打开</string>
     <string name="failed_to_create_image">无法创建图片：%s</string>
     <string name="copied_title">标题已复制</string>
@@ -637,13 +637,13 @@
     <!-- Widget strings -->
     <string name="album_art">专辑封面</string>
     <string name="no_song_playing">没有音乐正在播放</string>
-    <string name="tap_to_open">点击打开 Iride</string>
+    <string name="tap_to_open">点击打开 Mikasa</string>
     <string name="previous">上一曲</string>
     <string name="play_pause">播放/暂停</string>
     <string name="next">下一曲</string>
     <string name="like">喜欢</string>
     <string name="not_playing">未在播放歌曲</string>
-    <string name="tap_to_play">点击打开 Iride</string>
+    <string name="tap_to_play">点击打开 Mikasa</string>
     <string name="widget_description">有播放控制的音乐播放器微件</string>
     <string name="turntable_widget_description">带有播放和点赞控制按钮的播放控件</string>
     <string name="widget_music_player">播放器</string>
@@ -809,7 +809,7 @@
     <string name="crash_description">发生意外错误，请分享崩溃报告以帮助我们解决问题</string>
     <string name="crash_share_logs">分享日志</string>
     <string name="crash_share_title">分享崩溃报告</string>
-    <string name="crash_report_subject">Iride 崩溃报告</string>
+    <string name="crash_report_subject">Mikasa 崩溃报告</string>
     <string name="crash_close">关闭</string>
     <string name="crash_no_log">没有可用的崩溃日志</string>
 
@@ -874,7 +874,7 @@
     <string name="clear_recognition_history_confirm">确定要清除所有识别历史吗？</string>
     <string name="delete_from_history">从历史中删除</string>
     <string name="re_listen">重听</string>
-    <string name="play_on_app">在 Iride 上播放</string>
+    <string name="play_on_app">在 Mikasa 上播放</string>
     <string name="qs_tile_music_recognizer">识别音乐</string>
     <string name="recognition_notification_channel_name">音乐识别</string>
     <string name="recognition_notification_channel_desc">从快捷设置中识别歌曲时显示通知</string>
@@ -882,7 +882,7 @@
     <string name="recognition_notification_processing">正在识别…</string>
     <string name="recognition_notification_no_match">未找到匹配</string>
     <string name="recognition_notification_failed">识别失败</string>
-    <string name="listen_on_mikasa">在 Iride 上听</string>
+    <string name="listen_on_mikasa">在 Mikasa 上听</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">映射 CSV 列</string>
@@ -916,9 +916,9 @@
     <string name="discord_rpc_preview">Rich Presence 预览</string>
     <string name="discord_presence">在场</string>
     <string name="discord_connect_description">使用 Discord 登录来分享你正在收听的内容</string>
-    <string name="discord_playing_mikasa">播放 Iride</string>
-    <string name="discord_watching_mikasa">观看Iride</string>
-    <string name="discord_competing_mikasa">参与Iride评选</string>
+    <string name="discord_playing_mikasa">播放 Mikasa</string>
+    <string name="discord_watching_mikasa">观看Mikasa</string>
+    <string name="discord_competing_mikasa">参与Mikasa评选</string>
     <string name="discord_activity_name">活动名称</string>
     <string name="discord_activity_name_description">活动的自定义名称，留空则使用默认值</string>
     <string name="discord_advanced_mode">高级模式</string>
@@ -953,13 +953,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">首席开发者</string>
-    <string name="about_creator_role">Creator of Iride</string>
+    <string name="about_creator_role">Creator of Mikasa</string>
     <string name="about_release_badge">First release soon</string>
-    <string name="credits_special_thanks">Special thanks</string>
     <string name="credits_collaborator">协作者</string>
     <string name="credits_collaborators_section">协作者</string>
-    <string name="credits_license_name">GNU General Public License v3.0</string>
-    <string name="credits_license_desc">自由开源软件。您可以使用、研究、分享和改进它</string>
     <string name="credits_donations">Donations</string>
     <string name="credits_donations_desc">Support the project on Ko-fi</string>
     <string name="credits_discord">Discord 服务器</string>
@@ -972,7 +969,7 @@
     <string name="like_what_i_do">喜欢我的作品？</string>
     <string name="buy_mo_a_coffee">请我喝杯咖啡！</string>
     <string name="community_and_info">社区与信息</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">想播放他们最喜欢的歌曲吗？</string>
     <string name="yeah">是的！</string>
     <string name="stands_with_palestine">本项目声援巴勒斯坦 🇵🇸</string>
@@ -1100,7 +1097,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Compact top bar</string>
     <string name="compact_top_navigation_bar_desc">Home and Library as text on the left, Search and your profile picture as icons on the right. Turn off to go back to the classic bar with every tab spelled out</string>
-    <string name="iride_animations">Iride animations</string>
+    <string name="iride_animations">Mikasa animations</string>
     <string name="iride_animations_desc">Typewriter titles, parallax and entrance transitions. Turn off if the app stutters</string>
     <string name="player_auto_hide_top_panel">Auto-hide return panel</string>
     <string name="player_auto_hide_top_panel_desc">Fades out the top return-to-app panel after 5s idle in the expanded player. Scrolling down brings it back</string>

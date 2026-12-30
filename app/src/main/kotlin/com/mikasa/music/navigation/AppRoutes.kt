@@ -1,16 +1,8 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
 package com.mikasa.music.navigation
 
 import android.net.Uri
 
-/**
- * Canonical route contract adapted from Mikasa shared domain logic/navigation/AppRoutes
- * covering both primary UI routes (com.mikasa.music.ui.screens) and all 14
- * engine UI routes (com.mikasa.engine.ui.screens).
- */
+
 object AppRoutes {
     const val HOME = "home"
     const val EXPLORE = "explore"
@@ -33,6 +25,29 @@ object AppRoutes {
     const val SETTINGS_ANDROID_AUTO = "settings/android_auto"
     const val SETTINGS_UPDATER = "settings/updater"
     const val SETTINGS_ABOUT = "settings/about"
+    const val SETTINGS_PROFILE_PHOTO = "settings/profile_photo"
+    const val SETTINGS_CONTENT_DESIGN_TEST = "settings/content/design-test"
+    const val SETTINGS_CONTENT_ROMANIZATION = "settings/content/romanization"
+    const val SETTINGS_INTEGRATIONS_DISCORD = "settings/integrations/discord"
+    const val SETTINGS_INTEGRATIONS_LASTFM = "settings/integrations/lastfm"
+    const val SETTINGS_INTEGRATIONS_LISTEN_TOGETHER = "settings/integrations/listen_together"
+    const val SETTINGS_DISCORD_LOGIN = "settings/discord/login"
+    const val LOGIN = "login"
+    const val MUSIC_IMPORT = "music_import"
+    const val APPLE_MUSIC_IMPORT = "apple_music_import"
+    const val SPOTIFY_IMPORT = "spotify_import"
+    const val DAILY_CHARTS = "daily_charts"
+    const val LISTEN_TOGETHER_FROM_TOPBAR = "listen_together_from_topbar"
+    const val RECOGNITION_HISTORY = "recognition_history"
+    const val LIBRARY_PLAYLISTS = "library_playlists"
+    const val LIBRARY_SONGS = "library_songs"
+    const val LIBRARY_SONGS_LOCAL = "library_songs_local"
+    const val LIBRARY_ALBUMS = "library_albums"
+    const val LIBRARY_ARTISTS = "library_artists"
+    const val LIBRARY_PLAYLISTS_OFFLINE = "library_playlists_offline"
+    const val LIBRARY_SONGS_OFFLINE = "library_songs_offline"
+    const val LIBRARY_ALBUMS_OFFLINE = "library_albums_offline"
+    const val LIBRARY_ARTISTS_OFFLINE = "library_artists_offline"
     const val HISTORY = "history"
     const val STATS = "stats"
     const val WRAPPED = "wrapped"

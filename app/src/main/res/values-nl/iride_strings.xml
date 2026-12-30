@@ -260,7 +260,7 @@
     <string name="default_links">Open ondersteunde links</string>
     <string name="open_app_settings_error">Kon app instellingen niet openen</string>
     <string name="changelog_empty">Geen wijzigingslogboeken beschikbaar</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">Bekijken op GitHub</string>
     <string name="current_version">Huidige versie</string>
@@ -274,7 +274,7 @@
     <string name="view_changelog">Wijzigingslogboek bekijken</string>
     <string name="failed_to_check_updates">Controleren op updates mislukt: %s</string>
     <string name="update_dialog_title_new_version">Nieuwe versie beschikbaar</string>
-    <string name="update_dialog_version_available">Iride %s is beschikbaar.</string>
+    <string name="update_dialog_version_available">Mikasa %s is beschikbaar.</string>
     <string name="update_dialog_experimental_build">Deze build kan experimenteel zijn.</string>
     <string name="update_dialog_no_compatible_package">Er is geen compatibel pakket gevonden voor deze build.</string>
     <string name="update_dialog_back">Terug</string>
@@ -283,7 +283,7 @@
     <string name="update_action_retry">Opnieuw proberen</string>
     <string name="update_state_downloading_percent">Downloaden… %d%%</string>
     <string name="update_state_ready_to_install">Update gedownload — tik om te installeren</string>
-    <string name="update_permission_explanation">Om de update te installeren, geef je Iride op het volgende scherm toestemming om apps te installeren.</string>
+    <string name="update_permission_explanation">Om de update te installeren, geef je Mikasa op het volgende scherm toestemming om apps te installeren.</string>
     <string name="update_action_allow">Toestaan</string>
     <string name="update_download_started">Download van update gestart</string>
     <string name="update_download_failed">Kon de update niet downloaden</string>
@@ -477,7 +477,7 @@
     <string name="enable_scrobbling">Scrobbling aanzetten</string>
     <string name="lastfm_now_playing">Now Playing-status verzenden</string>
     <string name="last_fm_send_likes">Gelikete en niet-gelikete nummers synchroniseren</string>
-    <string name="last_fm_send_likes_description">Markeer nummers op Last.fm als geliked of niet-geliked wanneer je ze in Iride leuk of niet leuk vindt</string>
+    <string name="last_fm_send_likes_description">Markeer nummers op Last.fm als geliked of niet-geliked wanneer je ze in Mikasa leuk of niet leuk vindt</string>
     <string name="logging_in">Inloggen…</string>
 
     <string name="scrobbling_configuration">Scrobbling Configuratie</string>
@@ -548,15 +548,15 @@
     <string name="wrapped_total_artists_subtitle">unieke artiesten!</string>
     <string name="wrapped_total_songs_title">Je hebt geluisterd naar</string>
     <string name="wrapped_total_songs_subtitle">unieke nummers!</string>
-    <string name="wrapped_intro_title">IRIDE</string>
+    <string name="wrapped_intro_title">MIKASA</string>
     <string name="wrapped_intro_subtitle">het is tijd om te zien waarnaar je dit hele jaar hebt geluisterd…</string>
     <string name="wrapped_intro_button">laten we gaan!</string>
-    <string name="wrapped_logo_content_description">Iride-logo</string>
+    <string name="wrapped_logo_content_description">Mikasa-logo</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">JE WRAPPED IS KLAAR!</string>
     <string name="wrapped_ready_subtitle">Tijd om te zien wat je dit hele jaar geweldig vond…</string>
     <string name="wrapped_thank_you">Bedankt voor het luisteren!</string>
-    <string name="wrapped_special_thanks">Speciale dank aan MO Agamy voor het maken van Iride</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Wrapped sluiten</string>
     <string name="wrapped_playlist_title">Jouw Wrapped van %s</string>
     <string name="wrapped_create_playlist">Afspeellijst maken</string>
@@ -623,7 +623,7 @@
     <string name="plays">keer afgespeeld</string>
     <string name="casting_to">Casten naar %s</string>
     <string name="progress_percent">Vooruitgang %s%%</string>
-    <string name="listening_to_mikasa">Luistert naar Iride</string>
+    <string name="listening_to_mikasa">Luistert naar Mikasa</string>
     <string name="open">Openen</string>
     <string name="failed_to_create_image">Aanmaken van afbeelding mislukt: %s</string>
     <string name="copied_title">Titel gekopieerd</string>
@@ -642,13 +642,13 @@
     <!-- Widget strings -->
     <string name="album_art">Albumhoes</string>
     <string name="no_song_playing">Er speelt geen nummer</string>
-    <string name="tap_to_open">Tik om Iride te openen</string>
+    <string name="tap_to_open">Tik om Mikasa te openen</string>
     <string name="previous">Vorige</string>
     <string name="play_pause">Afspelen/Pauzeer</string>
     <string name="next">Volgende</string>
     <string name="like">Leuk</string>
     <string name="not_playing">Er speelt geen nummer</string>
-    <string name="tap_to_play">Tik om Iride te openen</string>
+    <string name="tap_to_play">Tik om Mikasa te openen</string>
     <string name="widget_description">Muziekspeler-widget met afspeelbediening</string>
     <string name="turntable_widget_description">Ronde muziekwidget met bediening voor afspelen en leuk vinden</string>
     <string name="widget_music_player">Muziekspeler</string>
@@ -814,7 +814,7 @@
     <string name="crash_description">Er is een onverwachte fout opgetreden. Deel het crashrapport om ons te helpen het probleem op te lossen</string>
     <string name="crash_share_logs">Logboeken delen</string>
     <string name="crash_share_title">Crashrapport delen</string>
-    <string name="crash_report_subject">Iride-crashrapport</string>
+    <string name="crash_report_subject">Mikasa-crashrapport</string>
     <string name="crash_close">Sluiten</string>
     <string name="crash_no_log">Geen crashlogboek beschikbaar</string>
 
@@ -879,7 +879,7 @@
     <string name="clear_recognition_history_confirm">Weet je zeker dat je alle herkenningsgeschiedenis wilt wissen?</string>
     <string name="delete_from_history">Verwijderen uit geschiedenis</string>
     <string name="re_listen">Opnieuw beluisteren</string>
-    <string name="play_on_app">Afspelen in Iride</string>
+    <string name="play_on_app">Afspelen in Mikasa</string>
     <string name="qs_tile_music_recognizer">Muziek herkennen</string>
     <string name="recognition_notification_channel_name">Muziekherkenning</string>
     <string name="recognition_notification_channel_desc">Toont een melding tijdens het identificeren van een nummer via snelle instellingen</string>
@@ -887,7 +887,7 @@
     <string name="recognition_notification_processing">Identificeren…</string>
     <string name="recognition_notification_no_match">Geen overeenkomst gevonden</string>
     <string name="recognition_notification_failed">Herkenning mislukt</string>
-    <string name="listen_on_mikasa">Beluisteren in Iride</string>
+    <string name="listen_on_mikasa">Beluisteren in Mikasa</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">CSV-kolommen koppelen</string>
@@ -921,9 +921,9 @@
     <string name="discord_rpc_preview">Rich Presence-voorbeeld</string>
     <string name="discord_presence">Aanwezigheid</string>
     <string name="discord_connect_description">Meld je aan met Discord om te delen wat je aan het luisteren bent</string>
-    <string name="discord_playing_mikasa">Speelt Iride</string>
-    <string name="discord_watching_mikasa">Kijkt naar Iride</string>
-    <string name="discord_competing_mikasa">Doet mee aan Iride</string>
+    <string name="discord_playing_mikasa">Speelt Mikasa</string>
+    <string name="discord_watching_mikasa">Kijkt naar Mikasa</string>
+    <string name="discord_competing_mikasa">Doet mee aan Mikasa</string>
     <string name="discord_activity_name">Activiteitsnaam</string>
     <string name="discord_activity_name_description">Aangepaste naam voor de activiteit. Laat leeg om de standaardnaam te gebruiken</string>
     <string name="discord_advanced_mode">Geavanceerde modus</string>
@@ -958,13 +958,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">Hoofdontwikkelaar</string>
-    <string name="about_creator_role">Maker van Iride</string>
+    <string name="about_creator_role">Maker van Mikasa</string>
     <string name="about_release_badge">Eerste release binnenkort</string>
-    <string name="credits_special_thanks">Speciale dank</string>
     <string name="credits_collaborator">Medewerker</string>
     <string name="credits_collaborators_section">Medewerkers</string>
-    <string name="credits_license_name">GNU General Public License v3.0</string>
-    <string name="credits_license_desc">Vrije opensourcesoftware. Je mag het gebruiken, bestuderen, delen en verbeteren</string>
     <string name="credits_donations">Donaties</string>
     <string name="credits_donations_desc">Steun het project op Ko-fi</string>
     <string name="credits_discord">Discord-server</string>
@@ -977,7 +974,7 @@
     <string name="like_what_i_do">Waardeer je wat ik doe?</string>
     <string name="buy_mo_a_coffee">Trakteer me op een koffie!</string>
     <string name="community_and_info">Community &amp; Info</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">Wil je zijn of haar favoriete nummer afspelen?</string>
     <string name="yeah">Ja!</string>
     <string name="stands_with_palestine">Dit project staat achter Palestina 🇵🇸</string>
@@ -1107,7 +1104,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">Compacte bovenbalk</string>
     <string name="compact_top_navigation_bar_desc">Start en Bibliotheek als tekst links, Zoeken en je profielfoto als pictogrammen rechts. Schakel uit om terug te keren naar de klassieke balk waarin elk tabblad volledig wordt weergegeven</string>
-    <string name="iride_animations">Iride-animaties</string>
+    <string name="iride_animations">Mikasa-animaties</string>
     <string name="iride_animations_desc">Typmachine-titels, parallax en overgangen bij het openen. Schakel uit als de app hapert</string>
     <string name="player_auto_hide_top_panel">Terugpaneel automatisch verbergen</string>
     <string name="player_auto_hide_top_panel_desc">Laat het bovenste terug-naar-app-paneel vervagen na 5 s inactiviteit in de uitgeklapte speler. Scroll omlaag om het weer te tonen</string>

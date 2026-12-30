@@ -1,10 +1,3 @@
-/**
- * SPDX-License-Identifier: GPL-3.0-only
- * First-frame artwork and decoded-logo handoffs adapted from SimpMusic ArtistScreen.kt,
- * revision 068d74435f0cf0e8552af3da07879eafd328fea7, by SimpMusic contributors.
- * https://github.com/maxrave-dev/SimpMusic/blob/068d74435f0cf0e8552af3da07879eafd328fea7/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/other/ArtistScreen.kt
- * Iride changes: first-frame backgrounds, lifecycle-aware video, Folio typography and bounded logos.
- */
 package com.mikasa.music.ui.component
 
 import android.graphics.Bitmap

@@ -1,11 +1,6 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
 package com.mikasa.music.ui.screens
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.runtime.Composable
 import androidx.navigation.NamedNavArgument
@@ -17,11 +12,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.mikasa.music.ui.component.LocalAnimatedVisibilityScope
 import com.mikasa.music.ui.component.CollectionExpansionPage
 import com.mikasa.music.ui.component.LocalCollectionSourceEntry
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -29,8 +22,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.navArgument
-import com.mikasa.music.constants.DarkModeKey
+import androidx.compose.runtime.getValue
 import com.mikasa.music.constants.PureBlackKey
+import com.mikasa.music.navigation.AppRoutes
 import com.mikasa.music.repository.ChartPlaylistIdentity
 import com.mikasa.music.ui.component.IrideArtistPageSurface
 import com.mikasa.music.ui.screens.artist.ArtistAlbumsScreen
@@ -60,14 +54,13 @@ import com.mikasa.music.ui.screens.settings.AndroidAutoSettings
 import com.mikasa.music.ui.screens.settings.BackupAndRestore
 import com.mikasa.music.ui.screens.settings.ContentSettings
 import com.mikasa.music.ui.screens.settings.DesignTestScreen
-import com.mikasa.music.ui.screens.settings.DarkMode
-import com.mikasa.music.ui.theme.ForceDarkTheme
 import com.mikasa.music.ui.screens.settings.DiscordLoginScreen
 import com.mikasa.music.ui.screens.settings.InterfaceSettings
 import com.mikasa.music.ui.screens.settings.PlayerSettings
 import com.mikasa.music.ui.screens.settings.MyAccountScreen
 import com.mikasa.music.ui.screens.settings.NotesScreen
 import com.mikasa.music.ui.screens.settings.PrivacySettings
+import com.mikasa.music.ui.screens.settings.ProfilePhotoScreen
 import com.mikasa.music.ui.screens.settings.RomanizationSettings
 import com.mikasa.music.ui.screens.settings.SettingsScreen
 import com.mikasa.music.ui.screens.settings.TileNavigationPanel
@@ -83,7 +76,6 @@ import com.mikasa.music.ui.screens.settings.integrations.ListenTogetherSettings
 import com.mikasa.music.ui.screens.wrapped.WrappedScreen
 import com.mikasa.music.ui.screens.GenresScreen
 import com.mikasa.music.ui.screens.IrideScreen
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import kotlinx.coroutines.delay
 
@@ -95,7 +87,7 @@ fun NavGraphBuilder.NavigationBuilder(
     activity: Activity,
     snackbarHostState: SnackbarHostState,
 ) {
-    portraitComposable("onboarding") {
+    portraitComposable(AppRoutes.ONBOARDING) {
         OnboardingScreen(navController = navController)
     }
 
@@ -129,11 +121,11 @@ fun NavGraphBuilder.NavigationBuilder(
         ListenTogetherScreen(navController, showTopBar = false)
     }
 
-    portraitComposable(route = "listen_together_from_topbar") {
+    portraitComposable(route = AppRoutes.LISTEN_TOGETHER_FROM_TOPBAR) {
         ListenTogetherScreen(navController, showTopBar = true)
     }
 
-    portraitComposable("history") { HistoryScreen(navController) }
+    portraitComposable(AppRoutes.HISTORY) { HistoryScreen(navController) }
     // Redirect restored navigation state from the retired News tab.
     portraitComposable("new_releases") {
         LaunchedEffect(Unit) {
@@ -185,7 +177,7 @@ fun NavGraphBuilder.NavigationBuilder(
     portraitComposable("mood_and_genres") { MoodAndGenresScreen(navController) }
     portraitComposable("genres_screen") { GenresScreen(navController = navController) }
     portraitComposable("rock_module") { RockModuleScreen(navController = navController) }
-    portraitComposable("account") { AccountScreen(navController) }
+    portraitComposable(AppRoutes.ACCOUNT) { AccountScreen(navController) }
 
     portraitComposable(
         route = "browse/{browseId}",
@@ -276,7 +268,7 @@ fun NavGraphBuilder.NavigationBuilder(
         }
     }
 
-    portraitComposable("daily_charts") {
+    portraitComposable(AppRoutes.DAILY_CHARTS) {
         DailyChartsWorldScreen(navController)
     }
 
@@ -374,95 +366,98 @@ fun NavGraphBuilder.NavigationBuilder(
         )
     }
 
-    portraitComposable("settings") {
+    portraitComposable(AppRoutes.SETTINGS) {
         SettingsScreen(navController, latestVersionName, activity, snackbarHostState)
     }
 
-    portraitComposable("settings/my_account") {
+    portraitComposable(AppRoutes.SETTINGS_MY_ACCOUNT) {
         MyAccountScreen(navController)
     }
 
-    portraitComposable("music_import") {
+    portraitComposable(AppRoutes.MUSIC_IMPORT) {
         MusicImportScreen(navController)
     }
 
-    portraitComposable("apple_music_import") {
+    portraitComposable(AppRoutes.APPLE_MUSIC_IMPORT) {
         AppleMusicImportScreen(navController)
     }
 
-    portraitComposable("settings/interface") {
+    portraitComposable(AppRoutes.SETTINGS_INTERFACE) {
         InterfaceSettings(navController, activity)
     }
 
-    portraitComposable("settings/content") {
+    portraitComposable(AppRoutes.SETTINGS_CONTENT) {
         ContentSettings(navController)
     }
 
-    portraitComposable("settings/content/design-test") {
+    portraitComposable(AppRoutes.SETTINGS_CONTENT_DESIGN_TEST) {
         DesignTestScreen(navController)
     }
 
-    portraitComposable("settings/content/romanization") {
+    portraitComposable(AppRoutes.SETTINGS_CONTENT_ROMANIZATION) {
         RomanizationSettings(navController)
     }
 
-    portraitComposable("settings/ai") {
+    portraitComposable(AppRoutes.SETTINGS_AI) {
         AiSettings(navController)
     }
 
-    portraitComposable("settings/player") {
+    portraitComposable(AppRoutes.SETTINGS_PLAYER) {
         PlayerSettings(navController)
     }
 
-    portraitComposable("settings/storage") {
+    portraitComposable(AppRoutes.SETTINGS_STORAGE) {
         StorageSettings(navController)
     }
 
-    portraitComposable("settings/privacy") {
+    portraitComposable(AppRoutes.SETTINGS_PRIVACY) {
         PrivacySettings(navController)
     }
 
-    portraitComposable("settings/backup_restore") {
+    portraitComposable(AppRoutes.SETTINGS_BACKUP_RESTORE) {
         BackupAndRestore(navController)
     }
 
-    portraitComposable("settings/integrations") {
+    portraitComposable(AppRoutes.SETTINGS_INTEGRATIONS) {
         IntegrationScreen(navController)
     }
 
-    portraitComposable("settings/integrations/discord") {
+    portraitComposable(AppRoutes.SETTINGS_INTEGRATIONS_DISCORD) {
         DiscordSettings(navController, snackbarHostState)
     }
 
-    portraitComposable("settings/integrations/lastfm") {
+    portraitComposable(AppRoutes.SETTINGS_INTEGRATIONS_LASTFM) {
         LastFMSettings(navController)
     }
 
-    portraitComposable(route = "settings/integrations/listen_together") {
+    portraitComposable(route = AppRoutes.SETTINGS_INTEGRATIONS_LISTEN_TOGETHER) {
         ListenTogetherSettings(navController)
     }
 
-    portraitComposable("settings/discord/login") {
+    portraitComposable(AppRoutes.SETTINGS_DISCORD_LOGIN) {
         DiscordLoginScreen(navController)
     }
 
-    portraitComposable("settings/updater") {
+    portraitComposable(AppRoutes.SETTINGS_UPDATER) {
         UpdaterScreen(navController)
     }
 
-    portraitComposable("settings/about") {
+    portraitComposable(AppRoutes.SETTINGS_ABOUT)
+    portraitComposable(AppRoutes.SETTINGS_PROFILE_PHOTO) {
+        ProfilePhotoScreen(navController)
+    } {
         AboutScreen(navController)
     }
 
-    portraitComposable("settings/equalizer") {
+    portraitComposable(AppRoutes.SETTINGS_EQUALIZER) {
         EqEditorScreen(navController)
     }
 
-    portraitComposable("login") {
+    portraitComposable(AppRoutes.LOGIN) {
         LoginScreen(navController)
     }
 
-    portraitComposable("wrapped") {
+    portraitComposable(AppRoutes.WRAPPED) {
         WrappedScreen(navController)
     }
 
@@ -473,43 +468,43 @@ fun NavGraphBuilder.NavigationBuilder(
         RecognitionScreen(navController, it.arguments?.getBoolean("autoStart") ?: false)
     }
 
-    portraitComposable("recognition_history") {
+    portraitComposable(AppRoutes.RECOGNITION_HISTORY) {
         RecognitionHistoryScreen(navController)
     }
 
-    portraitComposable("settings/android_auto") {
+    portraitComposable(AppRoutes.SETTINGS_ANDROID_AUTO) {
         AndroidAutoSettings(navController, scrollBehavior)
     }
 
-    portraitComposable("spotify_import") {
+    portraitComposable(AppRoutes.SPOTIFY_IMPORT) {
         SpotifyImportScreen(navController = navController)
     }
 
-    portraitComposable("library_playlists") {
+    portraitComposable(AppRoutes.LIBRARY_PLAYLISTS) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.PLAYLISTS)
     }
-    portraitComposable("library_songs") {
+    portraitComposable(AppRoutes.LIBRARY_SONGS) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.SONGS)
     }
-    portraitComposable("library_songs_local") {
+    portraitComposable(AppRoutes.LIBRARY_SONGS_LOCAL) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.LOCAL_SONGS)
     }
-    portraitComposable("library_albums") {
+    portraitComposable(AppRoutes.LIBRARY_ALBUMS) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.ALBUMS)
     }
-    portraitComposable("library_artists") {
+    portraitComposable(AppRoutes.LIBRARY_ARTISTS) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.ARTISTS)
     }
-    portraitComposable("library_playlists_offline") {
+    portraitComposable(AppRoutes.LIBRARY_PLAYLISTS_OFFLINE) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.PLAYLISTS, initialOffline = true)
     }
-    portraitComposable("library_songs_offline") {
+    portraitComposable(AppRoutes.LIBRARY_SONGS_OFFLINE) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.SONGS, initialOffline = true)
     }
-    portraitComposable("library_albums_offline") {
+    portraitComposable(AppRoutes.LIBRARY_ALBUMS_OFFLINE) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.ALBUMS, initialOffline = true)
     }
-    portraitComposable("library_artists_offline") {
+    portraitComposable(AppRoutes.LIBRARY_ARTISTS_OFFLINE) {
         LibraryScreen(navController = navController, initialCategory = LibraryCategory.ARTISTS, initialOffline = true)
     }
     registerEngineRoutes(navController = navController)

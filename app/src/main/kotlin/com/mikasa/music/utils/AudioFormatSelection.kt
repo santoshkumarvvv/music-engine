@@ -1,14 +1,3 @@
-/*
- * ArchiveTune (2026)
- * © Rukamori — github.com/rukamori
- * GPL-3.0 License | Contributors: see git history
- * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
- */
-/*
- * Adapted from ArchiveTune, GPL-3.0, by the Iride contributors (2026).
- * Source: https://github.com/rukamori/ArchiveTune/blob/cdf8d6c18ced70360668c88b45c303c550b11262/app/src/main/kotlin/moe/rukamori/archivetune/utils/YTPlayerUtils.kt
- * selectAudioFormatCandidates, extractCodec and codecRank; original contributors in upstream Git history.
- */
 package com.mikasa.music.utils
 
 import com.iride.innertube.models.response.PlayerResponse

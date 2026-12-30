@@ -69,12 +69,10 @@
     <string name="settings_update_ready">Update ready to install</string>
     <string name="settings_about_title">About Mikasa</string>
     <string name="settings_about_subtitle">Version %1$s • Pure OLED Dark</string>
-    <string name="settings_about_license">GPL-3.0 License</string>
     <string name="settings_about_license_desc">Free and open-source software</string>
     <string name="settings_about_repo">GitHub Repository</string>
     <string name="settings_about_repo_desc">github.com/santoshkumarvvv/music-engine</string>
     <string name="mikasa_repo_url">https://github.com/santoshkumarvvv/music-engine</string>
-    <string name="mikasa_license_url">https://www.gnu.org/licenses/gpl-3.0.en.html</string>
     <string name="update_dialog_title_available">Update Available</string>
     <string name="update_dialog_title_downloading">Downloading Update</string>
     <string name="update_dialog_title_verifying">Verifying Package</string>

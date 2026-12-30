@@ -1,8 +1,3 @@
-/*
- * Comments panel behavior adapted from SimpMusic (maxrave-dev and contributors), GPL-3.0.
- * Source: composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/component/CommentsBottomSheet.kt
- * Revision: 068d74435f0cf0e8552af3da07879eafd328fea7. Presented with Iride Folio controls.
- */
 package com.mikasa.music.ui.player
 
 

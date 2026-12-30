@@ -87,7 +87,7 @@
     <string name="crop_album_art">앨범 아트 자르기</string>
     <string name="crop_album_art_desc">비디오 축소판을 자르기 위해 정사각형 종횡비에서의 힘</string>
 
-    <string name="already_in_playlist">이미 재생목록에 있음: </string>
+    <string name="already_in_playlist">이미 재생목록에 있음:</string>
 
         <plurals name="n_time">
         <item quantity="other">%d회</item>
@@ -259,7 +259,7 @@
     <string name="default_links">지원되는 링크 열기</string>
     <string name="open_app_settings_error">앱 설정을 열 수 없습니다</string>
     <string name="changelog_empty">사용 가능한 변경 로그가 없습니다</string>
-    <string name="github_releases_url">https://github.com/IrideGroup/Iride/releases</string>
+    <string name="github_releases_url">https://github.com/santoshkumarvvv/music-engine/releases</string>
     <string name="list_bullet">•</string>
     <string name="view_on_github">GitHub에서 보기</string>
     <string name="current_version">현재 버전</string>
@@ -273,7 +273,7 @@
     <string name="view_changelog">변경 로그 보기</string>
     <string name="failed_to_check_updates">업데이트를 확인하지 못했습니다: %s</string>
     <string name="update_dialog_title_new_version">새 버전 사용 가능</string>
-    <string name="update_dialog_version_available">Iride %s 버전을 사용할 수 있습니다.</string>
+    <string name="update_dialog_version_available">Mikasa %s 버전을 사용할 수 있습니다.</string>
     <string name="update_dialog_experimental_build">이 빌드는 실험적일 수 있습니다.</string>
     <string name="update_dialog_no_compatible_package">이 빌드와 호환되는 패키지를 찾을 수 없습니다.</string>
     <string name="update_dialog_back">뒤로</string>
@@ -282,7 +282,7 @@
     <string name="update_action_retry">다시 시도</string>
     <string name="update_state_downloading_percent">다운로드 중… %d%%</string>
     <string name="update_state_ready_to_install">업데이트 다운로드 완료 — 탭하여 설치</string>
-    <string name="update_permission_explanation">업데이트를 설치하려면 다음 화면에서 Iride가 앱을 설치하도록 허용하세요.</string>
+    <string name="update_permission_explanation">업데이트를 설치하려면 다음 화면에서 Mikasa가 앱을 설치하도록 허용하세요.</string>
     <string name="update_action_allow">허용</string>
     <string name="update_download_started">업데이트 다운로드가 시작되었습니다</string>
     <string name="update_download_failed">업데이트를 다운로드할 수 없습니다</string>
@@ -549,12 +549,12 @@
     <string name="wrapped_intro_title">메트로리스트</string>
     <string name="wrapped_intro_subtitle">당신이 듣고있는 것을 볼 시간입니다</string>
     <string name="wrapped_intro_button">시작하기!</string>
-    <string name="wrapped_logo_content_description">Iride 로고</string>
+    <string name="wrapped_logo_content_description">Mikasa 로고</string>
     <string name="wrapped_year">2025</string>
     <string name="wrapped_ready_title">나만의 WRAPPED가 준비되었습니다!</string>
     <string name="wrapped_ready_subtitle">올해 사랑하는 것을 볼 시간.</string>
     <string name="wrapped_thank_you">들어주셔서 감사합니다!</string>
-    <string name="wrapped_special_thanks">Iride를 만들기위한 MO Agamy의 특별한 감사</string>
+    <string name="wrapped_special_thanks">Thank you for listening on Mikasa</string>
     <string name="wrapped_close">Wrapped 닫기</string>
     <string name="wrapped_playlist_title">나의 %s Wrapped</string>
     <string name="wrapped_create_playlist">재생목록 만들기</string>
@@ -621,7 +621,7 @@
     <string name="plays">재생</string>
     <string name="casting_to">%s에 전송 중</string>
     <string name="progress_percent">진행률 %s%%</string>
-    <string name="listening_to_mikasa">Iride 듣는 중</string>
+    <string name="listening_to_mikasa">Mikasa 듣는 중</string>
     <string name="open">열기</string>
     <string name="failed_to_create_image">이미지를 만들지 못했습니다: %s</string>
     <string name="copied_title">제목 복사됨</string>
@@ -640,13 +640,13 @@
     <!-- Widget strings -->
     <string name="album_art">앨범 아트</string>
     <string name="no_song_playing">재생 중인 곡이 없습니다</string>
-    <string name="tap_to_open">탭하여 Iride 열기</string>
+    <string name="tap_to_open">탭하여 Mikasa 열기</string>
     <string name="previous">이전</string>
     <string name="play_pause">재생/일시중지</string>
     <string name="next">다음</string>
     <string name="like">좋아요</string>
     <string name="not_playing">재생 중인 곡이 없습니다</string>
-    <string name="tap_to_play">탭하여 Iride 열기</string>
+    <string name="tap_to_play">탭하여 Mikasa 열기</string>
     <string name="widget_description">재생 컨트롤을 사용하는 음악 플레이어 위젯</string>
     <string name="turntable_widget_description">놀이와 같은 컨트롤과 원형 음악 위젯</string>
     <string name="widget_music_player">음악 플레이어</string>
@@ -812,7 +812,7 @@
     <string name="crash_description">annexpected 오류가 발생했습니다. 충분한 재무에 대한 충돌 담당자가 포함되어 있습니다.</string>
     <string name="crash_share_logs">로그 공유</string>
     <string name="crash_share_title">비정상 종료 보고서 공유</string>
-    <string name="crash_report_subject">Iride 비정상 종료 보고서</string>
+    <string name="crash_report_subject">Mikasa 비정상 종료 보고서</string>
     <string name="crash_close">닫기</string>
     <string name="crash_no_log">사용 가능한 비정상 종료 로그가 없습니다</string>
 
@@ -877,7 +877,7 @@
     <string name="clear_recognition_history_confirm">무기 내역에 대한 분명히 나아 졌습니까?</string>
     <string name="delete_from_history">기록에서 삭제</string>
     <string name="re_listen">다시 듣기</string>
-    <string name="play_on_app">Iride에서 재생</string>
+    <string name="play_on_app">Mikasa에서 재생</string>
     <string name="qs_tile_music_recognizer">음악 인식</string>
     <string name="recognition_notification_channel_name">음악 인식</string>
     <string name="recognition_notification_channel_desc">빠른 설정에서 곡을 식별하는 동안 알림을 표시합니다</string>
@@ -885,7 +885,7 @@
     <string name="recognition_notification_processing">식별 중…</string>
     <string name="recognition_notification_no_match">일치하는 결과 없음</string>
     <string name="recognition_notification_failed">인식 실패</string>
-    <string name="listen_on_mikasa">Iride에서 듣기</string>
+    <string name="listen_on_mikasa">Mikasa에서 듣기</string>
 
     <!-- CSV Import Strings -->
     <string name="map_csv_columns">CSV 열 매핑</string>
@@ -919,9 +919,9 @@
     <string name="discord_rpc_preview">Rich Presence 미리보기</string>
     <string name="discord_presence">프레즌스</string>
     <string name="discord_connect_description">당신이 듣고있는 것을 공유 할 Discord에 로그인</string>
-    <string name="discord_playing_mikasa">Iride 플레이 중</string>
-    <string name="discord_watching_mikasa">Iride 시청 중</string>
-    <string name="discord_competing_mikasa">Iride에서 경쟁 중</string>
+    <string name="discord_playing_mikasa">Mikasa 플레이 중</string>
+    <string name="discord_watching_mikasa">Mikasa 시청 중</string>
+    <string name="discord_competing_mikasa">Mikasa에서 경쟁 중</string>
     <string name="discord_activity_name">활동 이름</string>
     <string name="discord_activity_name_description">활동의 사용자 정의 이름 (기본값으로 empetty를 남겨주세요)</string>
     <string name="discord_advanced_mode">고급 모드</string>
@@ -956,13 +956,10 @@
 
     <!-- Credits / About Screen -->
     <string name="credits_lead_developer">리드 개발자</string>
-    <string name="about_creator_role">Iride의 제작자</string>
+    <string name="about_creator_role">Mikasa의 제작자</string>
     <string name="about_release_badge">첫 출시 임박</string>
-    <string name="credits_special_thanks">특별 감사</string>
     <string name="credits_collaborator">협력자</string>
     <string name="credits_collaborators_section">협력자</string>
-    <string name="credits_license_name">GNU General Public License v3.0</string>
-    <string name="credits_license_desc">무료, 오픈 소스 소프트웨어. 당신은 그것을, 공부, 공유하고 흠뻑 똑같이 사용할 수 있습니다.</string>
     <string name="credits_donations">기부</string>
     <string name="credits_donations_desc">Ko-fi에서 프로젝트 지원하기</string>
     <string name="credits_discord">Discord 서버</string>
@@ -975,7 +972,7 @@
     <string name="like_what_i_do">제 작업이 마음에 드시나요?</string>
     <string name="buy_mo_a_coffee">커피 한 잔 후원해 주세요!</string>
     <string name="community_and_info">커뮤니티 &amp; 정보</string>
-    <string name="mikasa_brand_name">IRIDE</string>
+    <string name="mikasa_brand_name">MIKASA</string>
     <string name="wanna_play_favorite_song">최애 곡을 재생할까요?</string>
     <string name="yeah">네!</string>
     <string name="stands_with_palestine">이 프로젝트는 팔레스타인과 함께합니다 🇵🇸</string>
@@ -1103,7 +1100,7 @@
     <!-- News screen -->
     <string name="compact_top_navigation_bar">간결한 상단 바</string>
     <string name="compact_top_navigation_bar_desc">왼쪽에는 홈과 라이브러리가 텍스트로, 오른쪽에는 검색과 프로필 사진이 아이콘으로 표시됩니다. 끄면 모든 탭이 표시되는 기존 바로 되돌아갑니다</string>
-    <string name="iride_animations">Iride 애니메이션</string>
+    <string name="iride_animations">Mikasa 애니메이션</string>
     <string name="iride_animations_desc">타자기 효과 제목, 패럴랙스 및 등장 전환입니다. 앱이 버벅거리면 끄세요</string>
     <string name="player_auto_hide_top_panel">복귀 패널 자동 숨기기</string>
     <string name="player_auto_hide_top_panel_desc">펼친 플레이어에서 5초간 활동이 없으면 상단의 앱 복귀 패널이 서서히 사라집니다. 아래로 스크롤하면 다시 나타납니다</string>

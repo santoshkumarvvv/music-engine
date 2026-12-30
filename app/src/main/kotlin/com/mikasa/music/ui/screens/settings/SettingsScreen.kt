@@ -1,8 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
 package com.mikasa.music.ui.screens.settings
 
 import android.app.Activity
@@ -94,6 +89,7 @@ import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.AccountChannelHandleKey
+import com.mikasa.music.constants.AccountCustomPhotoPathKey
 import com.mikasa.music.constants.AccountEmailKey
 import com.mikasa.music.constants.AccountNameKey
 import com.mikasa.music.constants.AccountPhotoUrlKey
@@ -173,6 +169,7 @@ fun SettingsScreen(
     val isLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
     val (accountNamePref, _) = rememberPreference(AccountNameKey, "")
     val (accountPhotoUrlPref, _) = rememberPreference(AccountPhotoUrlKey, "")
+    val (customAccountPhotoPath, _) = rememberPreference(AccountCustomPhotoPathKey, "")
 
     val homeViewModel: HomeViewModel = hiltViewModel()
     val accountNameFlow by homeViewModel.accountName.collectAsState()
@@ -182,11 +179,12 @@ fun SettingsScreen(
     val accountDisplayName = accountName.takeIf { it.isNotBlank() }
         ?: accountChannelHandle.takeIf { it.isNotEmpty() }
         ?: accountEmail.takeIf { it.isNotEmpty() }
-    val accountImageUrl: String? = if (isLoggedIn) {
-        accountImageUrlFlow ?: accountPhotoUrlPref.takeIf { it.isNotEmpty() }
-    } else {
-        null
-    }
+    val accountImageUrl: String? = customAccountPhotoPath.takeIf { it.isNotEmpty() }
+        ?: if (isLoggedIn) {
+            accountImageUrlFlow ?: accountPhotoUrlPref.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
 
     val (audioQuality, _) = rememberEnumPreference(AudioQualityKey, defaultValue = AudioQuality.AUTO)
     val (maxSongCacheSize, _) = rememberPreference(MaxSongCacheSizeKey, defaultValue = 1024)

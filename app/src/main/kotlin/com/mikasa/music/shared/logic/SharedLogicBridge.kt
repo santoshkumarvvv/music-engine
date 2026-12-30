@@ -1,7 +1,3 @@
-/**
- * Mikasa Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
 package com.mikasa.music.shared.logic
 
 import android.content.Context
@@ -38,11 +34,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-/**
- * Unified domain policies & live InnerTubeEngine conversion bridges adapted from
- * Mikasa shared domain logic (HomeSectionOrder, ExplorePresentationPolicy, OnboardingPageFlow,
- * SearchSuggestionRanking, ChartDirectoryEngine, LyricsProviderOrderPolicy, LibraryOrdering).
- */
+
 object SharedLogicBridge {
 
     enum class LyricsTierPriority(val rank: Int) {

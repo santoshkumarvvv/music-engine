@@ -1,8 +1,3 @@
-/**
- * Iride Project (C) 2026
- * Licensed under GPL-3.0 | See git history for contributors
- */
-
 package com.mikasa.music.utils
 
 import android.app.DownloadManager
@@ -57,11 +52,11 @@ object UpdateDownloader {
         cancelPendingDownload(context, downloadManager)
 
         getUpdateDirectory(context).listFiles()?.forEach { it.delete() }
-        val destination = File(getUpdateDirectory(context), "Iride-${versionName}.apk")
+        val destination = File(getUpdateDirectory(context), "Mikasa-${versionName}.apk")
 
         val request =
             DownloadManager.Request(downloadUrl.toUri())
-                .setTitle("Iride $versionName")
+                .setTitle("Mikasa $versionName")
                 .setDescription(context.getString(R.string.update_download_notification_description))
                 .setMimeType(APK_MIME_TYPE)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -151,7 +146,7 @@ object UpdateDownloader {
             ?.maxByOrNull { it.lastModified() }
 
     private fun extractVersionFromFileName(fileName: String): String? =
-        Regex("^Iride-(.+?)\\.apk$").find(fileName)?.groupValues?.getOrNull(1)
+        Regex("^Mikasa-(.+?)\\.apk$").find(fileName)?.groupValues?.getOrNull(1)
 
     private fun mapFailureReason(context: Context, reason: Int): String? =
         when (reason) {
