@@ -173,10 +173,12 @@ internal fun rememberLivePlaylistActions(
         onToggleBookmark = {
             if (!saving) {
                 saving = true
-                val write = database.query { saveLivePlaylist(id, title, songs, thumbnailUrl, toggle = true) }
-                scope.launch {
-                    write.join()
-                    saving = false
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        database.saveLivePlaylist(id, title, songs, thumbnailUrl, toggle = true)
+                    } finally {
+                        saving = false
+                    }
                 }
             }
         },

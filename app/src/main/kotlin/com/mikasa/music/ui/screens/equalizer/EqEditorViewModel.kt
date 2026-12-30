@@ -9,7 +9,7 @@ import com.mikasa.music.di.ApplicationScope
 import com.mikasa.music.eq.data.EQPreset
 import com.mikasa.music.eq.data.EQProfileRepository
 import com.mikasa.music.eq.data.ParametricEQBand
-import com.mikasa.music.eq.data.SavedEQProfile
+import com.mikasa.music.shared.logic.eq.SavedEQProfile
 import com.mikasa.music.shared.logic.eq.EqEditorProfilePolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope

@@ -56,10 +56,10 @@ private val GENRE_TAG_BLACKLIST = setOf(
 )
 
 @Serializable
-private data class ITunesSearchResponse(val results: List<ITunesTrack> = emptyList())
+private data class SharedSharedITunesSearchResponse(val results: List<SharedSharedITunesTrack> = emptyList())
 
 @Serializable
-private data class ITunesTrack(val primaryGenreName: String? = null)
+private data class SharedSharedITunesTrack(val primaryGenreName: String? = null)
 
 /** Platform-neutral genre cache, source selection, canonicalization and iTunes lookup. */
 class SharedGenreProvider(
@@ -88,7 +88,7 @@ class SharedGenreProvider(
         ioScope.launch {
             while (true) {
                 delay(3_000)
-                if (dirty.compareAndSet(= true, update = false)) {
+                if (dirty.compareAndSet(expect = true, update = false)) {
                     persistCache()
                     persistOrderCache()
                 }
@@ -174,7 +174,7 @@ class SharedGenreProvider(
             parameter("entity", "song")
             parameter("limit", 1)
         }.bodyAsText()
-        json.decodeFromString<ITunesSearchResponse>(body)
+        json.decodeFromString<SharedITunesSearchResponse>(body)
             .results.firstOrNull()?.primaryGenreName?.let(::canonicalizeGenre)
     } catch (cancelled: CancellationException) {
         throw cancelled

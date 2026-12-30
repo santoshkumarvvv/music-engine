@@ -9,7 +9,6 @@ import com.iride.innertube.models.YTItem
 import com.mikasa.music.utils.decomposeUnicode
 
 object SearchDiscovery {
-    fun cleanTitle(title: String): String = title.replace(Regex("\\s*[\\[(](?:official (?:(?:music|visual|lyric) )?(?:video|audio)|official lyrics?|lyrics?|visuali[sz]er|audio)[\\])]"), "").trim()
     const val MAX_SONGS = 40
     const val MAX_RECOMMENDATIONS = 20
     const val MAX_ARTISTS = 12

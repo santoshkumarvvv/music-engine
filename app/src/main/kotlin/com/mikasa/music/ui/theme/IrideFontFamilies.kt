@@ -26,6 +26,6 @@ object IrideFontFamilies {
     val Anton: FontFamily = FontFamily(Font(R.font.anton))
     val Display: FontFamily get() = Satoshi
     val Body: FontFamily get() = DmSans
-    val Mono: FontFamily get() = IBMPlexMonoFontFamily
+    val Mono: FontFamily get() = DmSans
     val Bold: FontFamily get() = Satoshi
 }

@@ -2721,7 +2721,7 @@ private fun HomeScreenContent(
                                                 subtitle =
                                                     stringResource(
                                                         R.string
-                                                            .home_iride_feature_stats_description
+                                                            .home_mikasa_feature_stats_description
                                                     ),
                                                 iconRes = R.drawable.stats,
                                                 onClick = { navController.navigate(AppRoutes.Stats) },
@@ -2736,7 +2736,7 @@ private fun HomeScreenContent(
                                                 subtitle =
                                                     stringResource(
                                                         R.string
-                                                            .home_iride_feature_spotify_description
+                                                            .home_mikasa_feature_spotify_description
                                                     ),
                                                 iconRes = R.drawable.playlist_add,
                                                 onClick = {

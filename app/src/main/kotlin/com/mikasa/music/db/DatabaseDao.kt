@@ -149,6 +149,7 @@ interface DatabaseDao {
             }
 
         SongSortType.PLAY_TIME -> songsByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> songsByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -199,6 +200,7 @@ interface DatabaseDao {
             }
 
         SongSortType.PLAY_TIME -> likedSongsByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> likedSongsByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -262,6 +264,7 @@ interface DatabaseDao {
             }
 
         SongSortType.PLAY_TIME -> starredSongsByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> starredSongsByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -987,6 +990,7 @@ interface DatabaseDao {
             ArtistSortType.NAME -> artistsByNameAsc()
             ArtistSortType.SONG_COUNT -> artistsBySongCountAsc()
             ArtistSortType.PLAY_TIME -> artistsByPlayTimeAsc()
+            ArtistSortType.RECENTLY_PLAYED -> artistsByPlayTimeAsc()
         }.map { artists ->
             artists
                 .filter { it.artist.isYouTubeArtist || it.artist.isLocal } // TODO: add ui to filter by local or remote or something idk
@@ -999,6 +1003,7 @@ interface DatabaseDao {
             ArtistSortType.NAME -> artistsBookmarkedByNameAsc()
             ArtistSortType.SONG_COUNT -> artistsBookmarkedBySongCountAsc()
             ArtistSortType.PLAY_TIME -> artistsBookmarkedByPlayTimeAsc()
+            ArtistSortType.RECENTLY_PLAYED -> artistsBookmarkedByPlayTimeAsc()
         }.map { artists ->
             artists
                 .filter { it.artist.isYouTubeArtist || it.artist.isLocal } // TODO: add ui to filter by local or remote or something idk
@@ -1388,6 +1393,7 @@ interface DatabaseDao {
         }
 
         SongSortType.PLAY_TIME -> downloadedSongsByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> downloadedSongsByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -1520,6 +1526,7 @@ interface DatabaseDao {
             }
 
         SongSortType.PLAY_TIME -> uploadedSongsByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> uploadedSongsByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -1570,6 +1577,7 @@ interface DatabaseDao {
             }
 
         SongSortType.PLAY_TIME -> podcastEpisodesByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> podcastEpisodesByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -1616,6 +1624,7 @@ interface DatabaseDao {
                 })
             }
         SongSortType.PLAY_TIME -> savedPodcastEpisodesByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> savedPodcastEpisodesByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     fun downloadedPodcastEpisodes(
@@ -1638,6 +1647,7 @@ interface DatabaseDao {
                 })
             }
         SongSortType.PLAY_TIME -> downloadedPodcastEpisodesByPlayTimeAsc()
+        SongSortType.RECENTLY_PLAYED -> downloadedPodcastEpisodesByPlayTimeAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -2391,6 +2401,18 @@ interface DatabaseDao {
 
     @Query("UPDATE album SET releaseDate = :releaseDate, releaseDateSource = :releaseDateSource WHERE id = :albumId AND releaseDate IS :previousReleaseDate")
     fun updateAlbumReleaseDate(albumId: String, releaseDate: String, releaseDateSource: String?, previousReleaseDate: String?)
+
+    @Query("UPDATE album SET releaseDate = :releaseDate, releaseDateSource = :releaseDateSource WHERE id = :albumId AND releaseDate IS :previousReleaseDate AND releaseDateSource IS :previousReleaseDateSource AND year IS :previousYear")
+    fun updateAlbumReleaseDate(
+        albumId: String,
+        releaseDate: String,
+        releaseDateSource: String?,
+        previousReleaseDate: String?,
+        previousReleaseDateSource: String?,
+        previousYear: Int?,
+    )
+
+    fun getSongByIdShared(songId: String): Song? = getSongByIdBlocking(songId)
 }
 private fun AlbumPage.toSongMediaMetadata(): List<MediaMetadata> = songs.map { song ->
     val metadata = song.toMediaMetadata()

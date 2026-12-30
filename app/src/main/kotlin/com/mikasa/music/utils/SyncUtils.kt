@@ -737,7 +737,7 @@ class SyncUtils @Inject constructor(
     private fun getAllUserTables(): List<String> {
         val tables = mutableListOf<String>()
         try {
-            database.supportDatabase.query(
+            database.openHelper.writableDatabase.query(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             ).use { cursor ->
                 while (cursor.moveToNext()) {
@@ -752,7 +752,7 @@ class SyncUtils @Inject constructor(
 
     private suspend fun safeDeleteTable(tableName: String) {
         try {
-            database.raw(androidx.room3.RoomRawQuery(sql = "DELETE FROM $tableName", onBindStatement = {}))
+            database.openHelper.writableDatabase.execSQL("DELETE FROM $tableName")
             Timber.d("[LOGOUT_CLEAR] Cleared table: $tableName")
         } catch (e: Exception) {
             Timber.w("[LOGOUT_CLEAR] Table $tableName error: ${e.message}")
@@ -761,7 +761,7 @@ class SyncUtils @Inject constructor(
 
     private suspend fun safeRawQuery(query: String) {
         try {
-            database.raw(androidx.room3.RoomRawQuery(sql = query, onBindStatement = {}))
+            database.openHelper.writableDatabase.execSQL(query)
             Timber.d("[LOGOUT_CLEAR] Executed: $query")
         } catch (e: Exception) {
             Timber.w("[LOGOUT_CLEAR] Query failed: $query - ${e.message}")

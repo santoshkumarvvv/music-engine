@@ -106,6 +106,9 @@ class YouTubeQueue(
          * Creates a radio queue based on a song.
          * Explicitly requests the RDAMVM playlist to trigger automotive/radio mixing.
          */
+        internal fun radioEndpoint(videoId: String) =
+            WatchEndpoint(videoId = videoId, playlistId = "RDAMVM$videoId")
+
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(
                 WatchEndpoint(

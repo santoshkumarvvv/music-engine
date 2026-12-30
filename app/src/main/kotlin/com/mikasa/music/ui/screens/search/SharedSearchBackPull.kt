@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.unit.dp
 import com.mikasa.music.ui.theme.IrideDesignTokens
@@ -60,7 +62,7 @@ fun searchResultBackPullModifier(travelScale: Float = 1f): Modifier {
     return Modifier
         .onGloballyPositioned { coordinates ->
             val visible = coordinates.boundsInWindow()
-            val windowY = coordinates.screenWindowOffsetY()
+            val windowY = coordinates.positionOnScreen().y - coordinates.positionInWindow().y
             bounds = Rect(0f, visible.top + windowY, 0f, visible.bottom + windowY)
         }
         .graphicsLayer {

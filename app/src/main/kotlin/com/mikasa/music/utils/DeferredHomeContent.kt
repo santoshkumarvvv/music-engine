@@ -1,19 +1,21 @@
 package com.mikasa.music.utils
 
 /** Defer refreshes until Home is hidden; empty shelves can load and section lists can opt into growth. */
-internal class DeferredHomeContent<T>(
+class DeferredHomeContent<T>(
     initial: T,
     private val hasContent: (T) -> Boolean,
     private val identity: (T) -> Any? = { Unit },
     private val mergeWhileVisible: (T, T) -> T = { current, _ -> current },
+    private val applyPendingWhenHidden: Boolean = true,
 ) {
     var displayed: T = initial
         private set
     private var pending: T = initial
     private var visible = true
 
-    fun update(value: T): T {
+    fun update(value: T, retained: Boolean = false): T {
         pending = value
+        if (retained) return displayed
         displayed = if (!visible || !hasContent(displayed) || identity(displayed) != identity(value)) {
             value
         } else {
@@ -22,15 +24,19 @@ internal class DeferredHomeContent<T>(
         return displayed
     }
 
-    fun setVisible(value: Boolean): T {
+    fun setVisible(value: Boolean, returningFromDetail: Boolean = false): T {
         visible = value
-        if (!visible) displayed = pending
+        // A first load can fill an empty shelf after landing. Even an append can
+        // move the next shelf, so keep populated rows intact on the return frame.
+        if ((!visible && applyPendingWhenHidden) || (visible && returningFromDetail && !hasContent(displayed))) {
+            displayed = pending
+        }
         return displayed
     }
 }
 
 /** Append new shelves from an ongoing load without replacing or moving visible shelves. */
-internal fun <T, K> appendLoadedHomeSections(
+fun <T, K> appendLoadedHomeSections(
     displayed: List<T>,
     incoming: List<T>,
     key: (T) -> K,

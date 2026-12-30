@@ -1,5 +1,8 @@
 package com.mikasa.music
 
+import com.mikasa.engine.playback.MikasaPlaybackBridge
+import com.mikasa.music.update.MikasaGitHubUpdateDialog
+import com.mikasa.music.update.MikasaGitHubUpdateManager
 import com.mikasa.music.update.MikasaUpdateManager
 
 import com.mikasa.music.ui.component.MikasaFolioDialog

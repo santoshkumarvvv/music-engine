@@ -9,7 +9,7 @@ import com.mikasa.music.eq.data.EQPreset
 import com.mikasa.music.eq.data.FilterType
 import com.mikasa.music.eq.data.ParametricEQ
 import com.mikasa.music.eq.data.ParametricEQBand
-import com.mikasa.music.eq.data.SavedEQProfile
+import com.mikasa.music.shared.logic.eq.SavedEQProfile
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton

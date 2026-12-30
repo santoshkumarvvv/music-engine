@@ -9,6 +9,7 @@ import com.mikasa.music.models.MediaMetadata
 /** Resolves only upcoming tracks, preserving chart order without delaying the first song. */
 class DailyChartQueue(
     private val title: String,
+    val marketCode: String = "",
     tracks: List<ChartTrack>,
     private val firstSong: SongItem,
     hideExplicit: Boolean,

@@ -71,13 +71,13 @@ class MusicDatabase(
         }
     }
 
-    suspend fun saveLivePlaylist(
+    fun saveLivePlaylist(
         id: String,
         name: String,
         tracks: List<com.mikasa.music.models.MediaMetadata>,
         thumbnailUrl: String?,
         toggle: Boolean,
-    ) = withTransaction {
+    ) = kotlinx.coroutines.runBlocking { withTransaction {
         val type = requireNotNull(com.mikasa.music.db.entities.GeneratedPlaylist.fromId(id))
         val current = playlistBlocking(id)?.playlist
         if (toggle && current?.bookmarkedAt != null) {
@@ -105,7 +105,7 @@ class MusicDatabase(
             }
             insert(PlaylistSongMap(playlistId = id, songId = track.id, position = index))
         }
-    }
+    } }
 
     suspend fun restoreMissingSongArtists(
         songId: String,
@@ -129,16 +129,16 @@ class MusicDatabase(
             mediaMetadata.artists.map { com.mikasa.music.repository.TrackArtistInput(it.id.orEmpty(), it.name) },
         )
 
-    suspend fun setSongLike(
+    fun setSongLike(
         song: SongEntity,
         mediaMetadata: com.mikasa.music.models.MediaMetadata,
         liked: Boolean,
-    ): SongEntity = withTransaction {
+    ): SongEntity = kotlinx.coroutines.runBlocking { withTransaction {
         val updated = song.withLikeStatus(liked)
         upsert(updated)
         restoreMissingSongArtists(mediaMetadata)
         updated
-    }
+    } }
 
     val speedDialDao: SpeedDialDao
         get() = delegate.speedDialDao
@@ -162,14 +162,14 @@ class MusicDatabase(
             }
         }
 
-    suspend fun withTransaction(block: suspend MusicDatabase.() -> Unit) =
+    suspend fun <T> withTransaction(block: suspend MusicDatabase.() -> T): T =
         with(delegate) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runInTransaction {
+                runInTransaction(java.util.concurrent.Callable<T> {
                     kotlinx.coroutines.runBlocking {
                         block(this@MusicDatabase)
                     }
-                }
+                })
             }
         }
 

@@ -1,6 +1,7 @@
 package com.mikasa.music.data.remote
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -10,6 +11,13 @@ import io.ktor.http.URLBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+private fun createGenreArtworkHttpClient(): HttpClient = HttpClient(genreArtworkHttpClientEngine) {
+    install(HttpTimeout) {
+        requestTimeoutMillis = 10_000
+        connectTimeoutMillis = genreArtworkConnectTimeoutMillis
+    }
+}
 
 class SharedGenreArtworkRepository(
     private val client: HttpClient = createGenreArtworkHttpClient(),
@@ -44,7 +52,7 @@ class SharedGenreArtworkRepository(
 
     private suspend fun get(url: String): String? = requests.withPermit {
         val response = client.get(url) {
-            header(HttpHeaders.UserAgent, "Iride/1.0 (https://github.com/santoshkumarvvv/music-engine)")
+            header(HttpHeaders.UserAgent, "Mikasa/1.0 (https://github.com/santoshkumarvvv/music-engine)")
             header(HttpHeaders.Accept, "application/json, text/html")
         }
         if (response.status != HttpStatusCode.OK ||

@@ -36,7 +36,7 @@ object NewReleaseSelectionPolicy {
         }
     }
 
-    fun page(
+    internal fun page(
         freshReleases: List<NewRelease>,
         trendingIds: Set<String>,
         profile: NewReleaseProfile,

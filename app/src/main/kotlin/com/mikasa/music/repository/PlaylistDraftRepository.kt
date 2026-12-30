@@ -13,6 +13,7 @@ import com.iride.innertube.utils.completed
 import com.mikasa.music.db.MusicDatabase
 import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.entities.PlaylistEntity
+import com.mikasa.music.db.entities.SongEntity
 import com.mikasa.music.db.entities.Song
 import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.models.toMediaMetadata
