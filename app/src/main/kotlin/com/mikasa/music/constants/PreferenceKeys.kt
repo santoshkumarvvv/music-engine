@@ -860,3 +860,4 @@ val FullyTranslatedAppLanguageNames =
         "en" to "English",
         "es" to "Español",
         "zh-CN" to LanguageCodeToName.getValue("zh-CN")
+    )
