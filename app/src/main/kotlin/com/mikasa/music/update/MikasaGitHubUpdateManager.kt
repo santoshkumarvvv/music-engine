@@ -12,20 +12,49 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
+import com.mikasa.music.ui.component.IrideFolio
+import com.mikasa.music.ui.component.IrideFolioDialog
+import com.mikasa.music.ui.component.IrideFolioPrimaryButton
+import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.theme.FolioShape
+import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
+import com.mikasa.music.ui.theme.SatoshiFontFamily
+import com.mikasa.music.ui.theme.fillSubtle
+import com.mikasa.music.ui.theme.strokeHairline
+import com.mikasa.music.ui.theme.textPrimary
+import com.mikasa.music.ui.theme.textSecondary
+import com.mikasa.music.ui.utils.formatFileSize
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -498,6 +527,64 @@ object MikasaGitHubUpdateManager {
     }
 }
 
+private fun formatDisplayVersion(versionName: String): String {
+    val trimmed = versionName.trim()
+    return if (trimmed.startsWith("v", ignoreCase = true)) trimmed else "v$trimmed"
+}
+
+@Composable
+private fun UpdateVersionHero(
+    versionName: String,
+    accentColor: Color = MaterialTheme.colorScheme.textPrimary,
+    subtitle: String? = null,
+) {
+    val currentDisplay = formatDisplayVersion(BuildConfig.VERSION_NAME)
+    val nextDisplay = formatDisplayVersion(versionName)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .clip(FolioShape(8.dp))
+                .background(MaterialTheme.colorScheme.fillSubtle)
+                .border(1.dp, MaterialTheme.colorScheme.strokeHairline, FolioShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.github_update_title).uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = IBMPlexMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                ),
+                color = MaterialTheme.colorScheme.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = nextDisplay,
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontFamily = SatoshiFontFamily,
+                fontSize = 42.sp,
+                lineHeight = 46.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-1.2).sp,
+            ),
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = subtitle ?: "$currentDisplay  ->  $nextDisplay",
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = IBMPlexMonoFontFamily,
+            ),
+            color = MaterialTheme.colorScheme.textSecondary,
+        )
+    }
+}
+
 @Composable
 fun MikasaGitHubUpdateDialog() {
     val state by MikasaGitHubUpdateManager.state.collectAsStateWithLifecycle()
@@ -507,115 +594,195 @@ fun MikasaGitHubUpdateDialog() {
         GitHubUpdateUiState.Hidden -> return
 
         is GitHubUpdateUiState.Available -> {
-            AlertDialog(
+            IrideFolioDialog(
                 onDismissRequest = { MikasaGitHubUpdateManager.dismiss(context) },
-                title = { Text(text = stringResource(R.string.github_update_title)) },
-                text = {
-                    Column {
-                        Text(
-                            text = stringResource(
-                                R.string.github_update_message,
-                                current.release.versionName,
-                            ),
-                        )
-                        if (current.release.releaseNotes.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = current.release.releaseNotes, maxLines = 6)
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                    UpdateVersionHero(versionName = current.release.versionName)
+                    if (current.release.releaseNotes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .clip(FolioShape(14.dp))
+                                .background(MaterialTheme.colorScheme.fillSubtle)
+                                .border(1.dp, MaterialTheme.colorScheme.strokeHairline, FolioShape(14.dp))
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = current.release.releaseNotes.trim(),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = IBMPlexMonoFontFamily,
+                                    lineHeight = 18.sp,
+                                ),
+                                color = MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.9f),
+                            )
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { MikasaGitHubUpdateManager.startDownload(context) }) {
-                        Text(text = stringResource(R.string.github_update_confirm))
+                    Spacer(modifier = Modifier.height(IrideFolio.DialogActionsTopSpacing))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
+                    ) {
+                        IrideFolioSecondaryButton(
+                            onClick = { MikasaGitHubUpdateManager.dismiss(context) },
+                        ) {
+                            Text(text = stringResource(R.string.github_update_dismiss))
+                        }
+                        IrideFolioPrimaryButton(
+                            onClick = { MikasaGitHubUpdateManager.startDownload(context) },
+                        ) {
+                            Text(text = stringResource(R.string.github_update_confirm))
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { MikasaGitHubUpdateManager.dismiss(context) }) {
-                        Text(text = stringResource(R.string.github_update_dismiss))
-                    }
-                },
-            )
+                }
+            }
         }
 
         is GitHubUpdateUiState.Downloading -> {
-            AlertDialog(
+            IrideFolioDialog(
                 onDismissRequest = { /* download continues via notification */ },
-                title = { Text(text = stringResource(R.string.github_update_title)) },
-                text = {
-                    Column {
+                properties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                    UpdateVersionHero(
+                        versionName = current.release.versionName,
+                        subtitle = stringResource(R.string.github_update_downloading, current.progressPercent),
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
                         Text(
-                            text = stringResource(
-                                R.string.github_update_downloading,
-                                current.progressPercent,
+                            text = "${current.progressPercent}%",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = SatoshiFontFamily,
+                                fontWeight = FontWeight.Black,
                             ),
+                            color = MaterialTheme.colorScheme.textPrimary,
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
                         if (current.totalBytes > 0L) {
-                            LinearProgressIndicator(
-                                progress = { (current.progressPercent / 100f).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth(),
+                            Text(
+                                text = "${formatFileSize(current.downloadedBytes)} / ${formatFileSize(current.totalBytes)}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = IBMPlexMonoFontFamily,
+                                ),
+                                color = MaterialTheme.colorScheme.textSecondary,
                             )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                     }
-                },
-                confirmButton = {},
-            )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (current.totalBytes > 0L) {
+                        LinearProgressIndicator(
+                            progress = { (current.progressPercent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.textPrimary,
+                            trackColor = MaterialTheme.colorScheme.fillSubtle,
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.textPrimary,
+                            trackColor = MaterialTheme.colorScheme.fillSubtle,
+                        )
+                    }
+                }
+            }
         }
 
         is GitHubUpdateUiState.ReadyToInstall -> {
-            AlertDialog(
+            IrideFolioDialog(
                 onDismissRequest = { MikasaGitHubUpdateManager.dismiss(context) },
-                title = { Text(text = stringResource(R.string.github_update_title)) },
-                text = {
-                    Text(
-                        text = stringResource(
-                            R.string.github_update_message,
-                            current.release.versionName,
-                        ),
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                    UpdateVersionHero(
+                        versionName = current.release.versionName,
+                        subtitle = stringResource(R.string.github_update_message, current.release.versionName),
                     )
-                },
-                confirmButton = {
-                    TextButton(onClick = { MikasaGitHubUpdateManager.installNow(context) }) {
-                        Text(text = stringResource(R.string.github_update_install))
+                    Spacer(modifier = Modifier.height(IrideFolio.DialogActionsTopSpacing))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
+                    ) {
+                        IrideFolioSecondaryButton(
+                            onClick = { MikasaGitHubUpdateManager.dismiss(context) },
+                        ) {
+                            Text(text = stringResource(R.string.github_update_dismiss))
+                        }
+                        IrideFolioPrimaryButton(
+                            onClick = { MikasaGitHubUpdateManager.installNow(context) },
+                        ) {
+                            Text(text = stringResource(R.string.github_update_install))
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { MikasaGitHubUpdateManager.dismiss(context) }) {
-                        Text(text = stringResource(R.string.github_update_dismiss))
-                    }
-                },
-            )
+                }
+            }
         }
 
         is GitHubUpdateUiState.Error -> {
-            AlertDialog(
+            IrideFolioDialog(
                 onDismissRequest = { MikasaGitHubUpdateManager.dismiss(context) },
-                title = { Text(text = stringResource(R.string.github_update_title)) },
-                text = {
-                    Column {
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                    UpdateVersionHero(
+                        versionName = current.release.versionName,
+                        accentColor = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(FolioShape(12.dp))
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                            .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f), FolioShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
                         Text(
-                            text = stringResource(
-                                R.string.github_update_message,
-                                current.release.versionName,
+                            text = current.message,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = IBMPlexMonoFontFamily,
                             ),
+                            color = MaterialTheme.colorScheme.error,
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = current.message)
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { MikasaGitHubUpdateManager.startDownload(context) }) {
-                        Text(text = stringResource(R.string.github_update_retry))
+                    Spacer(modifier = Modifier.height(IrideFolio.DialogActionsTopSpacing))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
+                    ) {
+                        IrideFolioSecondaryButton(
+                            onClick = { MikasaGitHubUpdateManager.dismiss(context) },
+                        ) {
+                            Text(text = stringResource(R.string.github_update_dismiss))
+                        }
+                        IrideFolioPrimaryButton(
+                            onClick = { MikasaGitHubUpdateManager.startDownload(context) },
+                        ) {
+                            Text(text = stringResource(R.string.github_update_retry))
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { MikasaGitHubUpdateManager.dismiss(context) }) {
-                        Text(text = stringResource(R.string.github_update_dismiss))
-                    }
-                },
-            )
+                }
+            }
         }
     }
 }

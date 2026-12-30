@@ -78,6 +78,23 @@ object YTPlayerUtils {
      * Metadata like audioConfig and videoDetails are from [MAIN_CLIENT].
      * Format & stream can be from [MAIN_CLIENT] or [STREAM_FALLBACK_CLIENTS].
      */
+    private fun computeStreamExpiresInSeconds(
+        resolved: com.mikasa.engine.ResolvedStream,
+        isSabr: Boolean,
+    ): Int {
+        val nowMs = System.currentTimeMillis()
+        val safetyMarginSeconds = 300L
+        val fromMeta = resolved.expiresAtEpochMs?.let { (it - nowMs) / 1000L }
+        val fromUrl = if (fromMeta == null && !isSabr) {
+            Regex("[?&]expire=(\\d+)").find(resolved.url)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                ?.let { it - (nowMs / 1000L) }
+        } else {
+            null
+        }
+        val rawRemaining = fromMeta ?: fromUrl ?: 3_600L
+        return (rawRemaining - safetyMarginSeconds).coerceIn(60L, 14_400L).toInt()
+    }
+
     private suspend fun resolveViaInnerTubeEngine(videoId: String): PlaybackData? =
         try {
             val resolved = com.mikasa.engine.InnerTubeEngine.player(videoId)
@@ -107,13 +124,15 @@ object YTPlayerUtils {
                 audioTrack = null,
             )
             Timber.tag(TAG).i("v1.0.42 InnerTubeEngine resolved videoId=$videoId via ${resolved.clientName} (sabr=$isSabr)")
+            val expiresInSeconds = computeStreamExpiresInSeconds(resolved, isSabr)
+            Timber.tag(TAG).d("InnerTubeEngine stream expires in ${expiresInSeconds}s for videoId=$videoId")
             PlaybackData(
                 audioConfig = null,
                 videoDetails = null,
                 playbackTracking = null,
                 format = format,
                 streamUrl = resolved.url,
-                streamExpiresInSeconds = 18_000,
+                streamExpiresInSeconds = expiresInSeconds,
             )
         } catch (e: CancellationException) {
             throw e

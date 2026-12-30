@@ -583,6 +583,8 @@ private fun NewMiniPlayerSongInfo(
                     text = stringResource(R.string.error_playing),
                     color = errorColor,
                     fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

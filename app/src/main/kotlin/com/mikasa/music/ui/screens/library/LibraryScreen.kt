@@ -1989,7 +1989,6 @@ fun LibraryMixScreen(
         }
     }
     var showStarredSongs by rememberSaveable { mutableStateOf(true) }
-    val openSettingsLabel = stringResource(R.string.cd_open_settings)
     val allTracksTitle = stringResource(R.string.all_tracks)
     val allTracksCd = stringResource(R.string.cd_all_tracks_card, allSongsList.size)
     val starredCd = stringResource(R.string.cd_starred_card, likedSongs.size)
@@ -2028,24 +2027,6 @@ fun LibraryMixScreen(
                     state = lazyListState,
                     showTopBar = true,
                     menuSections = emptyList(),
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                navController.navigate("settings") {
-                                    launchSingleTop = true
-                                }
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .semantics { contentDescription = openSettingsLabel },
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.settings),
-                                contentDescription = openSettingsLabel,
-                                tint = Color.White,
-                            )
-                        }
-                    },
                     reducedMotion = reducedMotion,
                     listModifier = Modifier
                         .graphicsLayer { alpha = screenProgress },

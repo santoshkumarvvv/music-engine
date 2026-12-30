@@ -44,8 +44,6 @@
     <string name="storage_space_used">%1$s used</string>
     <string name="settings_outdated">Your version is out of date</string>
     <string name="settings_update_to">Update to %1$s</string>
-    <string name="settings_engine_tools">Engine Tools</string>
-    <string name="settings_engine_tools_desc">Recognition, daily charts, stats &amp; Wrapped</string>
     <string name="settings_equalizer_desc">5-band curve &amp; audio presets</string>
     <string name="settings_backup_restore_desc">Export or restore library &amp; settings</string>
     <string name="settings_github_source">GitHub Releases</string>

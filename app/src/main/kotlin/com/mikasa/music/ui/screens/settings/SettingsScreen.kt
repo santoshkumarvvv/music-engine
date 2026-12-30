@@ -241,12 +241,6 @@ fun SettingsScreen(
                     detail = stringResource(R.string.settings_integrations_desc),
                     onClick = { navigate(AppRoutes.SETTINGS_INTEGRATIONS) },
                 )
-                SettingsLink(
-                    icon = R.drawable.graphic_eq,
-                    label = stringResource(R.string.settings_engine_tools),
-                    detail = stringResource(R.string.settings_engine_tools_desc),
-                    onClick = { navigate(AppRoutes.ENGINE_SETTINGS) },
-                )
                 if (hasAndroidAuto && advancedMode) {
                     SettingsLink(
                         icon = R.drawable.ic_android_auto,

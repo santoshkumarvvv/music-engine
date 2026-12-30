@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -27,7 +28,7 @@ import kotlinx.coroutines.runBlocking
  * In-memory registry of active resolved streams (SABR bootstraps + per-stream HTTP headers).
  */
 object StreamSessionRegistry {
-    private const val MAX_REGISTRY_ENTRIES = 24
+    private const val MAX_REGISTRY_ENTRIES = 64
     private val registryLock = Any()
     private val streamsByVideoId = object : LinkedHashMap<String, ResolvedStream>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedStream>?): Boolean =
@@ -71,17 +72,22 @@ class SabrDataSource : BaseDataSource(/* isNetwork = */ true) {
 
     companion object {
         private const val TAG = "SabrDataSource"
-        private const val CHANNEL_CAPACITY = 24
+        private const val CHANNEL_CAPACITY = 64
+        private const val MAX_STREAM_RETRIES = 3
+        private const val RETRY_BASE_DELAY_MS = 500L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
     private var currentUri: Uri? = null
     private var producerJob: Job? = null
     private var chunkChannel: Channel<ByteArray>? = null
     private var currentChunk: ByteArray? = null
     private var currentOffset: Int = 0
     private var bytesToSkip: Long = 0L
+    @Volatile
     private var opened: Boolean = false
+    @Volatile
     private var streamError: Throwable? = null
 
     override fun open(dataSpec: DataSpec): Long {
@@ -90,7 +96,7 @@ class SabrDataSource : BaseDataSource(/* isNetwork = */ true) {
             ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
             ?: throw IOException("Invalid SABR URI: $uri")
 
-        val bootstrap = StreamSessionRegistry.getSabrBootstrap(videoId)
+        val initialBootstrap = StreamSessionRegistry.getSabrBootstrap(videoId)
             ?: throw IOException("No SABR bootstrap registered for videoId=$videoId")
 
         transferInitializing(dataSpec)
@@ -104,17 +110,66 @@ class SabrDataSource : BaseDataSource(/* isNetwork = */ true) {
         chunkChannel = channel
 
         producerJob = scope.launch {
+            var activeBootstrap = initialBootstrap
+            var totalSentBytes = 0L
+            var attempt = 0
+            var completed = false
             try {
-                val sabrStream = SabrAudioStream(
-                    httpClient = InnerTubeEngine.client.httpClient,
-                    bootstrap = bootstrap,
-                )
-                sabrStream.bytes().collect { bytes ->
-                    if (bytes.isNotEmpty()) {
-                        channel.send(bytes)
+                while (!completed) {
+                    var skipBeforeSend = totalSentBytes
+                    try {
+                        val sabrStream = SabrAudioStream(
+                            httpClient = InnerTubeEngine.client.httpClient,
+                            bootstrap = activeBootstrap,
+                        )
+                        sabrStream.bytes().collect { bytes ->
+                            if (bytes.isEmpty()) return@collect
+                            if (skipBeforeSend > 0L) {
+                                if (bytes.size.toLong() <= skipBeforeSend) {
+                                    skipBeforeSend -= bytes.size.toLong()
+                                    return@collect
+                                } else {
+                                    val start = skipBeforeSend.toInt()
+                                    skipBeforeSend = 0L
+                                    val slice = bytes.copyOfRange(start, bytes.size)
+                                    channel.send(slice)
+                                    totalSentBytes += slice.size.toLong()
+                                }
+                            } else {
+                                channel.send(bytes)
+                                totalSentBytes += bytes.size.toLong()
+                            }
+                        }
+                        completed = true
+                        channel.close()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        attempt += 1
+                        if (attempt > MAX_STREAM_RETRIES) {
+                            throw e
+                        }
+                        Log.w(
+                            TAG,
+                            "SABR stream interrupted for $videoId at byte $totalSentBytes (attempt $attempt/$MAX_STREAM_RETRIES): ${e.message}",
+                        )
+                        delay(RETRY_BASE_DELAY_MS * attempt)
+                        if (attempt >= 2) {
+                            val refreshed = runCatching {
+                                InnerTubeEngine.invalidateCachedStream(videoId)
+                                InnerTubeEngine.player(videoId)
+                            }.getOrNull()
+                            val refreshedBootstrap = refreshed?.sabrBootstrap
+                            if (refreshedBootstrap != null && refreshed.contentLengthBytes == activeBootstrap.contentLengthBytes) {
+                                StreamSessionRegistry.register(videoId, refreshed)
+                                activeBootstrap = refreshedBootstrap
+                            } else if (refreshedBootstrap != null && totalSentBytes == 0L) {
+                                StreamSessionRegistry.register(videoId, refreshed)
+                                activeBootstrap = refreshedBootstrap
+                            }
+                        }
                     }
                 }
-                channel.close()
             } catch (e: CancellationException) {
                 channel.close()
             } catch (e: Throwable) {
@@ -127,7 +182,7 @@ class SabrDataSource : BaseDataSource(/* isNetwork = */ true) {
         opened = true
         transferStarted(dataSpec)
 
-        val totalLength = bootstrap.contentLengthBytes
+        val totalLength = initialBootstrap.contentLengthBytes
         return if (totalLength != null && totalLength > dataSpec.position) {
             totalLength - dataSpec.position
         } else {
@@ -207,8 +262,8 @@ class MikasaDataSourceFactory : DataSource.Factory {
 
     private val defaultHttpFactory = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(15_000)
-        .setReadTimeoutMs(15_000)
+        .setConnectTimeoutMs(20_000)
+        .setReadTimeoutMs(30_000)
         .setDefaultRequestProperties(
             mapOf(
                 "Referer" to "https://music.youtube.com",

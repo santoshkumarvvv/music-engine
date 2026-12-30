@@ -245,6 +245,7 @@ import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.Serializable
 import java.time.LocalDateTime
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlin.coroutines.coroutineContext
@@ -592,7 +593,7 @@ class MusicService :
                             val uri = if (length > 0 && downloadCache.isCached(mediaId, 0, length)) {
                                 mediaId.toUri()
                             } else {
-                                val cached = songUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }
+                                val cached = songUrlCache[mediaId]?.takeIf { isCachedUrlUsable(mediaId, it.first, it.second) }
                                 (cached?.first ?: resolvePlayback(mediaId).getOrThrow().streamUrl).toUri()
                             }
                             createCacheDataSource(readOnly = true).createDataSource() to
@@ -764,7 +765,15 @@ class MusicService :
     private var retryCount = 0
     private var silenceSkipJob: Job? = null
 
-    private val songUrlCache = HashMap<String, Pair<String, Long>>()
+    private val songUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    private fun isCachedUrlUsable(mediaId: String, cachedUrl: String, expiresAtMs: Long): Boolean {
+        if (expiresAtMs <= System.currentTimeMillis()) return false
+        if (cachedUrl.startsWith("sabr://", ignoreCase = true)) {
+            return com.mikasa.engine.StreamSessionRegistry.getSabrBootstrap(mediaId) != null
+        }
+        return true
+    }
 
     private val bypassCacheForQualityChange = mutableSetOf<String>()
 
@@ -3175,10 +3184,6 @@ class MusicService :
             return
         }
 
-        if (mediaId != null) {
-            performAggressiveCacheClear(mediaId)
-        }
-
         when {
             isAudioRendererError(error) -> {
                 Timber.tag(TAG).d("AudioTrack error detected (${error.errorCode}), performing safe recovery")
@@ -3238,16 +3243,19 @@ class MusicService :
      * Performs aggressive cache clearing for a media item.
      * Clears both player cache and download cache, plus URL cache.
      */
-    private fun performAggressiveCacheClear(mediaId: String) {
-        Timber.tag(TAG).d("Performing aggressive cache clear for $mediaId")
+    private fun performAggressiveCacheClear(mediaId: String, clearPlayerCache: Boolean = true) {
+        Timber.tag(TAG).d("Clearing stream caches for $mediaId (clearPlayerCache=$clearPlayerCache)")
 
         songUrlCache.remove(mediaId)
+        com.mikasa.engine.StreamSessionRegistry.invalidate(mediaId)
 
-        try {
-            playerCache.removeResource(mediaId)
-            Timber.tag(TAG).d("Cleared player cache for $mediaId")
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to clear player cache for $mediaId")
+        if (clearPlayerCache) {
+            try {
+                playerCache.removeResource(mediaId)
+                Timber.tag(TAG).d("Cleared player cache for $mediaId")
+            } catch (e: Exception) {
+                Timber.tag(TAG).e(e, "Failed to clear player cache for $mediaId")
+            }
         }
 
         try {
@@ -3417,14 +3425,7 @@ class MusicService :
 
         incrementRetryCount(mediaId)
 
-        songUrlCache.remove(mediaId)
-        Timber.tag(TAG).d("Cleared cached URL for $mediaId")
-
-        try {
-            YTPlayerUtils.forceRefreshForVideo(mediaId)
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to clear decryption caches")
-        }
+        performAggressiveCacheClear(mediaId, clearPlayerCache = false)
 
         retryJob?.cancel()
         retryJob =
@@ -3454,18 +3455,24 @@ class MusicService :
         retryJob?.cancel()
         retryJob =
             scope.launch {
-                performAggressiveCacheClear(mediaId)
+                val attempt = currentMediaIdRetryCount[mediaId] ?: 1
+                performAggressiveCacheClear(mediaId, clearPlayerCache = attempt >= MAX_RETRY_PER_SONG)
 
-                val currentPosition = player.currentPosition
+                val savedPosition = player.currentPosition.takeIf { it > 0L } ?: savedPausedPositionFor(mediaId)
+                delay(RETRY_DELAY_MS * attempt.coerceAtLeast(1))
+
+                if (!playerInitialized.value || player.currentMediaItem?.mediaId != mediaId) return@launch
                 val currentIndex = player.currentMediaItemIndex
-
-                delay(RETRY_DELAY_MS)
+                if (currentIndex == C.INDEX_UNSET) {
+                    handleFinalFailure()
+                    return@launch
+                }
 
                 player.stop()
-                player.seekTo(currentIndex, currentPosition)
+                player.seekTo(currentIndex, savedPosition)
                 player.prepare()
 
-                Timber.tag(TAG).d("Retrying playback for $mediaId after generic IO error (from position ${currentPosition}ms)")
+                Timber.tag(TAG).d("Retrying playback for $mediaId after generic IO error (attempt=$attempt, from position ${savedPosition}ms)")
             }
     }
 
@@ -3666,9 +3673,14 @@ class MusicService :
                     return@Factory dataSpec
                 }
 
-                songUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }?.let {
+                songUrlCache[mediaId]?.takeIf { isCachedUrlUsable(mediaId, it.first, it.second) }?.let {
                     scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
-                    return@Factory dataSpec.withUri(it.first.toUri())
+                    val cachedUrl = it.first
+                    return@Factory if (cachedUrl.startsWith("sabr://", ignoreCase = true)) {
+                        dataSpec.withUri(cachedUrl.toUri())
+                    } else {
+                        dataSpec.withUri(cachedUrl.toUri()).subrange(dataSpec.uriPositionOffset, CHUNK_LENGTH)
+                    }
                 }
             } else {
                 Timber.tag("MusicService").i("BYPASSING CACHE for $mediaId due to quality change")
@@ -4609,7 +4621,7 @@ class MusicService :
         preloadJob = scope.launch {
             delay(3000L)
             if (!isActive) return@launch
-            if (songUrlCache[mediaId]?.second?.let { it > System.currentTimeMillis() } == true) return@launch
+            if (songUrlCache[mediaId]?.let { isCachedUrlUsable(mediaId, it.first, it.second) } == true) return@launch
             try {
                 withContext(Dispatchers.IO) {
                     resolvePlayback(mediaId).getOrNull()?.let { playbackData ->
@@ -4630,7 +4642,7 @@ class MusicService :
 
     fun prefetchStreamUrls(mediaIds: List<String>) {
         mediaIds.forEach { mediaId ->
-            if (songUrlCache[mediaId]?.second?.let { it > System.currentTimeMillis() } == true) return@forEach
+            if (songUrlCache[mediaId]?.let { isCachedUrlUsable(mediaId, it.first, it.second) } == true) return@forEach
             scope.launch(Dispatchers.IO) {
                 try {
                     resolvePlayback(mediaId).getOrNull()?.let { playbackData ->
@@ -4662,7 +4674,7 @@ class MusicService :
         const val CHANNEL_ID = "music_channel_01"
         const val NOTIFICATION_ID = 888
         const val ERROR_CODE_NO_STREAM = 1000001
-        const val CHUNK_LENGTH = 512 * 1024L
+        const val CHUNK_LENGTH = 1024 * 1024L
         const val PERSISTENT_QUEUE_FILE = "persistent_queue.data"
         const val PERSISTENT_AUTOMIX_FILE = "persistent_automix.data"
         const val PERSISTENT_PLAYER_STATE_FILE = "persistent_player_state.data"

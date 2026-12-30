@@ -92,5 +92,4 @@
     <string name="cd_all_tracks_card">All Tracks, %1$d songs</string>
     <string name="cd_starred_card">Starred, %1$d songs</string>
     <string name="cd_unstar_song">Remove from Starred</string>
-    <string name="cd_open_settings">Open Settings</string>
 </resources>

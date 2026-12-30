@@ -46,12 +46,7 @@ object AppRoutes {
     const val ENGINE_LOCAL_PLAYLIST = "engine_local_playlist?title={title}"
     const val ENGINE_ONLINE_PLAYLIST = "engine_online_playlist/{playlistId}?title={title}&subtitle={subtitle}&artwork={artwork}"
     const val ENGINE_MOOD_AND_GENRES = "engine_mood_and_genres"
-    const val ENGINE_RECOGNITION = "engine_recognition"
-    const val ENGINE_STATS = "engine_stats"
-    const val ENGINE_WRAPPED = "engine_wrapped"
     const val ENGINE_PLAYER = "engine_player"
-    const val ENGINE_SETTINGS = "engine_settings"
-    const val ENGINE_DAILY_CHARTS = "engine_daily_charts"
     const val ENGINE_TOP_PLAYLIST = "engine_top_playlist?title={title}"
     const val ENGINE_LOCAL_SEARCH = "engine_local_search?query={query}"
 
@@ -79,8 +74,6 @@ object AppRoutes {
         return route == SETTINGS ||
             route == SETTINGS_HUB ||
             route.startsWith("settings/") ||
-            route.startsWith("settings_hub") ||
-            route == ENGINE_SETTINGS ||
-            route.startsWith("engine_settings_sub")
+            route.startsWith("settings_hub")
     }
 }

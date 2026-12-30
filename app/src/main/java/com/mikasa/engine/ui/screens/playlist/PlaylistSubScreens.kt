@@ -5,14 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -20,10 +17,8 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,13 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mikasa.engine.AlbumCardData
 import com.mikasa.engine.PlayerUiState
 import com.mikasa.engine.TrackItem
-import com.mikasa.engine.data.remote.ChartMarketCatalog
-import com.mikasa.engine.models.DailyChart
 import com.mikasa.engine.ui.component.IrideFolio
 import com.mikasa.engine.ui.component.IrideFolioCollectionControlPanel
 import com.mikasa.engine.ui.component.IrideFolioRankedSongRow
@@ -51,7 +42,6 @@ import com.mikasa.engine.ui.theme.folioTypewriterFontFamily
 import com.mikasa.engine.ui.theme.strokeCard
 import com.mikasa.engine.ui.theme.textPrimary
 import com.mikasa.engine.ui.theme.textSecondary
-import com.mikasa.engine.viewmodels.ChartDirectoryViewModel
 
 @Composable
 fun AutoPlaylistScreen(
@@ -138,99 +128,6 @@ fun TopPlaylistScreen(
                     }
                 },
             )
-        }
-    }
-}
-
-@Composable
-fun DailyChartScreen(
-    chart: DailyChart,
-    playerState: PlayerUiState,
-    bottomContentPadding: Dp,
-    onBack: () -> Unit,
-    onPlayTracks: (List<TrackItem>, Int) -> Unit,
-    onShuffleTracks: (List<TrackItem>) -> Unit,
-    onSongMoreClick: (TrackItem) -> Unit,
-) = TopPlaylistScreen(
-    title = chart.market.title,
-    tracks = chart.tracks,
-    playerState = playerState,
-    bottomContentPadding = bottomContentPadding,
-    onBack = onBack,
-    onPlayTracks = onPlayTracks,
-    onShuffleTracks = onShuffleTracks,
-    onSongMoreClick = onSongMoreClick,
-)
-
-@Composable
-fun DailyChartsWorldScreen(
-    bottomContentPadding: Dp,
-    onBack: () -> Unit,
-    onOpenChart: (DailyChart) -> Unit,
-    viewModel: ChartDirectoryViewModel = hiltViewModel(),
-) {
-    val charts by viewModel.charts.collectAsStateWithLifecycle()
-    LazyColumn(
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomContentPadding + 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize().background(MikasaColors.PureBlack),
-    ) {
-        item(key = "world_charts_bar") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MikasaColors.SurfaceCard)
-                        .border(0.6.dp, MaterialTheme.colorScheme.strokeCard, CircleShape),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
-                }
-                Text(
-                    text = "World charts",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontFamily = SatoshiFontFamily,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                    ),
-                    color = MaterialTheme.colorScheme.textPrimary,
-                )
-            }
-        }
-        itemsIndexed(ChartMarketCatalog.markets, key = { idx, m -> "world_m_${idx}_${m.code}" }) { idx, market ->
-            val matchedChart = charts.getOrNull(idx) ?: DailyChart(market, charts.firstOrNull()?.tracks.orEmpty())
-            Surface(
-                onClick = { onOpenChart(matchedChart) },
-                shape = FolioShape(14.dp),
-                color = MikasaColors.SurfaceCard,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.strokeCard),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = IrideFolio.HorizontalPadding),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = market.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontFamily = folioTypewriterFontFamily(),
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = MaterialTheme.colorScheme.textPrimary,
-                    )
-                    Text(
-                        text = market.code.uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = folioTypewriterFontFamily()),
-                        color = MikasaColors.RedBright,
-                    )
-                }
-            }
         }
     }
 }

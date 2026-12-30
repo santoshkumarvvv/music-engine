@@ -942,7 +942,17 @@ internal fun PillSongInfo(
             overflow = TextOverflow.Clip,
             modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp),
         )
-        if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
+        if (error != null) {
+            Text(
+                text = stringResource(R.string.error_playing),
+                color = errorColor,
+                fontSize = if (isIrideStyle) 10.sp else 11.sp,
+                lineHeight = if (isIrideStyle) 12.sp else 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
             Text(
                 text = mediaMetadata.artists.joinToString { it.name },
                 color = onSurfaceColor.copy(alpha = 0.7f),
@@ -951,15 +961,6 @@ internal fun PillSongInfo(
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
                 modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp),
-            )
-        }
-        AnimatedVisibility(visible = error != null, enter = fadeIn(), exit = fadeOut()) {
-            Text(
-                text = stringResource(R.string.error_playing),
-                color = errorColor,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
