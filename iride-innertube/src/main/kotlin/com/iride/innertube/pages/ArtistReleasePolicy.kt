@@ -2,17 +2,7 @@ package com.iride.innertube.pages
 
 import com.iride.innertube.models.AlbumItem
 import com.iride.innertube.utils.albumReleaseDateParts
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
-import kotlin.time.Clock
-
-fun List<AlbumItem>.sortedByReleaseDate(): List<AlbumItem> = sortedWith(
-    compareBy<AlbumItem> { it.releaseDateSortKey() == null }
-        .thenByDescending { it.releaseDateSortKey() }
-        .thenBy { it.title.lowercase() }
-        .thenBy { it.id },
-)
+import java.time.LocalDate
 
 /** Select the latest confirmed release without treating catalog-only matches as YouTube releases. */
 fun ArtistPage.latestNativeRelease(): Pair<ArtistSection, AlbumItem>? = ownReleaseSections()
@@ -22,21 +12,21 @@ fun ArtistPage.latestNativeRelease(): Pair<ArtistSection, AlbumItem>? = ownRelea
             .filter { !it.browseId.startsWith("itunes:") && !it.id.startsWith("itunes:") }
             .map { section to it }
     }
-    .maxByOrNull { (_, album) -> album.releaseDateSortKey() ?: LocalDate(1, 1, 1) }
+    .maxByOrNull { (_, album) -> album.releaseDateComparable() ?: LocalDate.of(1, 1, 1) }
 
 fun ArtistPage.latestRelease(
-    today: LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault()),
+    today: LocalDate = LocalDate.now(),
 ): Pair<ArtistSection, AlbumItem>? {
     val native = latestNativeRelease()
     val latestCatalog = ownReleases()
         .filter { (_, album) -> album.browseId.startsWith("itunes:") || album.id.startsWith("itunes:") }
         .mapNotNull { release ->
-            val date = release.second.releaseDateSortKey()
-            if (date != null && date <= today) release to date else null
+            val date = release.second.releaseDateComparable()
+            if (date != null && !date.isAfter(today)) release to date else null
         }
         .maxByOrNull { (_, date) -> date }
-    val nativeDate = native?.second?.releaseDateSortKey()
-    return if (latestCatalog != null && (native == null || nativeDate != null && latestCatalog.second > nativeDate)) {
+    val nativeDate = native?.second?.releaseDateComparable()
+    return if (latestCatalog != null && (native == null || nativeDate != null && latestCatalog.second.isAfter(nativeDate))) {
         latestCatalog.first
     } else native
 }
@@ -59,7 +49,7 @@ private fun ArtistPage.ownReleases(): Sequence<Pair<ArtistSection, AlbumItem>> =
             .map { section to it }
     }
 
-private fun AlbumItem.releaseDateSortKey(): LocalDate? = releaseDate
+private fun AlbumItem.releaseDateComparable(): LocalDate? = releaseDate
     ?.takeIf { it.length == 10 }
     ?.let { albumReleaseDateParts(it, year = null) }
-    ?.let { parts -> LocalDate(parts.year, parts.month, parts.day) }
+    ?.let { parts -> LocalDate.of(parts.year, parts.month, parts.day) }
