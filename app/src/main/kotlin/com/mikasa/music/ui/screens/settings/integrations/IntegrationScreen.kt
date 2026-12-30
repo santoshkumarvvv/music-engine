@@ -99,6 +99,13 @@ fun IntegrationScreen(navController: NavController) {
                                     navController.navigate("settings/integrations/lastfm")
                                 },
                             ),
+                            IntegrationCardItem(
+                                icon = painterResource(R.drawable.group),
+                                title = { Text(stringResource(R.string.listen_together)) },
+                                onClick = {
+                                    navController.navigate("settings/integrations/listen_together")
+                                },
+                            ),
                         ),
                 )
             }
