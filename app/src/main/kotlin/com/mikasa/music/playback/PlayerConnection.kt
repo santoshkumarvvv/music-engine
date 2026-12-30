@@ -244,6 +244,43 @@ class PlayerConnection(
         try { service.prefetchStreamUrls(mediaIds) } catch (_: Exception) { }
     }
 
+
+    private val artworkDuration = MutableStateFlow<Pair<String, Long>?>(null)
+
+    internal val playbackArtwork by lazy {
+        com.mikasa.music.playback.PlaybackArtwork(
+            context.applicationContext,
+            com.mikasa.music.data.remote.PlayerArtworkRepository(
+                com.mikasa.music.data.remote.ArtistArtworkRepository(),
+                context.applicationContext,
+            ),
+            scope,
+            mediaMetadata,
+            queueWindows,
+            currentWindowIndex,
+            repeatMode,
+            artworkDuration,
+        )
+    }
+
+    fun startRadioSeamlessly(seed: MediaMetadata? = null) = startRadioSeamlessly()
+
+    fun setShuffleModeEnabled(enabled: Boolean) {
+        try {
+            player.shuffleModeEnabled = enabled
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in setShuffleModeEnabled")
+        }
+    }
+
+    internal fun seekToLocal(position: Long) {
+        try {
+            player.seekTo(position)
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Error in seekToLocal")
+        }
+    }
+
     fun startRadioSeamlessly() {
         if (shouldBlockPlaybackChanges?.invoke() == true) {
             Timber.tag("PlayerConnection").d("startRadioSeamlessly blocked - Listen Together guest")
@@ -692,6 +729,10 @@ class PlayerConnection(
         queueWindows.value = player.getQueueWindows()
         currentWindowIndex.value = player.getCurrentQueueIndex()
         updateCanSkipPreviousAndNext()
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        artworkDuration.value = player.currentMediaItem?.mediaId?.let { it to player.duration }
     }
 
     override fun onRepeatModeChanged(mode: Int) {

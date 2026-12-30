@@ -4,8 +4,8 @@ import androidx.compose.foundation.shape.CircleShape
 
 import com.mikasa.music.ui.theme.drawFolioRoundRect
 
-import com.mikasa.music.ui.component.IrideFolioChoiceMenu
-import com.mikasa.music.ui.component.IrideFolioMenuAction
+import com.mikasa.music.ui.component.MikasaFolioChoiceMenu
+import com.mikasa.music.ui.component.MikasaFolioMenuAction
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -20,7 +20,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -46,6 +46,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,28 +75,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mikasa.music.ui.component.IrideFolioDialog
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
-import com.mikasa.music.ui.component.IrideFolio
+import com.mikasa.music.ui.component.MikasaFolioDialog
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.SHOW_FOLIO_TOP_END_EXTRAS
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.eq.data.EQPreset
 import com.mikasa.music.eq.data.ParametricEQBand
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.IrideSlider
 import com.mikasa.music.ui.component.IrideSwitch
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.ui.theme.strokeHairline
 import com.mikasa.music.ui.theme.textPrimary
@@ -103,14 +99,9 @@ import com.mikasa.music.ui.theme.textSecondary
 import com.mikasa.music.ui.utils.IrideMotion
 import com.mikasa.music.ui.utils.irideEnter
 import com.mikasa.music.ui.utils.rememberEnterProgress
-import com.mikasa.music.utils.rememberEnumPreference
-import com.mikasa.music.utils.rememberPreference
 import kotlin.math.abs
-import kotlin.math.ln
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 
 private val CardShape = FolioShape(22.dp)
 private val PillShape = CircleShape
@@ -132,18 +123,6 @@ fun EqEditorScreen(
     var showDeleteDialog by remember { mutableStateOf<String?>(null) }
     var exactGainDeviceKey by remember { mutableStateOf<String?>(null) }
 
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
     val scrollState = rememberScrollState()
     val screenProgress =
         rememberEnterProgress(
@@ -177,14 +156,6 @@ fun EqEditorScreen(
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (mainTopGradient) {
-            TopScreenGradientBackground(
-                mediaMetadata = mediaMetadata,
-                playerBackground = playerBackgroundStyle,
-            )
-        } else {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-        }
         Column(
             Modifier.windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
@@ -316,7 +287,7 @@ private fun DeviceEqCard(
     showGlobalRow: Boolean,
     isGlobalOwner: Boolean,
     iconRes: Int,
-    working: EqEditorViewModel.WorkingProfile,
+    working: WorkingProfile,
     showGeneralHint: Boolean,
     entranceIndex: Int,
     onIconClick: () -> Unit,
@@ -376,7 +347,7 @@ private fun DeviceEqCard(
                 .fillMaxWidth()
                 .heightIn(min = if (isGeneral) 200.dp else 196.dp)
                 .graphicsLayer { alpha = cardAlpha }
-                .irideFolioCombinedClickable(
+                .mikasaFolioCombinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
@@ -421,11 +392,13 @@ private fun DeviceEqCard(
                         )
                     }
                 }
-                StatusDot(
-                    isConnected = isConnected,
-                    flashing = flashing,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp, top = 2.dp),
-                )
+                if (SHOW_FOLIO_TOP_END_EXTRAS) {
+                    StatusDot(
+                        isConnected = isConnected,
+                        flashing = flashing,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp, top = 2.dp),
+                    )
+                }
             }
             AnimatedVisibility(
                 visible = expanded,
@@ -457,7 +430,7 @@ private fun CardHeader(
     isGeneral: Boolean,
     flashing: Boolean,
     state: EqEditorViewModel.UiState,
-    working: EqEditorViewModel.WorkingProfile,
+    working: WorkingProfile,
 ) {
     val saved = !working.modified
     val statusText =
@@ -667,10 +640,10 @@ private fun DeviceControls(
                     )
                 }
             }
-            IrideFolioChoiceMenu(
+            MikasaFolioChoiceMenu(
                 expanded = presetMenuExpanded, onDismissRequest = onPresetMenuDismiss,
                 actions = presetMenuItems().map { (id, labelRes) ->
-                    IrideFolioMenuAction(label = stringResource(labelRes), selected = id == presetId,
+                    MikasaFolioMenuAction(label = stringResource(labelRes), selected = id == presetId,
                         onClick = { onPresetSelect(id) })
                 },
             )
@@ -816,7 +789,7 @@ private fun StatusDot(isConnected: Boolean, flashing: Boolean, modifier: Modifie
 
 @Composable
 private fun CustomPanel(
-    working: EqEditorViewModel.WorkingProfile,
+    working: WorkingProfile,
     onBandGain: (Int, Double) -> Unit,
     onBandFrequency: (Int, Double) -> Unit,
     onBandQ: (Int, Double) -> Unit,
@@ -938,119 +911,51 @@ private fun BandTrimControls(
 ) {
     if (index !in bands.indices) return
     val band = bands[index]
-    val bounds = EQPreset.frequencyBounds(index)
-    val freqFraction =
-        (ln(band.frequency / bounds.start) / ln(bounds.endInclusive / bounds.start))
-            .toFloat()
-            .coerceIn(0f, 1f)
-    val qFraction =
-        ((ln(band.q) - ln(EQPreset.MIN_Q)) / (ln(EQPreset.MAX_Q) - ln(EQPreset.MIN_Q)))
-            .toFloat()
-            .coerceIn(0f, 1f)
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text =
-                    stringResource(
-                        R.string.eq_selected_band_label,
-                        index + 1,
-                        EqCurve.formatFrequency(band.frequency),
-                        "%.2f".format(band.q),
-                    ),
-                style =
-                    TextStyle(
-                        fontFamily = IBMPlexMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                    ),
-                color = MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.9f),
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.eq_reset_band).uppercase(),
-                style =
-                    TextStyle(
-                        fontFamily = IBMPlexMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                    ),
-                color = MaterialTheme.colorScheme.textSecondary,
-                modifier =
-                    Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            onReset(index)
-                        }
-                        .padding(vertical = 6.dp, horizontal = 4.dp),
-            )
-        }
-        FlatSliderRow(
-            label = stringResource(R.string.eq_frequency),
-            valueText = EqCurve.formatFrequency(band.frequency),
-            sliderValue = freqFraction,
-            onSliderChange = { fraction ->
-                val frequency =
-                    bounds.start * (bounds.endInclusive / bounds.start).pow(fraction.toDouble())
-                onFrequencyChange(index, frequency)
-            },
-        )
-        Spacer(Modifier.height(6.dp))
-        FlatSliderRow(
-            label = stringResource(R.string.eq_q_factor),
-            valueText = "%.2f".format(band.q),
-            sliderValue = qFraction,
-            onSliderChange = { fraction ->
-                val q = EQPreset.MIN_Q * (EQPreset.MAX_Q / EQPreset.MIN_Q).pow(fraction.toDouble())
-                onQChange(index, q)
-            },
-        )
-    }
-}
-
-@Composable
-private fun FlatSliderRow(
-    label: String,
-    valueText: String,
-    sliderValue: Float,
-    onSliderChange: (Float) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = label,
-                style =
-                    TextStyle(
-                        fontFamily = IBMPlexMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                    ),
-                color = MaterialTheme.colorScheme.textSecondary,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = valueText,
-                style =
-                    TextStyle(
-                        fontFamily = IBMPlexMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                    ),
-                color = MaterialTheme.colorScheme.textPrimary,
-            )
-        }
-        IrideSlider(
-            value = sliderValue,
-            onValueChange = onSliderChange,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-    }
+    val frequencyText = EqCurve.formatFrequency(band.frequency)
+    val qValueText = "%.2f".format(band.q)
+    val localTextStyle = LocalTextStyle.current
+    val headerStyle = localTextStyle.merge(
+        TextStyle(fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+    )
+    val resetStyle = localTextStyle.merge(
+        TextStyle(fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
+    )
+    val valueStyle = localTextStyle.merge(
+        TextStyle(fontFamily = IBMPlexMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
+    )
+    IrideBandTrimControls(
+        index = index,
+        bands = bands,
+        selectedBandLabel = stringResource(
+            R.string.eq_selected_band_label,
+            index + 1,
+            frequencyText,
+            qValueText,
+        ),
+        resetLabel = stringResource(R.string.eq_reset_band).uppercase(),
+        frequencyLabel = stringResource(R.string.eq_frequency),
+        frequencyValueText = frequencyText,
+        qFactorLabel = stringResource(R.string.eq_q_factor),
+        qValueText = qValueText,
+        primaryColor = MaterialTheme.colorScheme.textPrimary,
+        secondaryColor = MaterialTheme.colorScheme.textSecondary,
+        headerStyle = headerStyle,
+        resetStyle = resetStyle,
+        valueStyle = valueStyle,
+        slider = { value, onValueChange, sliderModifier ->
+            IrideSlider(value = value, onValueChange = onValueChange, modifier = sliderModifier)
+        },
+        onFrequencyChange = onFrequencyChange,
+        onQChange = onQChange,
+        onReset = onReset,
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EqGhostPill(text: String, onClick: () -> Unit, enabled: Boolean = true) {
-    IrideFolioSecondaryButton(onClick = onClick, enabled = enabled) {
+    MikasaFolioSecondaryButton(onClick = onClick, enabled = enabled) {
         Text(text = text)
     }
 }
@@ -1063,9 +968,9 @@ private fun ExactGainDialog(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    IrideFolioDialog(onDismissRequest = onDismiss) {
+    MikasaFolioDialog(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier.padding(IrideFolio.DialogContentPadding),
+            modifier = Modifier.padding(MikasaFolio.DialogContentPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -1107,8 +1012,8 @@ private fun ExactGainDialog(
 
 @Composable
 private fun DeleteConfirmDialog(deviceName: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    IrideFolioDialog(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(IrideFolio.DialogContentPadding)) {
+    MikasaFolioDialog(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(MikasaFolio.DialogContentPadding)) {
             Text(
                 text = stringResource(R.string.eq_delete_title),
                 style = MaterialTheme.typography.headlineSmall,
@@ -1124,7 +1029,7 @@ private fun DeleteConfirmDialog(deviceName: String, onConfirm: () -> Unit, onDis
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 EqGhostPill(text = stringResource(android.R.string.cancel), onClick = onDismiss)
                 Spacer(Modifier.width(8.dp))
-                IrideFolioPrimaryButton(onClick = onConfirm) {
+                MikasaFolioPrimaryButton(onClick = onConfirm) {
                     Text(text = stringResource(R.string.eq_delete_confirm))
                 }
             }

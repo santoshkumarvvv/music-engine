@@ -9,6 +9,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.mikasa.music.ui.theme.IrideDesignTokens
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 
 @Composable
@@ -18,11 +19,11 @@ fun IrideCollectionTitle(title: String, modifier: Modifier = Modifier) {
         style = TextStyle(
             fontFamily = IBMPlexMonoFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = IrideFolio.CollectionTitleFontSize,
-            letterSpacing = IrideFolio.CollectionTitleLetterSpacing,
+            fontSize = IrideDesignTokens.CollectionTitleFontSize,
+            letterSpacing = IrideDesignTokens.CollectionTitleLetterSpacing,
         ),
         color = MaterialTheme.colorScheme.onBackground,
-        maxLines = IrideFolio.CollectionTitleMaxLines,
+        maxLines = IrideDesignTokens.CollectionTitleMaxLines,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
         modifier = modifier.fillMaxWidth(),

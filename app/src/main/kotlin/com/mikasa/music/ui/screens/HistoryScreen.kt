@@ -1,9 +1,10 @@
 package com.mikasa.music.ui.screens
 
+import com.mikasa.music.ui.component.isExplicitSong
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
+import com.mikasa.music.ui.component.IrideCheckbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,9 +54,6 @@ import com.mikasa.music.R
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.constants.HistorySource
 import com.mikasa.music.constants.InnerTubeCookieKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.extensions.metadata
 import com.mikasa.music.extensions.toMediaItem
 import com.mikasa.music.models.toMediaMetadata
@@ -65,20 +63,20 @@ import com.mikasa.music.ui.component.HideOnScrollFAB
 import com.mikasa.music.ui.component.IconButton
 import com.mikasa.music.ui.component.IridePageLayout
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.NavigationTitle
 import com.mikasa.music.ui.component.SongListItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.ui.component.YouTubeListItem
 import com.mikasa.music.ui.component.rememberFrostBackdrop
 import com.mikasa.music.ui.menu.SelectionMediaMetadataMenu
 import com.mikasa.music.ui.menu.SongMenu
 import com.mikasa.music.ui.menu.YouTubeSongMenu
 import com.mikasa.music.ui.utils.backToMain
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.DateAgo
 import com.mikasa.music.viewmodels.HistoryViewModel
+import com.mikasa.music.search.filterMusicTextSearch
 import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -159,15 +157,14 @@ fun HistoryScreen(
             } else {
                 events
                     .mapValues { (_, songs) ->
-                        songs.filter { event ->
-                            event.song.song.title.contains(query.text, ignoreCase = true) ||
-                                event.song.artists.any {
-                                    it.name.contains(
-                                        query.text,
-                                        ignoreCase = true,
-                                    )
-                                }
-                        }
+                        filterMusicTextSearch(
+                            items = songs,
+                            query = query.text,
+                            title = { it.song.song.title },
+                            artistMatches = { event, text ->
+                                event.song.artists.any { it.name.contains(text, ignoreCase = true) }
+                            },
+                        )
                     }
                     .filterValues { it.isNotEmpty() }
             }
@@ -182,13 +179,14 @@ fun HistoryScreen(
                     ?.sections
                     ?.map { section ->
                         section.copy(
-                            songs =
-                                section.songs.filter { song ->
-                                    song.title.contains(query.text, ignoreCase = true) ||
-                                        song.artists.any {
-                                            it.name.contains(query.text, ignoreCase = true)
-                                        }
-                                }
+                            songs = filterMusicTextSearch(
+                                items = section.songs,
+                                query = query.text,
+                                title = { it.title },
+                                artistMatches = { song, text ->
+                                    song.artists.any { it.name.contains(text, ignoreCase = true) }
+                                },
+                            )
                         )
                     }
                     ?.filter { it.songs.isNotEmpty() }
@@ -210,27 +208,11 @@ fun HistoryScreen(
 
     val lazyListState = rememberLazyListState()
 
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
     val frostBackdrop = rememberFrostBackdrop()
 
     Box(Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
             IridePageLayout(
-                background = {
-                    if (mainTopGradient) {
-                        TopScreenGradientBackground(
-                            mediaMetadata = mediaMetadata,
-                            playerBackground = playerBackgroundStyle,
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-                    }
-                },
                 titleRes = R.string.history,
                 state = lazyListState,
                 showTopBar = true,
@@ -269,7 +251,7 @@ fun HistoryScreen(
                 }),
                 actions = {
                     if (inSelectMode) {
-                        Checkbox(
+                        IrideCheckbox(
                             checked = selection.size == allEvents.size && selection.isNotEmpty(),
                             onCheckedChange = {
                                 if (selection.size == allEvents.size) {
@@ -283,7 +265,7 @@ fun HistoryScreen(
                         IconButton(
                             enabled = selection.isNotEmpty(),
                             onClick = {
-                                menuState.show {
+                                menuState.toggle {
                                     SelectionMediaMetadataMenu(
                                         songSelection =
                                             selection.mapNotNull { eventId ->
@@ -410,15 +392,13 @@ fun HistoryScreen(
                                             }
                                         }
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.more_vert),
-                                            contentDescription = null,
-                                        )
+                                        TrackOverflowIcon()
                                     }
                                 },
                                 modifier =
                                     Modifier.fillMaxWidth()
-                                        .irideFolioCombinedClickable(
+                                        .mikasaFolioCombinedClickable(
+                                            explicitTrack = song.isExplicitSong(),
                                             onClick = {
                                                 if (song.id == mediaMetadata?.id) {
                                                     playerConnection.togglePlayPause()
@@ -475,7 +455,7 @@ fun HistoryScreen(
                                 isPlaying = isPlaying,
                                 trailingContent = {
                                     if (inSelectMode) {
-                                        Checkbox(
+                                        IrideCheckbox(
                                             checked = event.event.id in selection,
                                             onCheckedChange = onCheckedChange,
                                         )
@@ -492,16 +472,14 @@ fun HistoryScreen(
                                                 }
                                             }
                                         ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.more_vert),
-                                                contentDescription = null,
-                                            )
+                                            TrackOverflowIcon()
                                         }
                                     }
                                 },
                                 modifier =
                                     Modifier.fillMaxWidth()
-                                        .irideFolioCombinedClickable(
+                                        .mikasaFolioCombinedClickable(
+                                            explicitTrack = !inSelectMode && event.song.song.explicit,
                                             onClick = {
                                                 if (inSelectMode) {
                                                     onCheckedChange(event.event.id !in selection)

@@ -1,7 +1,12 @@
 package com.mikasa.music.ui.menu
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
-import android.widget.Toast
+import androidx.core.net.toUri
+import com.mikasa.music.utils.AmazonStorefrontPolicy
+import java.util.Locale
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.media3.exoplayer.offline.Download
 import com.mikasa.music.LocalListenTogetherManager
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
@@ -19,7 +25,7 @@ import com.mikasa.music.db.entities.PlaylistSong
 import com.mikasa.music.db.entities.PlaylistSongMap
 import com.mikasa.music.extensions.toMediaItem
 import com.mikasa.music.models.toMediaMetadata
-import com.mikasa.music.ui.component.IrideFolioMenuAction
+import com.mikasa.music.ui.component.MikasaFolioMenuAction
 import com.mikasa.music.utils.PlaylistExporter
 import com.mikasa.music.utils.getExportFileUri
 import com.mikasa.music.utils.rememberPreference
@@ -31,8 +37,10 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun albumScreenMenuSections(
     albumWithSongs: AlbumWithSongs?,
+    downloadState: Int,
+    onDownload: () -> Unit,
     onRefetch: () -> Unit,
-): List<List<IrideFolioMenuAction>> {
+): List<List<MikasaFolioMenuAction>> {
     val album = albumWithSongs ?: return emptyList()
     val playerConnection = LocalPlayerConnection.current ?: return emptyList()
     val context = LocalContext.current
@@ -109,12 +117,12 @@ internal fun albumScreenMenuSections(
         if (!isGuest && album.songs.isNotEmpty()) {
             add(
                 listOf(
-                    IrideFolioMenuAction(
+                    MikasaFolioMenuAction(
                         label = stringResource(R.string.play_next),
                         icon = R.drawable.playlist_play,
                         onClick = { playerConnection.playNext(album.songs.map { it.toMediaItem() }) },
                     ),
-                    IrideFolioMenuAction(
+                    MikasaFolioMenuAction(
                         label = stringResource(R.string.add_to_queue),
                         icon = R.drawable.queue_music,
                         onClick = { playerConnection.addToQueue(album.songs.map { it.toMediaItem() }) },
@@ -127,15 +135,33 @@ internal fun albumScreenMenuSections(
             buildList {
                 if (album.songs.isNotEmpty()) {
                     add(
-                        IrideFolioMenuAction(
+                        MikasaFolioMenuAction(
                             label = stringResource(R.string.add_to_playlist),
                             icon = R.drawable.playlist_add,
                             onClick = { showPlaylistDialog = true },
                         )
                     )
+                    add(
+                        MikasaFolioMenuAction(
+                            label = stringResource(
+                                when (downloadState) {
+                                    Download.STATE_COMPLETED -> R.string.remove_download
+                                    Download.STATE_DOWNLOADING,
+                                    Download.STATE_QUEUED -> R.string.folio_cancel_download
+                                    else -> R.string.action_download
+                                },
+                            ),
+                            icon = if (downloadState == Download.STATE_COMPLETED) {
+                                R.drawable.track_downloaded
+                            } else {
+                                R.drawable.track_download
+                            },
+                            onClick = onDownload,
+                        )
+                    )
                 }
                 add(
-                    IrideFolioMenuAction(
+                    MikasaFolioMenuAction(
                         label = stringResource(R.string.share),
                         icon = R.drawable.share,
                         onClick = {
@@ -153,6 +179,18 @@ internal fun albumScreenMenuSections(
                         },
                     )
                 )
+                if (album.album.title.isNotBlank()) {
+                    add(
+                        MikasaFolioMenuAction(
+                            label = stringResource(R.string.album_find_on_amazon),
+                            icon = R.drawable.open_in_new,
+                            onClick = {
+                                val artist = album.artists.firstOrNull { it.name.isNotBlank() }?.name
+                                openAlbumOnAmazon(context, album.album.title, artist)
+                            },
+                        )
+                    )
+                }
             }
         )
         if (advancedMode) {
@@ -160,7 +198,7 @@ internal fun albumScreenMenuSections(
                 buildList {
                     if (album.songs.isNotEmpty()) {
                         add(
-                            IrideFolioMenuAction(
+                            MikasaFolioMenuAction(
                                 label = exportTitle,
                                 icon = R.drawable.share,
                                 onClick = { showExportDialog = true },
@@ -168,7 +206,7 @@ internal fun albumScreenMenuSections(
                         )
                     }
                     add(
-                        IrideFolioMenuAction(
+                        MikasaFolioMenuAction(
                             label = stringResource(R.string.refetch),
                             icon = R.drawable.sync,
                             onClick = onRefetch,
@@ -177,5 +215,19 @@ internal fun albumScreenMenuSections(
                 }
             )
         }
+    }
+}
+
+private fun openAlbumOnAmazon(context: Context, title: String, artist: String?) {
+    val locale = Locale.getDefault()
+    val domain = AmazonStorefrontPolicy.domain(locale.country, locale.language)
+    val url = "https://www.$domain/s".toUri().buildUpon()
+        .appendQueryParameter("k", listOfNotNull(artist, title).joinToString(" "))
+        .build()
+    val intent = Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.album_amazon_unavailable, Toast.LENGTH_SHORT).show()
     }
 }

@@ -1,7 +1,7 @@
 package com.mikasa.music.ui.screens.search
 
 /** The submitted page and its transition change atomically; the native field owns only the draft. */
-internal data class SearchSessionState(
+data class SearchSessionState(
     val submittedQuery: String = "",
     val event: SearchSceneEvent = SearchSceneEvent(
         mode = if (submittedQuery.isBlank()) SearchSceneMode.Landing else SearchSceneMode.Result,
@@ -19,6 +19,10 @@ internal data class SearchSessionState(
     }
 
     fun dismiss(): SearchSessionState = copy(event = event.dismiss(submittedQuery.isNotBlank()))
+
+    fun leaveForSection(): SearchSessionState = SearchSessionState(
+        event = SearchSceneEvent(revision = event.revision + 1),
+    )
 
     fun reset(): SearchSessionState = if (event.returnsToRoot) this else copy(
         event = if (event.mode == SearchSceneMode.Landing) event.submit(false) else event.reset(),

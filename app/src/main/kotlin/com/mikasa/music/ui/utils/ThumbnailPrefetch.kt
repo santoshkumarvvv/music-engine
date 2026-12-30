@@ -1,6 +1,7 @@
 package com.mikasa.music.ui.utils
 
 import android.content.Context
+import com.mikasa.music.utils.PerformanceModes
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -19,7 +20,7 @@ fun prefetchThumbnails(
     val loader = context.imageLoader
     urls.asSequence()
         .filterNotNull()
-        .take(count)
+        .take(if (PerformanceModes.value.limitImages) minOf(count, 2) else count)
         .forEach { url ->
             loader.enqueue(
                 ImageRequest.Builder(context)

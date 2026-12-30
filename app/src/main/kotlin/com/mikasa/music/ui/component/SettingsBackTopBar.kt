@@ -42,7 +42,7 @@ fun IrideAdaptiveTopBar(
     title: @Composable () -> Unit,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    menuSections: List<List<IrideFolioMenuAction>> = emptyList(),
+    menuSections: List<List<MikasaFolioMenuAction>> = emptyList(),
     transparent: Boolean = false,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     backdrop: FrostBackdrop? = null,

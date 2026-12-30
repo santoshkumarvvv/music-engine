@@ -1,9 +1,10 @@
 package com.mikasa.music.ui.menu
 
+import com.mikasa.music.ui.component.folioMenuAction
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,18 +27,20 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.offline.Download
 import com.mikasa.music.LocalListenTogetherManager
 import com.mikasa.music.R
+import com.mikasa.music.constants.PlaylistSongSortType
 import com.mikasa.music.db.entities.Playlist
 import com.mikasa.music.db.entities.PlaylistSong
 import com.mikasa.music.db.entities.Song
 import com.mikasa.music.ui.component.DefaultDialog
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.rememberMenuActionScope
 import com.mikasa.music.utils.PlaylistExporter
 import com.mikasa.music.utils.getExportFileUri
 import com.mikasa.music.utils.saveToPublicDocuments
+import com.mikasa.music.utils.spotify.account.isSpotifyPlaylistId
 import kotlinx.coroutines.launch
 
 /** Menu for Local Playlist Screen */
@@ -47,12 +50,17 @@ fun LocalPlaylistMenu(
     songs: List<PlaylistSong>,
     context: Context,
     downloadState: Int,
-    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDownload: () -> Unit,
     onQueue: () -> Unit,
     onDismiss: () -> Unit,
     onReorder: (() -> Unit)? = null,
+    sortType: PlaylistSongSortType? = null,
+    onSortTypeChange: (PlaylistSongSortType) -> Unit = {},
+    sortDescending: Boolean = true,
+    onSortDescendingChange: (Boolean) -> Unit = {},
+    showSortDescending: Boolean = true,
+    onCreatePlaylist: (() -> Unit)? = null,
 ) {
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
@@ -70,7 +78,7 @@ fun LocalPlaylistMenu(
                     description = { Text(stringResource(R.string.remove_download_playlist_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.offline),
+                            painter = painterResource(R.drawable.track_downloaded),
                             contentDescription = null,
                         )
                     },
@@ -107,7 +115,7 @@ fun LocalPlaylistMenu(
                     description = { Text(stringResource(R.string.download_playlist_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.download),
+                            painter = painterResource(R.drawable.track_download),
                             contentDescription = null,
                         )
                     },
@@ -122,21 +130,9 @@ fun LocalPlaylistMenu(
     val isYouTubePlaylist = playlist.playlist.browseId != null
 
     val menuItems = buildList {
-        add(
-            Material3MenuItemData(
-                actionId = R.string.edit,
-                title = { Text(stringResource(R.string.folio_rename)) },
-                description = { Text(stringResource(R.string.edit_playlist)) },
-                icon = {
-                    Icon(painter = painterResource(R.drawable.edit), contentDescription = null)
-                },
-                onClick = {
-                    onEdit()
-                    onDismiss()
-                },
-            )
-        )
-
+        if (onCreatePlaylist != null) {
+            add(folioMenuAction(R.string.create_playlist, R.drawable.playlist_add, onCreatePlaylist))
+        }
         if (onReorder != null) {
             add(
                 Material3MenuItemData(
@@ -174,7 +170,7 @@ fun LocalPlaylistMenu(
             )
         }
 
-        add(downloadMenuItem)
+        if (songs.isNotEmpty()) add(downloadMenuItem)
 
         add(
             Material3MenuItemData(
@@ -219,7 +215,14 @@ fun LocalPlaylistMenu(
             Material3MenuItemData(
                 actionId = R.string.delete,
                 title = { Text(stringResource(R.string.delete)) },
-                description = { Text(stringResource(R.string.delete_playlist_desc)) },
+                description = {
+                    Text(
+                        stringResource(
+                            if (isSpotifyPlaylistId(playlist.id)) R.string.delete_spotify_playlist_desc
+                            else R.string.delete_playlist_desc,
+                        )
+                    )
+                },
                 icon = {
                     Icon(painter = painterResource(R.drawable.delete), contentDescription = null)
                 },
@@ -229,19 +232,61 @@ fun LocalPlaylistMenu(
                 },
             )
         )
+
+        if (sortType != null) {
+            listOf(
+                PlaylistSongSortType.CUSTOM to R.string.sort_by_custom,
+                PlaylistSongSortType.CREATE_DATE to R.string.sort_by_create_date,
+                PlaylistSongSortType.NAME to R.string.sort_by_name,
+                PlaylistSongSortType.ARTIST to R.string.sort_by_artist,
+                PlaylistSongSortType.PLAY_TIME to R.string.sort_by_play_time,
+            ).forEach { (type, labelRes) ->
+                add(
+                    Material3MenuItemData(
+                        actionId = labelRes,
+                        title = { Text(stringResource(labelRes)) },
+                        icon = {
+                            Icon(painter = painterResource(R.drawable.library_filter_lines), contentDescription = null)
+                        },
+                        onClick = {
+                            onSortTypeChange(type)
+                            onDismiss()
+                        },
+                        selected = type == sortType,
+                        section = 1000,
+                    ),
+                )
+            }
+            if (showSortDescending) {
+                listOf(
+                    R.string.sort_ascending to false,
+                    R.string.sort_descending to true,
+                ).forEach { (labelRes, descending) ->
+                    add(
+                        Material3MenuItemData(
+                            actionId = labelRes,
+                            title = { Text(stringResource(labelRes)) },
+                            icon = { Icon(painter = painterResource(R.drawable.arrow_downward), contentDescription = null) },
+                            onClick = {
+                                onSortDescendingChange(descending)
+                                onDismiss()
+                            },
+                            selected = sortDescending == descending,
+                            section = 1000,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
+        playlistId = playlist.playlist.browseId ?: playlist.id,
+        legacyCustomImage = com.mikasa.music.db.entities.isCustomPlaylistImage(playlist.playlist.thumbnailUrl),
         items =
             menuItems.filter {
-                it.actionId !in
-                    setOf(
-                        R.string.action_download,
-                        R.string.remove_download,
-                        R.string.downloading,
-                    ) &&
-                    (it.actionId !in setOf(R.string.edit, R.string.reorder, R.string.delete) ||
-                        (playlist.playlist.isEditable && !isGuest))
+                it.actionId !in setOf(R.string.edit, R.string.reorder, R.string.delete) ||
+                    ((playlist.playlist.isEditable || isSpotifyPlaylistId(playlist.id)) && !isGuest)
             },
         visible = !showExportDialog,
         onDismiss = onDismiss,
@@ -354,6 +399,8 @@ fun AutoPlaylistMenu(
     playlistName: String = "Playlist",
     onReorder: (() -> Unit)? = null,
     exportOnly: Boolean = false,
+    playlistId: String? = null,
+    onCreatePlaylist: (() -> Unit)? = null,
 ) {
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
@@ -371,7 +418,7 @@ fun AutoPlaylistMenu(
                     description = { Text(stringResource(R.string.remove_download_playlist_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.offline),
+                            painter = painterResource(R.drawable.track_downloaded),
                             contentDescription = null,
                         )
                     },
@@ -408,7 +455,7 @@ fun AutoPlaylistMenu(
                     description = { Text(stringResource(R.string.download_playlist_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.download),
+                            painter = painterResource(R.drawable.track_download),
                             contentDescription = null,
                         )
                     },
@@ -421,9 +468,11 @@ fun AutoPlaylistMenu(
         }
 
     if (!exportOnly) {
-        IrideFolioContextMenu(
+        MikasaFolioContextMenu(
+            playlistId = playlistId,
             items =
                 listOfNotNull(
+                        onCreatePlaylist?.let { folioMenuAction(R.string.create_playlist, R.drawable.playlist_add, it) },
                         if (!isGuest) {
                             Material3MenuItemData(
                                 actionId = R.string.add_to_queue,
@@ -613,8 +662,12 @@ fun TopPlaylistMenu(
     onDismiss: () -> Unit,
     songs: List<Song> = emptyList(),
     playlistName: String = "Playlist",
+    playlistId: String? = null,
+    onCreatePlaylist: (() -> Unit)? = null,
 ) {
     AutoPlaylistMenu(
+        playlistId = playlistId,
+        onCreatePlaylist = onCreatePlaylist,
         downloadState = downloadState,
         onQueue = onQueue,
         onDownload = onDownload,
@@ -649,13 +702,13 @@ fun ExportDialog(
         onDismiss = onDismiss,
         title = { Text(stringResource(R.string.export_playlist)) },
         buttons = {
-            IrideFolioSecondaryButton(onClick = onDismiss) {
+            MikasaFolioSecondaryButton(onClick = onDismiss) {
                 Text(text = stringResource(android.R.string.cancel))
             }
-            IrideFolioSecondaryButton(onClick = { onSave(selected) }) {
+            MikasaFolioSecondaryButton(onClick = { onSave(selected) }) {
                 Text(text = stringResource(R.string.export_option_save))
             }
-            IrideFolioPrimaryButton(onClick = { onShare(selected) }) {
+            MikasaFolioPrimaryButton(onClick = { onShare(selected) }) {
                 Text(text = stringResource(R.string.export_option_share))
             }
         },
@@ -711,7 +764,7 @@ fun CachePlaylistMenu(
                     description = { Text(stringResource(R.string.remove_download_playlist_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.offline),
+                            painter = painterResource(R.drawable.track_downloaded),
                             contentDescription = null,
                         )
                     },
@@ -748,7 +801,7 @@ fun CachePlaylistMenu(
                     description = { Text(stringResource(R.string.download_playlist_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.download),
+                            painter = painterResource(R.drawable.track_download),
                             contentDescription = null,
                         )
                     },
@@ -760,7 +813,8 @@ fun CachePlaylistMenu(
             }
         }
 
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
+        playlistId = "cached",
         items =
             listOfNotNull(
                 if (!isGuest) {

@@ -1,15 +1,21 @@
 package com.mikasa.music.utils
 
+import com.iride.innertube.OfflineAwareOkHttp
+
 import com.mikasa.music.BuildConfig
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 
+@Serializable
 data class ReleaseInfo(
     val tagName: String,
     val versionName: String,
@@ -19,6 +25,7 @@ data class ReleaseInfo(
     val preRelease: Boolean = false,
 )
 
+@Serializable
 data class ReleaseAsset(
     val name: String,
     val downloadUrl: String,
@@ -28,23 +35,23 @@ data class ReleaseAsset(
 )
 
 object Updater {
-    private val client = HttpClient(OkHttp)
+    private val client = HttpClient(OfflineAwareOkHttp)
+    private val _availableUpdate = MutableStateFlow<ReleaseInfo?>(null)
+    val availableUpdate = _availableUpdate.asStateFlow()
+
+    fun restoreUpdate(saved: String) {
+        val release = runCatching { Json.decodeFromString(ReleaseInfo.serializer(), saved) }.getOrNull() ?: return
+        if (isUpdateAvailable(BuildConfig.VERSION_NAME, release.tagName) && getDownloadUrlForCurrentVariant(release) != null) {
+            _availableUpdate.compareAndSet(null, release)
+        }
+    }
+
     var lastCheckTime = -1L
         private set
     private var cachedReleaseInfo: ReleaseInfo? = null
     private var cachedAllReleases: List<ReleaseInfo> = emptyList()
     const val CHECK_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L
     private const val GITHUB_API_BASE = "https://api.github.com/repos/santoshkumarvvv/music-engine"
-
-    /**
-     * TEST-ONLY override for the silent update announcement. While true, checks report an
-     * update as available even when the installed build is current (the real latest release
-     * is used, so background download and install work end to end), and the announcement
-     * screen ignores the per-version dismissal memory so it can be exercised repeatedly.
-     * Set to false once the flow has been verified.
-     */
-    @Volatile
-    var FORCE_UPDATE_ANNOUNCEMENT_FOR_TESTING: Boolean = false
 
     /**
      * Compares two version strings.
@@ -124,10 +131,10 @@ object Updater {
             val downloadUrl = asset.getString("browser_download_url")
             val size = asset.getLong("size")
             val (arch, variant) = when {
-                name.endsWith(".apk") && !name.contains("unsigned", ignoreCase = true) -> {
-                    val curVariant = if (BuildConfig.CAST_AVAILABLE) "gms" else "foss"
-                    "universal" to curVariant
-                }
+                name == "Mikasa.apk" || name == "Iride.apk" -> "universal" to "foss"
+                name == "Mikasa-GMS.apk" || name == "Iride-GMS.apk" -> "universal" to "gms"
+                name.startsWith("app-foss") && name.endsWith("-release.apk") -> "universal" to "foss"
+                name.startsWith("app-gms") && name.endsWith("-release.apk") -> "universal" to "gms"
                 else -> null to null
             }
             if (arch != null && variant != null) {
@@ -264,9 +271,9 @@ object Updater {
             runCatching {
                 val releases = getAllReleases(forceRefresh = forceRefresh).getOrThrow()
                 releases
-                    .filter { it.assets.isNotEmpty() }
+                    .filter { getDownloadUrlForCurrentVariant(it) != null }
                     .maxWithOrNull { a, b -> compareVersions(a.tagName, b.tagName) }
-                    ?: throw IllegalStateException("No valid release with APK assets found")
+                    ?: throw IllegalStateException("No compatible Mikasa APK found")
             }
         }
 
@@ -278,18 +285,22 @@ object Updater {
                 val releaseInfo =
                     if (!shouldFetch && cachedAllReleases.isNotEmpty()) {
                         cachedAllReleases
-                            .filter { it.assets.isNotEmpty() }
+                            .filter { getDownloadUrlForCurrentVariant(it) != null }
                             .maxWithOrNull { a, b -> compareVersions(a.tagName, b.tagName) }
                     } else {
                         getLatestAvailableReleaseIncludingPrerelease(forceRefresh = true).getOrThrow()
                     }
 
-                if (releaseInfo == null) return@runCatching null to false
+                if (releaseInfo == null) {
+                    _availableUpdate.value = null
+                    return@runCatching null to false
+                }
 
                 cachedReleaseInfo = releaseInfo
                 lastCheckTime = System.currentTimeMillis()
 
                 val hasUpdate = isUpdateAvailable(BuildConfig.VERSION_NAME, releaseInfo.tagName)
+                _availableUpdate.value = releaseInfo.takeIf { hasUpdate }
                 releaseInfo to hasUpdate
             }
         }

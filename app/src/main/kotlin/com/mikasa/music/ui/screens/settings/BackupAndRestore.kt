@@ -3,8 +3,8 @@ package com.mikasa.music.ui.screens.settings
 import androidx.compose.foundation.shape.CircleShape
 
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,40 +46,31 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.mikasa.music.BuildConfig
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.AdvancedModeKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.db.entities.Song
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
+import com.mikasa.music.ui.component.MikasaFolio
 import com.mikasa.music.ui.menu.AddToPlaylistDialogOnline
 import com.mikasa.music.ui.menu.CsvColumnMappingDialog
 import com.mikasa.music.ui.menu.CsvImportProgressDialog
 import com.mikasa.music.ui.menu.LoadingScreen
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.BackupPreviewInfo
 import com.mikasa.music.viewmodels.BackupRestoreViewModel
 import com.mikasa.music.viewmodels.ConvertedSongLog
 import com.mikasa.music.viewmodels.CsvImportState
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,35 +111,40 @@ fun BackupAndRestore(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    fun selectBackup(uri: android.net.Uri) {
+        pendingRestoreUri = uri
+        val preview = viewModel.previewBackup(context, uri)
+        backupPreviewInfo = preview
+        showRestoreConfirmDialog = true
+
+        accountCheckFailed = false
+        if (preview.hasAuthData && preview.cookie != null) {
+            isLoadingAccountInfo = true
+            coroutineScope.launch(Dispatchers.IO) {
+                val accountInfo = viewModel.fetchAccountInfoFromBackup(preview.cookie)
+                if (accountInfo != null) {
+                    backupPreviewInfo = accountInfo
+                } else {
+                    accountCheckFailed = true
+                }
+                isLoadingAccountInfo = false
+            }
+        }
+    }
     val backupLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) { uri ->
             if (uri != null) {
-                viewModel.backup(context, uri)
+                coroutineScope.launch(Dispatchers.IO) {
+                    viewModel.backup(context, uri)
+                }
             }
         }
     val restoreLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                pendingRestoreUri = uri
-                val preview = viewModel.previewBackup(context, uri)
-                backupPreviewInfo = preview
-                showRestoreConfirmDialog = true
-
-                accountCheckFailed = false
-                if (preview.hasAuthData && preview.cookie != null) {
-                    isLoadingAccountInfo = true
-                    coroutineScope.launch(Dispatchers.IO) {
-                        val accountInfo = viewModel.fetchAccountInfoFromBackup(preview.cookie)
-                        if (accountInfo != null) {
-                            backupPreviewInfo = accountInfo
-                        } else {
-                            accountCheckFailed = true
-                        }
-                        isLoadingAccountInfo = false
-                    }
-                }
+                selectBackup(uri)
             }
         }
     val importPlaylistFromCsv =
@@ -172,40 +168,17 @@ fun BackupAndRestore(
         }
 
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
-        title = stringResource(R.string.app_management_backup),
+        title = stringResource(R.string.mikasa_backup_screen_title),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 Modifier.windowInsetsPadding(
                         LocalPlayerAwareWindowInsets.current
-                            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                             .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                     )
                     .padding(horizontal = 16.dp)
@@ -218,26 +191,24 @@ fun BackupAndRestore(
                     )
                 )
 
-                val appName = stringResource(R.string.app_name)
-                val arrowIcon = painterResource(R.drawable.navigate_next)
+                Spacer(Modifier.height(MikasaFolio.SettingsTitleBottomSpacing))
 
+                val appName = stringResource(R.string.app_name)
                 Material3SettingsGroup(
                     items =
                         listOfNotNull(
                             Material3SettingsItem(
-                                title = { Text(stringResource(R.string.action_backup)) },
+                                title = { Text(stringResource(R.string.mikasa_save_copy)) },
                                 icon = painterResource(R.drawable.backup),
                                 onClick = {
                                     val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
                                     backupLauncher.launch(
-                                        "${appName}_${
-                                            LocalDateTime.now().format(formatter)
-                                        }.backup"
+                                        "${appName}_${LocalDateTime.now().format(formatter)}.backup"
                                     )
                                 },
                             ),
                             Material3SettingsItem(
-                                title = { Text(stringResource(R.string.action_restore)) },
+                                title = { Text(stringResource(R.string.mikasa_load_copy)) },
                                 icon = painterResource(R.drawable.restore),
                                 onClick = {
                                     restoreLauncher.launch(arrayOf("application/octet-stream"))
@@ -268,41 +239,13 @@ fun BackupAndRestore(
                                     },
                                 )
                             else null,
-                            if (BuildConfig.UPDATER_AVAILABLE) {
-                                Material3SettingsItem(
-                                    icon = painterResource(R.drawable.update),
-                                    title = { Text(stringResource(R.string.updater)) },
-                                    trailingContent = {
-                                        Icon(
-                                            painter = arrowIcon,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = { navController.navigate("settings/updater") },
-                                )
-                            } else null,
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.storage),
-                                title = { Text(stringResource(R.string.storage)) },
-                                description = {
-                                    Text(
-                                        stringResource(R.string.settings_storage_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        painter = arrowIcon,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = { navController.navigate("settings/storage") },
-                            ),
-                        )
+                        ),
+                )
+                Text(
+                    text = stringResource(R.string.mikasa_backup_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                 )
             }
         }
@@ -388,7 +331,7 @@ fun BackupAndRestore(
                 },
                 title = { Text(stringResource(R.string.restore_confirm_title)) },
                 buttons = {
-                    IrideFolioSecondaryButton(
+                    MikasaFolioSecondaryButton(
                         onClick = {
                             showRestoreConfirmDialog = false
                             pendingRestoreUri = null
@@ -398,7 +341,7 @@ fun BackupAndRestore(
                     ) {
                         Text(stringResource(android.R.string.cancel))
                     }
-                    IrideFolioPrimaryButton(
+                    MikasaFolioPrimaryButton(
                         onClick = {
                             showRestoreConfirmDialog = false
                             pendingRestoreUri?.let { uri ->

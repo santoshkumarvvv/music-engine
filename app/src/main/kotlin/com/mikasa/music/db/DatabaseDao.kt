@@ -80,6 +80,8 @@ import java.util.Locale
  * Safe pattern: @Query("SELECT * FROM song WHERE id = :songId")
  * Unsafe pattern: @Query("SELECT * FROM song WHERE id = " + userInput) // DO NOT USE
  */
+data class SavedSingleTrack(val id: String, val savedAt: java.time.LocalDateTime)
+
 @Dao
 interface DatabaseDao {
     @Transaction
@@ -2332,6 +2334,51 @@ interface DatabaseDao {
 
     @Delete
     fun delete(podcast: PodcastEntity)
+
+
+    @Query("SELECT id FROM song WHERE (liked OR starred) AND (isEpisode = 0 OR isEpisode IS NULL) ORDER BY likedDate DESC, rowId DESC")
+    fun favoriteIdsByDate(): Flow<List<String>>
+
+    @Query("""
+        SELECT s.id, MAX(a.bookmarkedAt) AS savedAt
+        FROM album a
+            JOIN song_album_map m ON m.albumId = a.id
+            JOIN song s ON s.id = m.songId
+        WHERE a.bookmarkedAt IS NOT NULL
+            AND a.isLocal = 0 AND a.isUploaded = 0
+            AND s.isLocal = 0 AND s.isUploaded = 0 AND s.isVideo = 0 AND s.isEpisode = 0
+            AND LOWER(TRIM(COALESCE(a.albumType, ''))) != 'ep'
+            AND LOWER(TRIM(COALESCE(a.albumType, ''))) NOT LIKE 'ep %'
+            AND LOWER(COALESCE(a.albumType, '')) NOT LIKE '%extended play%'
+            AND (a.songCount = 1 OR LOWER(a.albumType) LIKE '%single%' OR LOWER(a.albumType) LIKE '%singol%')
+        GROUP BY s.id ORDER BY savedAt DESC, s.id
+    """)
+    fun savedSingleTracks(): Flow<List<SavedSingleTrack>>
+
+    @Transaction
+    @Query("SELECT * FROM song WHERE title IN (:titles) AND isLocal = 0 AND isUploaded = 0 AND isVideo = 0 AND isEpisode = 0")
+    suspend fun catalogSongsByTitle(titles: List<String>): List<Song>
+
+    @Query("SELECT * FROM album WHERE id = :id LIMIT 1")
+    suspend fun getAlbumEntity(id: String): AlbumEntity?
+
+    @Query("SELECT COUNT(*) FROM song_album_map WHERE albumId = :albumId")
+    suspend fun getAlbumSongMapCount(albumId: String): Int
+
+    @Transaction
+    @Suppress(RoomWarnings.QUERY_MISMATCH)
+    @Query("""
+        SELECT album.*, count(song.dateDownload) downloadCount
+        FROM album_artist_map
+            JOIN album ON album_artist_map.albumId = album.id
+            JOIN song ON album_artist_map.albumId = song.albumId
+        WHERE album_artist_map.artistId IN (:artistIds)
+        GROUP BY album.id
+    """)
+    fun artistAlbumsForArtists(artistIds: List<String>): Flow<List<Album>>
+
+    @Query("DELETE FROM search_history WHERE itemId = :itemId AND itemType = :itemType")
+    fun deleteSearchHistoryForItem(itemId: String, itemType: String)
 
 }
 

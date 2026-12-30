@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Enhanced network configuration for better performance and reliability
- * Inspired by ArchiveTune optimizations
  */
 object NetworkConfig {
     private const val CONNECT_TIMEOUT_SECONDS = 30L

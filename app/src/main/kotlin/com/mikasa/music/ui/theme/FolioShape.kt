@@ -11,13 +11,12 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mikasa.music.ui.theme.IrideDesignTokens
 import sv.lib.squircleshape.SquircleShape
-
-private const val FolioCornerSmoothing = 0.6f
 
 /** Shared continuous corners for surfaces, clipping, borders and Material defaults. */
 fun FolioShape(size: Dp): SquircleShape =
-    SquircleShape(radius = size, cornerSmoothing = FolioCornerSmoothing)
+    SquircleShape(radius = size, cornerSmoothing = IrideDesignTokens.FolioCornerSmoothing)
 
 fun FolioShape(
     topStart: Dp = 0.dp,
@@ -29,11 +28,11 @@ fun FolioShape(
     topEnd = topEnd,
     bottomEnd = bottomEnd,
     bottomStart = bottomStart,
-    cornerSmoothing = FolioCornerSmoothing,
+    cornerSmoothing = IrideDesignTokens.FolioCornerSmoothing,
 )
 
 /** Canvas indicators use the same outline as composable surfaces. */
-internal fun DrawScope.drawFolioRoundRect(
+fun DrawScope.drawFolioRoundRect(
     color: Color,
     topLeft: Offset = Offset.Zero,
     size: Size = Size(this.size.width - topLeft.x, this.size.height - topLeft.y),

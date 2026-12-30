@@ -1,9 +1,9 @@
-/** Mikasa Monochrome Surface ColorScheme Helper */
 package com.mikasa.music.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import com.mikasa.music.ui.theme.IrideDesignTokens
 
-/** Keeps generated accent roles while applying Mikasa's monochrome surface palette. */
+/** Keeps generated accent roles while applying Iride's monochrome surface palette. */
 fun ColorScheme.withIrideNeutralSurfaces(darkTheme: Boolean): ColorScheme =
     if (darkTheme) {
         copy(

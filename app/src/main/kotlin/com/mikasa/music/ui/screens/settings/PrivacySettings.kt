@@ -1,9 +1,8 @@
 package com.mikasa.music.ui.screens.settings
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -23,25 +22,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.DisableScreenshotKey
 import com.mikasa.music.constants.AdvancedModeKey
-import com.mikasa.music.constants.MainTopGradientKey
 import com.mikasa.music.constants.PauseListenHistoryKey
 import com.mikasa.music.constants.PauseSearchHistoryKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
@@ -49,15 +43,15 @@ import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacySettings(navController: NavController) {
     val database = LocalDatabase.current
+    val coroutineScope = rememberCoroutineScope()
     val (advancedMode, _) = rememberPreference(AdvancedModeKey, false)
     val (pauseListenHistory, onPauseListenHistoryChange) =
         rememberPreference(
@@ -90,15 +84,15 @@ fun PrivacySettings(navController: NavController) {
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showClearListenHistoryDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showClearListenHistoryDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showClearListenHistoryDialog = false
-                        database.query {
-                            clearListenHistory()
+                        coroutineScope.launch(Dispatchers.IO) {
+                            database.clearListenHistory()
                         }
                     }
                 ) {
@@ -123,16 +117,14 @@ fun PrivacySettings(navController: NavController) {
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showClearSearchHistoryDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showClearSearchHistoryDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showClearSearchHistoryDialog = false
-                        database.query {
-                            clearSearchHistory()
-                        }
+                        coroutineScope.launch { database.searchHistoryRepository.clear() }
                     }
                 ) {
                     Text(text = stringResource(android.R.string.ok))
@@ -142,34 +134,12 @@ fun PrivacySettings(navController: NavController) {
     }
 
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.privacy),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(

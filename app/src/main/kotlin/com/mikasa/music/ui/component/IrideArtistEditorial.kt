@@ -4,10 +4,11 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -31,18 +32,24 @@ import coil3.request.allowHardware
 import com.mikasa.music.ui.utils.IrideMotion
 import com.mikasa.music.ui.utils.rememberReducedMotion
 
+// Re-enable after Apple Music motion artwork reaches acceptable visual quality.
+internal const val ARTIST_EDITORIAL_MOTION_VIDEO_ENABLED = false
+
 @Composable
 internal fun rememberIrideArtistEditorialArtwork(
     artistId: String,
     videoUrl: String?,
     previewUrl: String?,
 ): State<IrideArtistArtwork?> {
+    if (LocalPerformance.current.limitImages) return remember { mutableStateOf(null) }
     val loader = rememberArtistArtworkLoader()
-    val artwork = remember(artistId, videoUrl, previewUrl) {
-        mutableStateOf(videoUrl?.let(loader::cachedEditorial))
+    val useVideo = ARTIST_EDITORIAL_MOTION_VIDEO_ENABLED && videoUrl != null
+    val source = if (useVideo) videoUrl else previewUrl
+    val artwork = remember(artistId, source) {
+        mutableStateOf(source?.let { loader.cachedEditorial(it, useVideo) })
     }
-    LaunchedEffect(artistId, videoUrl, previewUrl) {
-        artwork.value = videoUrl?.let { loader.loadEditorial(it, previewUrl) }
+    LaunchedEffect(artistId, source) {
+        artwork.value = source?.let { loader.loadEditorial(it, previewUrl, useVideo) }
     }
     return artwork
 }
@@ -56,6 +63,7 @@ internal fun IrideArtistEditorialMotion(
     pullOffset: () -> Float,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalPerformance.current.limitImages) return
     var firstFrame by remember(videoUrl) { mutableStateOf(false) }
     var failed by remember(videoUrl) { mutableStateOf(false) }
     val videoAlpha by animateFloatAsState(
@@ -126,24 +134,27 @@ internal fun IrideArtistEditorialTitle(
     artistId: String,
     artistName: String,
     logoUrl: String?,
+    logoAspect: Float,
     style: TextStyle,
     color: Color,
     animateTitle: Boolean,
+    onTitleTyped: () -> Unit,
 ) {
     val context = LocalContext.current
     val reducedMotion = rememberReducedMotion()
     var logoLoaded by remember(artistId, logoUrl) { mutableStateOf(false) }
     val logoRequest = remember(context, logoUrl) {
         logoUrl?.let {
-            ImageRequest.Builder(context).data(it).size(1200, 336).allowHardware(false).build()
+            ImageRequest.Builder(context).data(it).size(coil3.size.Size.ORIGINAL).allowHardware(false).build()
         }
     }
     val logoAlpha by animateFloatAsState(
-        if (logoUrl != null && logoLoaded) 1f else 0f,
+        if (logoUrl != null && logoLoaded && (reducedMotion || !animateTitle)) 1f else 0f,
         animationSpec = tween(if (reducedMotion) 0 else IrideMotion.Short),
         label = "folioArtistWordmark",
     )
-    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+    val sizeMotion = if (reducedMotion) Modifier else Modifier.animateContentSize()
+    Box(Modifier.fillMaxWidth().then(sizeMotion), contentAlignment = Alignment.Center) {
         if (logoAlpha < 1f) {
             TypewriterText(
                 text = artistName,
@@ -151,6 +162,7 @@ internal fun IrideArtistEditorialTitle(
                 color = color,
                 resetKey = artistId,
                 animate = animateTitle && !reducedMotion,
+                onTyped = onTitleTyped,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -158,13 +170,16 @@ internal fun IrideArtistEditorialTitle(
             )
         }
         if (logoUrl != null) {
+            val aspect = logoAspect.coerceIn(0.6f, 12f)
+            val width = minOf(260.dp, 72.dp * aspect)
             AsyncImage(
                 model = logoRequest,
-                contentDescription = artistName.takeIf { logoLoaded },
+                alignment = Alignment.Center,
+                contentDescription = artistName.takeIf { logoAlpha >= 1f },
                 contentScale = ContentScale.Fit,
                 onSuccess = { logoLoaded = true },
                 onError = { logoLoaded = false },
-                modifier = Modifier.fillMaxWidth(0.7f).heightIn(max = 84.dp)
+                modifier = (if (logoLoaded) Modifier.size(width, width / aspect) else Modifier.matchParentSize())
                     .graphicsLayer { alpha = logoAlpha },
             )
         }

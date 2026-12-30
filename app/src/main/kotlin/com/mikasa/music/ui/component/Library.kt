@@ -1,5 +1,6 @@
 package com.mikasa.music.ui.component
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
 
@@ -9,7 +10,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ import com.mikasa.music.R
 import com.mikasa.music.db.entities.Album
 import com.mikasa.music.db.entities.Artist
 import com.mikasa.music.db.entities.Playlist
+import com.mikasa.music.utils.spotify.account.isSpotifyPlaylistId
 import com.mikasa.music.ui.menu.AlbumMenu
 import com.mikasa.music.ui.menu.ArtistMenu
 import com.mikasa.music.ui.menu.PlaylistMenu
@@ -48,10 +50,12 @@ fun LibraryArtistListItem(
     menuState: MenuState,
     coroutineScope: CoroutineScope,
     artist: Artist,
+    showSubtitle: Boolean = true,
     modifier: Modifier = Modifier
 ) = ArtistListItem(
     artist = artist,
     showLikedIcon = false,
+    showSubtitle = showSubtitle,
     trailingContent = {
         SongMenuIconButton(
             onClick = {
@@ -73,7 +77,7 @@ fun LibraryArtistListItem(
     modifier = modifier
         .fillMaxWidth()
         .clickable {
-            navController.navigate("artist/${artist.id}")
+            navController.navigate(AppRoutes.artist(artist.id))
         }
 )
 
@@ -91,9 +95,9 @@ fun LibraryArtistGridItem(
     fillMaxWidth = true,
     modifier = modifier
         .fillMaxWidth()
-        .irideFolioCombinedClickable(
+        .mikasaFolioCombinedClickable(
             onClick = {
-                navController.navigate("artist/${artist.id}")
+                navController.navigate(AppRoutes.artist(artist.id))
             },
             onLongClick = {
                 menuState.show(anchored = true) {
@@ -114,10 +118,13 @@ fun LibraryAlbumListItem(
     menuState: MenuState,
     album: Album,
     isActive: Boolean = false,
-    isPlaying: Boolean = false
+    isPlaying: Boolean = false,
+    showSubtitle: Boolean = true,
+    isOffline: Boolean = false,
 ) = AlbumListItem(
     album = album,
     showLikedIcon = false,
+    showSubtitle = showSubtitle,
     isActive = isActive,
     isPlaying = isPlaying,
     trailingContent = {
@@ -141,7 +148,7 @@ fun LibraryAlbumListItem(
     modifier = modifier
         .fillMaxWidth()
         .clickable {
-            navController.navigate("album/${album.id}")
+            navController.navigate(AppRoutes.album(album.id, offline = isOffline))
         }
 )
 
@@ -155,6 +162,7 @@ fun LibraryAlbumGridItem(
     album: Album,
     isActive: Boolean = false,
     isPlaying: Boolean = false,
+    isOffline: Boolean = false,
 ) = AlbumGridItem(
     album = album,
     showLikedIcon = false,
@@ -164,9 +172,9 @@ fun LibraryAlbumGridItem(
     fillMaxWidth = true,
     modifier = modifier
         .fillMaxWidth()
-        .irideFolioCombinedClickable(
+        .mikasaFolioCombinedClickable(
             onClick = {
-                navController.navigate("album/${album.id}")
+                navController.navigate(AppRoutes.album(album.id, offline = isOffline))
             },
             onLongClick = {
                 menuState.show(anchored = true) {
@@ -192,6 +200,7 @@ fun LibraryContinueListeningAlbumItem(
     size: Dp,
     onAlbumSelected: () -> Unit,
     modifier: Modifier = Modifier,
+    isOffline: Boolean = false,
 ) {
     AlbumGridItem(
         album = album,
@@ -201,10 +210,10 @@ fun LibraryContinueListeningAlbumItem(
         coroutineScope = coroutineScope,
         size = size,
         fillMaxWidth = true,
-        modifier = modifier.width(size).irideFolioCombinedClickable(
+        modifier = modifier.width(size).mikasaFolioCombinedClickable(
             onClick = {
                 onAlbumSelected()
-                navController.navigate("album/${album.id}")
+                navController.navigate(AppRoutes.album(album.id, offline = isOffline))
             },
             onLongClick = {
                 onAlbumSelected()
@@ -274,8 +283,8 @@ fun LibrarySuggestedFollowArtistItem(
     },
     modifier = modifier
         .fillMaxWidth()
-        .irideFolioCombinedClickable(
-            onClick = { navController.navigate("artist/${artist.id}") },
+        .mikasaFolioCombinedClickable(
+            onClick = { navController.navigate(AppRoutes.artist(artist.id)) },
             onLongClick = onDismiss,
         )
 )
@@ -295,7 +304,7 @@ fun LibrarySuggestedFollowArtistListItem(
     },
     modifier = modifier
         .fillMaxWidth()
-        .clickable { navController.navigate("artist/${artist.id}") },
+        .clickable { navController.navigate(AppRoutes.artist(artist.id)) },
 )
 
 @Composable
@@ -304,14 +313,16 @@ fun LibraryPlaylistListItem(
     menuState: MenuState,
     coroutineScope: CoroutineScope,
     playlist: Playlist,
+    showSubtitle: Boolean = true,
     modifier: Modifier = Modifier
 ) = PlaylistListItem(
     playlist = playlist,
+    showSubtitle = showSubtitle,
     trailingContent = {
         SongMenuIconButton(
             onClick = {
                 menuState.show(anchored = true) {
-                    if (playlist.playlist.isEditable || playlist.songCount != 0) {
+                    if (playlist.playlist.isEditable || playlist.songCount != 0 || isSpotifyPlaylistId(playlist.id)) {
                         PlaylistMenu(
                             playlist = playlist,
                             coroutineScope = coroutineScope,
@@ -325,7 +336,7 @@ fun LibraryPlaylistListItem(
                                     title = playlist.playlist.name,
                                     author = null,
                                     songCountText = null,
-                                    thumbnail = playlist.thumbnails.getOrNull(0) ?: "",
+                                    thumbnail = playlist.playlist.thumbnailUrl.orEmpty(),
                                     playEndpoint = WatchEndpoint(
                                         playlistId = browseId,
                                         params = playlist.playlist.playEndpointParams
@@ -357,10 +368,11 @@ fun LibraryPlaylistListItem(
     modifier = modifier
         .fillMaxWidth()
         .clickable {
-            if (!playlist.playlist.isEditable && playlist.songCount == 0 && playlist.playlist.browseId != null)
-                navController.navigate("online_playlist/${playlist.playlist.browseId}")
+            val browseId = playlist.playlist.browseId
+            if (!playlist.playlist.isEditable && playlist.songCount == 0 && browseId != null)
+                navController.navigate(AppRoutes.onlinePlaylist(browseId))
             else
-                navController.navigate("local_playlist/${playlist.id}")
+                navController.navigate(AppRoutes.localPlaylist(playlist.id))
         }
 )
 
@@ -372,29 +384,27 @@ fun LibraryPlaylistGridItem(
     coroutineScope: CoroutineScope,
     playlist: Playlist,
     isActive: Boolean = false,
-    modifier: Modifier = Modifier
+    isPlaying: Boolean = false,
+    modifier: Modifier = Modifier,
+    isOffline: Boolean = false,
 ) = PlaylistGridItem(
     playlist = playlist,
     fillMaxWidth = true,
+    isActive = isActive,
+    isPlaying = isPlaying,
     modifier = modifier
-        .then(
-            if (isActive) Modifier.border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.primary,
-                shape = com.mikasa.music.ui.theme.FolioShape(14.dp),
-            ) else Modifier,
-        )
         .fillMaxWidth()
-        .irideFolioCombinedClickable(
+        .mikasaFolioCombinedClickable(
             onClick = {
-                if (!playlist.playlist.isEditable && playlist.songCount == 0 && playlist.playlist.browseId != null)
-                    navController.navigate("online_playlist/${playlist.playlist.browseId}")
+                val browseId = playlist.playlist.browseId
+                if (!playlist.playlist.isEditable && playlist.songCount == 0 && browseId != null)
+                    navController.navigate(AppRoutes.onlinePlaylist(browseId, offline = isOffline))
                 else
-                    navController.navigate("local_playlist/${playlist.id}")
+                    navController.navigate(AppRoutes.localPlaylist(playlist.id, offline = isOffline))
             },
             onLongClick = {
                 menuState.show(anchored = true) {
-                    if (playlist.playlist.isEditable || playlist.songCount != 0) {
+                    if (playlist.playlist.isEditable || playlist.songCount != 0 || isSpotifyPlaylistId(playlist.id)) {
                         PlaylistMenu(
                             playlist = playlist,
                             coroutineScope = coroutineScope,
@@ -408,7 +418,7 @@ fun LibraryPlaylistGridItem(
                                     title = playlist.playlist.name,
                                     author = null,
                                     songCountText = null,
-                                    thumbnail = playlist.thumbnails.getOrNull(0) ?: "",
+                                    thumbnail = playlist.playlist.thumbnailUrl.orEmpty(),
                                     playEndpoint = WatchEndpoint(
                                         playlistId = browseId,
                                         params = playlist.playlist.playEndpointParams

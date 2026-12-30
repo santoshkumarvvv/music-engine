@@ -1,8 +1,9 @@
 package com.mikasa.music.ui.menu
 
+import com.mikasa.music.navigation.AppRoutes
 import android.content.Intent
 import android.content.res.Configuration
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,17 +37,20 @@ import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalListenTogetherManager
 import com.mikasa.music.LocalPlayerConnection
+import com.mikasa.music.LocalSyncUtils
 import com.mikasa.music.R
+import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.entities.Playlist
 import com.mikasa.music.db.entities.PlaylistSong
 import com.mikasa.music.db.entities.Song
+import com.mikasa.music.db.entities.toggleLike
 import com.mikasa.music.extensions.toMediaItem
 import com.mikasa.music.playback.ExoDownloadService
 import com.mikasa.music.playback.queues.ListQueue
 import com.mikasa.music.ui.component.DefaultDialog
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.MenuActionReadiness
 import com.mikasa.music.ui.component.TextFieldDialog
@@ -56,11 +60,12 @@ import com.mikasa.music.ui.theme.strokeHairline
 import com.mikasa.music.utils.PlaylistExporter
 import com.mikasa.music.utils.getExportFileUri
 import com.mikasa.music.utils.saveToPublicDocuments
-import java.time.LocalDateTime
+import com.mikasa.music.utils.spotify.account.isSpotifyPlaylistId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import com.mikasa.music.utils.reportException
 
 @Composable
@@ -78,6 +83,8 @@ fun PlaylistMenu(
     val playerConnection = LocalPlayerConnection.current ?: return
     val listenTogetherManager = LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
+    val syncUtils = LocalSyncUtils.current
+    val isSpotifyPlaylist = isSpotifyPlaylistId(playlist.id)
     val dbPlaylist by database.playlist(playlist.id).collectAsState(initial = playlist)
     var songs by remember(playlist.id, autoPlaylist, songList) { mutableStateOf(emptyList<Song>()) }
     var songsResolved by remember(playlist.id, autoPlaylist, songList) { mutableStateOf(false) }
@@ -140,7 +147,7 @@ fun PlaylistMenu(
                 onDismiss()
                 database.query {
                     update(
-                        playlist.playlist.copy(name = name, lastUpdateTime = LocalDateTime.now())
+                        playlist.playlist.copy(name = name, lastUpdateTime = currentLocalDateTime())
                     )
                 }
                 coroutineScope.launch(Dispatchers.IO) {
@@ -167,11 +174,11 @@ fun PlaylistMenu(
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showRemoveDownloadDialog = false
                         songs.forEach { song ->
@@ -197,30 +204,49 @@ fun PlaylistMenu(
             onDismiss = { showDeletePlaylistDialog = false },
             content = {
                 Text(
-                    text = stringResource(R.string.delete_playlist_confirm, playlist.playlist.name),
+                    text =
+                        stringResource(
+                            if (isSpotifyPlaylist) R.string.delete_spotify_playlist_confirm
+                            else R.string.delete_playlist_confirm,
+                            playlist.playlist.name,
+                        ),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showDeletePlaylistDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showDeletePlaylistDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showDeletePlaylistDialog = false
                         onDismiss()
-                        database.transaction {
-                            if (playlist.playlist.bookmarkedAt != null) {
-                                update(playlist.playlist.toggleLike())
-                            }
-                            deleteCategoriesForPlaylist(playlist.playlist.id)
-                            delete(playlist.playlist)
-                        }
-
                         coroutineScope.launch(Dispatchers.IO) {
-                            playlist.playlist.browseId?.let { YouTube.deletePlaylist(it) }
+                            if (
+                                isSpotifyPlaylist &&
+                                    !syncUtils.accountFavorites.unfollowSpotifyPlaylist(playlist.id)
+                            ) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        context,
+                                        R.string.spotify_playlist_remove_failed,
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                                return@launch
+                            }
+                            database.withTransaction {
+                                if (playlist.playlist.bookmarkedAt != null) {
+                                    update(playlist.playlist.toggleLike())
+                                }
+                                deleteCategoriesForPlaylist(playlist.playlist.id)
+                                delete(playlist.playlist)
+                            }
+                            if (!isSpotifyPlaylist) {
+                                playlist.playlist.browseId?.let { YouTube.deletePlaylist(it) }
+                            }
                         }
                     }
                 ) {
@@ -241,7 +267,9 @@ fun PlaylistMenu(
         onGetSongIds = { songs.map { it.id } },
         onDismiss = { showChoosePlaylistDialog = false },
     )
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
+        playlistId = playlist.playlist.browseId ?: playlist.id,
+        legacyCustomImage = com.mikasa.music.db.entities.isCustomPlaylistImage(playlist.playlist.thumbnailUrl),
         items =
             buildList {
                     add(
@@ -267,7 +295,7 @@ fun PlaylistMenu(
                                 if (songs.isNotEmpty()) {
                                     playerConnection.playQueue(
                                         ListQueue(
-                                            sourceRoute = "local_playlist/${playlist.playlist.id}",
+                                            sourceRoute = AppRoutes.localPlaylist(playlist.playlist.id),
                                             title = playlist.playlist.name,
                                             items = songs.map(Song::toMediaItem),
                                         )
@@ -328,7 +356,7 @@ fun PlaylistMenu(
                                             },
                                             icon = {
                                                 Icon(
-                                                    painter = painterResource(R.drawable.offline),
+                                                    painter = painterResource(R.drawable.track_downloaded),
                                                     contentDescription = null,
                                                 )
                                             },
@@ -354,7 +382,7 @@ fun PlaylistMenu(
                                                     strokeWidth = 2.dp,
                                                 )
                                             },
-                                            onClick = { showRemoveDownloadDialog = true },
+                                            onClick = { downloadUtil.cancelPendingDownloads(songs.map { it.id }) },
                                         )
                                     }
 
@@ -371,7 +399,7 @@ fun PlaylistMenu(
                                             },
                                             icon = {
                                                 Icon(
-                                                    painter = painterResource(R.drawable.download),
+                                                    painter = painterResource(R.drawable.track_download),
                                                     contentDescription = null,
                                                 )
                                             },
@@ -411,7 +439,7 @@ fun PlaylistMenu(
                                 onClick = { showExportDialog = true },
                             )
                         )
-                        if (editable && autoPlaylist != true && !isGuest) {
+                        if ((editable || isSpotifyPlaylist) && autoPlaylist != true && !isGuest) {
                             add(
                                 Material3MenuItemData(
                                     actionId = R.string.delete,
@@ -422,7 +450,13 @@ fun PlaylistMenu(
                                         )
                                     },
                                     description = {
-                                        Text(text = stringResource(R.string.delete_desc))
+                                        Text(
+                                            text =
+                                                stringResource(
+                                                    if (isSpotifyPlaylist) R.string.delete_spotify_playlist_desc
+                                                    else R.string.delete_desc,
+                                                )
+                                        )
                                     },
                                     icon = {
                                         Icon(
@@ -506,7 +540,6 @@ fun PlaylistMenu(
                 R.string.add_to_playlist,
                 R.string.edit,
                 R.string.remove_download,
-                R.string.downloading,
                 R.string.export_playlist,
                 R.string.delete,
             ),

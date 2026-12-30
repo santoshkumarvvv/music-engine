@@ -1,16 +1,15 @@
 package com.mikasa.music.ui.screens
 
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.isExplicitSong
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,23 +26,21 @@ import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.constants.GridItemSize
 import com.mikasa.music.constants.GridItemsSizeKey
 import com.mikasa.music.constants.GridThumbnailHeight
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageLayout
 import com.mikasa.music.ui.component.LocalMenuState
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.ui.component.YouTubeGridItem
 import com.mikasa.music.ui.component.rememberFrostBackdrop
 import com.mikasa.music.ui.component.shimmer.GridItemPlaceHolder
 import com.mikasa.music.ui.component.shimmer.ShimmerHost
+import com.mikasa.music.ui.screens.browse.SharedBrowseGridSection
+import com.mikasa.music.ui.screens.browse.SharedBrowseGridMetrics
+import com.mikasa.music.ui.screens.browse.sharedBrowseGridContent
 import com.mikasa.music.ui.menu.YouTubeAlbumMenu
 import com.mikasa.music.ui.menu.YouTubeArtistMenu
 import com.mikasa.music.ui.menu.YouTubePlaylistMenu
 import com.mikasa.music.utils.rememberEnumPreference
-import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.BrowseViewModel
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -56,7 +53,6 @@ fun BrowseScreen(
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
     val title by viewModel.title.collectAsState()
     val items by viewModel.items.collectAsState()
@@ -64,34 +60,18 @@ fun BrowseScreen(
     val coroutineScope = rememberCoroutineScope()
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
 
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-
     val gridState = rememberLazyGridState()
     val frostBackdrop = rememberFrostBackdrop()
 
     Box(modifier = Modifier.fillMaxSize()) {
         IridePageLayout(
-            background = {
-                if (mainTopGradient) {
-                    TopScreenGradientBackground(
-                        mediaMetadata = mediaMetadata,
-                        playerBackground = playerBackgroundStyle,
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-                }
-            },
             state = gridState,
             columns =
                 GridCells.Adaptive(
-                    minSize =
-                        GridThumbnailHeight +
-                            if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp
+                    minSize = SharedBrowseGridMetrics.minimumCellSize(
+                        thumbnailHeight = GridThumbnailHeight,
+                        largeItems = gridItemSize == GridItemSize.BIG,
+                    )
                 ),
             title = title ?: "",
             showTopBar = true,
@@ -99,30 +79,45 @@ fun BrowseScreen(
             bottomPadding =
                 LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
         ) {
-            items?.let { items ->
-                items(
-                    items = items.distinctBy { it.id },
-                    key = { "browse_${it.id}" },
-                ) { item ->
+            sharedBrowseGridContent(
+                sections =
+                    items?.let { browseItems ->
+                        listOf(
+                            SharedBrowseGridSection(
+                                keyPrefix = "browse",
+                                items = browseItems.distinctBy { it.id },
+                            ),
+                        )
+                    }.orEmpty(),
+                showPlaceholders = items?.isEmpty() == true,
+                itemKey = { it.id },
+                animateItems = false,
+                placeholderContent = {
+                    ShimmerHost {
+                        GridItemPlaceHolder(fillMaxWidth = true)
+                    }
+                },
+            ) { item, gridModifier ->
                     YouTubeGridItem(
                         item = item,
                         isPlaying = isPlaying,
                         fillMaxWidth = true,
                         coroutineScope = coroutineScope,
                         modifier =
-                            Modifier.irideFolioCombinedClickable(
+                            gridModifier.mikasaFolioCombinedClickable(
+                                explicitTrack = item.isExplicitSong(),
                                 onClick = {
                                     when (item) {
                                         is AlbumItem -> {
-                                            navController.navigate("album/${item.id}")
+                                            navController.navigate(AppRoutes.album(item.id))
                                         }
 
                                         is PlaylistItem -> {
-                                            navController.navigate("online_playlist/${item.id}")
+                                            navController.navigate(AppRoutes.onlinePlaylist(item.id))
                                         }
 
                                         is ArtistItem -> {
-                                            navController.navigate("artist/${item.id}")
+                                            navController.navigate(AppRoutes.artist(item.id))
                                         }
 
                                         else -> {}
@@ -160,15 +155,6 @@ fun BrowseScreen(
                                 },
                             ),
                     )
-                }
-
-                if (items.isEmpty()) {
-                    items(8) {
-                        ShimmerHost {
-                            GridItemPlaceHolder(fillMaxWidth = true)
-                        }
-                    }
-                }
             }
         }
     }

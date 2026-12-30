@@ -1,7 +1,7 @@
 package com.mikasa.music.ui.component
 
 /** Keep the initial viewport tinted; move the base in only after a deliberate scroll. */
-internal fun artistBackgroundTintOpacity(
+fun artistBackgroundTintOpacity(
     y: Float,
     scrollOffset: Float,
     albumStart: Float,

@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import com.mikasa.music.R
+import com.mikasa.music.navigation.AppRoutes
 
 @Immutable
 sealed class Screens(
@@ -16,45 +17,45 @@ sealed class Screens(
         titleId = R.string.home,
         iconIdInactive = R.drawable.home_outlined,
         iconIdActive = R.drawable.home_filled,
-        route = "home"
+        route = AppRoutes.Home
     )
 
     object Search : Screens(
         titleId = R.string.search,
         iconIdInactive = R.drawable.search,
         iconIdActive = R.drawable.search,
-        route = "search_input"
+        route = AppRoutes.Search
     )
 
     object ListenTogether : Screens(
         titleId = R.string.together,
         iconIdInactive = R.drawable.group_outlined,
         iconIdActive = R.drawable.group_filled,
-        route = "listen_together"
+        route = AppRoutes.ListenTogether
     )
 
     object Library : Screens(
         titleId = R.string.filter_library,
         iconIdInactive = R.drawable.bookmark_outlined,
         iconIdActive = R.drawable.bookmark_filled,
-        route = "library"
+        route = AppRoutes.Library
     )
 
     object Account : Screens(
         titleId = R.string.account,
         iconIdInactive = R.drawable.account,
         iconIdActive = R.drawable.account,
-        route = "settings"
+        route = AppRoutes.Account
     )
 
     object SpotifyImport : Screens(
         titleId = 0,
         iconIdInactive = 0,
         iconIdActive = 0,
-        route = "spotify_import"
+        route = AppRoutes.SpotifyImport
     )
 
     companion object {
-        val MainScreens = listOf(Home, Library, Search)
+        val MainScreens = listOf(Home, Library, Account, Search)
     }
 }

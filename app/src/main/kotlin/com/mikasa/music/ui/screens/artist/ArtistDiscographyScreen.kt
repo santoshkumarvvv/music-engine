@@ -1,8 +1,9 @@
 package com.mikasa.music.ui.screens.artist
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.mikasa.music.ui.utils.IrideMotion
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,7 +54,8 @@ import com.mikasa.music.ui.component.IrideSegmentedToggle
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.YouTubeGridItem
 import com.mikasa.music.ui.component.shimmer.GridItemPlaceHolder
-import com.mikasa.music.ui.menu.YouTubeAlbumMenu
+import com.mikasa.music.db.entities.toAlbumEntity
+import com.mikasa.music.ui.menu.AlbumMenu
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
@@ -197,19 +200,20 @@ fun ArtistDiscographyScreen(
                         fillMaxWidth = true,
                         coroutineScope = coroutineScope,
                         modifier =
-                            Modifier.irideFolioCombinedClickable(
-                                    onClick = { navController.navigate("album/${album.id}") },
+                            Modifier.mikasaFolioCombinedClickable(
+                                    onClick = { navController.navigate(AppRoutes.album(album.id)) },
                                     onLongClick = {
                                         menuState.show(anchored = true) {
-                                            YouTubeAlbumMenu(
-                                                albumItem = album,
+                                            AlbumMenu(
+                                                originalAlbum = album.toAlbumEntity(),
+                                                loadOnlineTracks = true,
                                                 navController = navController,
                                                 onDismiss = menuState::dismiss,
                                             )
                                         }
                                     },
                                 )
-                                .animateItem(),
+                                .animateItem(fadeInSpec = null, placementSpec = IrideMotion.PlacementSpec),
                     )
                 }
             }

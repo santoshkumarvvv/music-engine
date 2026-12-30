@@ -3,8 +3,7 @@ package com.mikasa.music.ui.utils
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.text.format.Formatter
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -105,7 +104,7 @@ fun ShowMediaInfo(videoId: String) {
                             description = { Text(displayText) },
                             icon = painterResource(icon),
                             onClick = {
-                                cm.setPrimaryClip(ClipData.newPlainText("text", displayText))
+                                cm.setPrimaryClip(ClipData.newPlainText(label, displayText))
                                 Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
                             },
                         )
@@ -113,17 +112,19 @@ fun ShowMediaInfo(videoId: String) {
 
                     val generalItems = listOf(
                         copyable(stringResource(R.string.song_title), song?.title, R.drawable.music_note),
-                        copyable(stringResource(R.string.song_artists), song?.artists?.joinToString { it.name }, R.drawable.person),
+                        copyable(stringResource(R.string.song_artists), song?.artists?.joinToString { it.name }, R.drawable.artist),
                         copyable(stringResource(R.string.album), song?.song?.albumName, R.drawable.album),
                         copyable(stringResource(R.string.duration), song?.song?.duration?.let { makeTimeString(it * 1000L) }, R.drawable.timer),
+                        copyable(stringResource(R.string.views), info?.viewCount?.let(::numberFormatter), androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_feed),
                     )
 
                     Material3SettingsGroup(
                         title = stringResource(R.string.general),
-                        items = generalItems
+                        items = generalItems,
+                        showPanelBorder = true,
                     )
 
-                    val fileSize = currentFormat?.contentLength?.let { Formatter.formatShortFileSize(context, it) }
+                    val fileSize = currentFormat?.contentLength?.takeIf { it > 0L }?.let(::formatFileSize)
                     val bitrate = currentFormat?.bitrate?.let { "${it / 1000} Kbps" }
                     if (fileSize != null || bitrate != null) {
                         Spacer(Modifier.height(4.dp))
@@ -145,21 +146,21 @@ fun ShowMediaInfo(videoId: String) {
                                 title = {},
                                 description = { Text(descriptionText) },
                                 onClick = {
-                                    cm.setPrimaryClip(ClipData.newPlainText("text", descriptionText))
+                                    cm.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.description), descriptionText))
                                     Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
                                 }
                             )
-                        )
+                        ),
+                        showPanelBorder = true,
                     )
 
                     if (advancedMode && currentFormat != null) {
                         Spacer(Modifier.height(8.dp))
 
                         val advancedItems = listOf(
-                            copyable(stringResource(R.string.media_id), song?.id, androidx.media3.session.R.drawable.media3_icon_bookmark_filled),
-                            copyable(stringResource(R.string.views), info?.viewCount?.let(::numberFormatter), androidx.media3.session.R.drawable.media3_icon_feed),
-                            copyable(stringResource(R.string.likes), info?.like?.let(::numberFormatter), androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
-                            copyable(stringResource(R.string.dislikes), info?.dislike?.let(::numberFormatter), androidx.media3.session.R.drawable.media3_icon_thumb_down_unfilled),
+                            copyable(stringResource(R.string.media_id), song?.id, androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_bookmark_filled),
+                            copyable(stringResource(R.string.likes), info?.like?.let(::numberFormatter), androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
+                            copyable(stringResource(R.string.dislikes), info?.dislike?.let(::numberFormatter), androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_thumb_down_unfilled),
                             copyable("Itag", currentFormat?.itag?.toString(), R.drawable.key),
                             copyable(stringResource(R.string.mime_type), currentFormat?.mimeType, R.drawable.info),
                             copyable(stringResource(R.string.codecs), currentFormat?.codecs, R.drawable.radio),
@@ -167,12 +168,13 @@ fun ShowMediaInfo(videoId: String) {
                             copyable(stringResource(R.string.sample_rate), currentFormat?.sampleRate?.let { "$it Hz" }, R.drawable.contrast),
                             copyable(stringResource(R.string.loudness), currentFormat?.loudnessDb?.let { "$it dB" }, R.drawable.volume_up),
                             copyable(stringResource(R.string.volume), if (playerConnection != null) "${(playerConnection.player.volume * 100).toInt()}%" else null, R.drawable.volume_mute),
-                            copyable(stringResource(R.string.file_size), fileSize, R.drawable.content_copy),
+                            copyable(stringResource(R.string.storage_file_size), fileSize, R.drawable.content_copy),
                         )
 
                         Material3SettingsGroup(
                             title = stringResource(R.string.information),
-                            items = advancedItems
+                            items = advancedItems,
+                            showPanelBorder = true,
                         )
                     }
                 }

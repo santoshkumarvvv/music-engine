@@ -1,56 +1,41 @@
 package com.mikasa.music.ui.component
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import com.mikasa.music.ui.theme.FolioShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mikasa.music.R
+import com.mikasa.music.ui.theme.IrideDesignTokens
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.ui.theme.fillSubtle
-import com.mikasa.music.ui.theme.strokeCard
-import com.mikasa.music.ui.theme.textPrimary
 import com.mikasa.music.ui.theme.textSecondary
-import com.mikasa.music.ui.utils.IrideMotion
-import com.mikasa.music.ui.utils.rememberReducedMotion
 
-val IrideSearchBoxHeight = 52.dp
+val IrideSearchBoxHeight = IrideDesignTokens.CollectionSearchBoxHeight
 
-/** Flat search field shared by search, library, and playlist screens. */
+/** Android adapter supplies drawable resources and the localized clear-search label. */
 @Composable
 fun IrideSearchBox(
     query: TextFieldValue,
@@ -61,89 +46,62 @@ fun IrideSearchBox(
     onSearch: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
-    showBorder: Boolean = true,
-    animateQueryCorners: Boolean = false,
-    cornerRadius: Dp = 18.dp,
 ) {
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val reducedMotion = rememberReducedMotion()
-    val animatedCornerRadius by animateDpAsState(
-        targetValue = if (animateQueryCorners && query.text.isNotBlank()) 5.dp else cornerRadius,
-        animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else IrideMotion.Medium,
-            easing = IrideMotion.EaseOutQuart,
-        ),
-        label = "searchBoxCornerRadius",
+    SharedIrideSearchBox(
+        query = query,
+        onQueryChange = onQueryChange,
+        placeholderText = placeholderText,
+        focusRequester = focusRequester,
+        onFocusChanged = onFocusChanged,
+        onSearch = onSearch,
+        onClear = onClear,
+        searchIcon = painterResource(R.drawable.search),
+        clearIcon = painterResource(R.drawable.close),
+        clearDescription = stringResource(R.string.mikasa_clear_search),
+        modifier = modifier,
     )
-    val shape = FolioShape(animatedCornerRadius)
+}
 
-    Box(
+@Composable
+internal fun IrideSearchAction(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .height(IrideSearchBoxHeight)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.fillSubtle)
-            .then(
-                if (showBorder) {
-                    Modifier.border(1.dp, MaterialTheme.colorScheme.strokeCard, shape)
-                } else {
-                    Modifier
-                },
-            )
+            .mikasaFolioInputSurface()
             .clickable(
+                enabled = enabled,
+                role = Role.Button,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) {
-                focusRequester.requestFocus()
-                keyboardController?.show()
-            },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged(onFocusChanged),
-                textStyle = TextStyle(
-                    color = MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.95f),
-                    fontFamily = IBMPlexMonoFontFamily,
-                    fontSize = 15.sp,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.textPrimary),
-                singleLine = true,
-                decorationBox = { innerTextField ->
-                    if (query.text.isEmpty()) {
-                        Text(
-                            text = placeholderText,
-                            style = TextStyle(
-                                color = MaterialTheme.colorScheme.textSecondary,
-                                fontFamily = IBMPlexMonoFontFamily,
-                                fontSize = 15.sp,
-                            ),
-                        )
-                    }
-                    innerTextField()
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                onClick = onClick,
             )
-
-            if (query.text.isNotEmpty()) {
-                IconButton(onClick = onClear) {
-                    Icon(
-                        painter = painterResource(R.drawable.close),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.textSecondary,
-                    )
-                }
-            }
-        }
+            .padding(start = 16.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = irideSearchLabelStyle(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(painterResource(R.drawable.storage), null, tint = MaterialTheme.colorScheme.textSecondary)
     }
 }
+
+@Composable
+internal fun Modifier.mikasaFolioInputSurface(): Modifier =
+    clip(MikasaFolio.ControlsShape).background(MaterialTheme.colorScheme.fillSubtle)
+
+@Composable
+private fun irideSearchLabelStyle() = TextStyle(
+    color = MaterialTheme.colorScheme.textSecondary,
+    fontFamily = IBMPlexMonoFontFamily,
+    fontSize = IrideDesignTokens.CollectionSearchFontSize,
+)

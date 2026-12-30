@@ -1,12 +1,13 @@
 package com.mikasa.music.ui.screens.podcast
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.isExplicitSong
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,9 +66,6 @@ import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.constants.IrideBaseBorderWidth
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.extensions.toMediaItem
 import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.queues.ListQueue
@@ -75,8 +73,8 @@ import com.mikasa.music.ui.component.IconButton
 import com.mikasa.music.ui.component.IrideLoadingIndicator
 import com.mikasa.music.ui.component.IridePageLayout
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.ui.component.YouTubeListItem
 import com.mikasa.music.ui.component.recordFrostBackdrop
 import com.mikasa.music.ui.component.rememberFrostBackdrop
@@ -84,8 +82,6 @@ import com.mikasa.music.ui.menu.YouTubeSongMenu
 import com.mikasa.music.ui.theme.strokeCard
 import com.mikasa.music.ui.utils.backToMain
 import com.mikasa.music.ui.utils.irideArtworkOverlayBorder
-import com.mikasa.music.utils.rememberEnumPreference
-import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.OnlinePodcastViewModel
 import timber.log.Timber
 
@@ -115,12 +111,6 @@ fun OnlinePodcastScreen(
 
     val lazyListState = rememberLazyListState()
 
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
     val headerScrolled by remember {
         derivedStateOf {
             lazyListState.firstVisibleItemIndex > 0 ||
@@ -156,16 +146,6 @@ fun OnlinePodcastScreen(
     Box(Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize().recordFrostBackdrop(frostBackdrop)) {
             IridePageLayout(
-                background = {
-                    if (mainTopGradient) {
-                        TopScreenGradientBackground(
-                            mediaMetadata = mediaMetadata,
-                            playerBackground = playerBackgroundStyle,
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-                    }
-                },
                 title = podcast?.title.orEmpty(),
                 state = lazyListState,
                 showTopBar = true,
@@ -253,7 +233,7 @@ fun OnlinePodcastScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 textAlign = TextAlign.Center,
                             )
-                            IrideFolioPrimaryButton(onClick = { viewModel.retry() }) {
+                            MikasaFolioPrimaryButton(onClick = { viewModel.retry() }) {
                                 Text(stringResource(R.string.retry))
                             }
                         }
@@ -272,9 +252,7 @@ fun OnlinePodcastScreen(
                                         val channelId =
                                             podcastItem.channelId ?: podcastItem.author?.id
                                         if (channelId != null) {
-                                            navController.navigate(
-                                                "artist/$channelId?isPodcastChannel=true"
-                                            )
+                                            navController.navigate(AppRoutes.artist(channelId, isPodcastChannel = true))
                                         }
                                     },
                                 )
@@ -290,7 +268,8 @@ fun OnlinePodcastScreen(
                                 isActive = mediaMetadata?.id == episode.id,
                                 isPlaying = isPlaying,
                                 modifier =
-                                    Modifier.irideFolioCombinedClickable(
+                                    Modifier.mikasaFolioCombinedClickable(
+                                            explicitTrack = episode.isExplicitSong(),
                                             onClick = {
                                                 if (episode.id == mediaMetadata?.id) {
                                                     playerConnection.togglePlayPause()
@@ -306,7 +285,7 @@ fun OnlinePodcastScreen(
                                                     )
                                                     playerConnection.playQueue(
                                                         ListQueue(
-                                                            sourceRoute = podcast?.id?.let { "online_podcast/$it" },
+                                                            sourceRoute = podcast?.id?.let(AppRoutes::onlinePodcast),
                                                             title = podcast?.title,
                                                             items = mediaItems,
                                                             startIndex = index,
@@ -337,7 +316,7 @@ fun OnlinePodcastScreen(
                                             }
                                         }
                                     ) {
-                                        Icon(painterResource(R.drawable.more_vert), null)
+                                        TrackOverflowIcon()
                                     }
                                 },
                             )
@@ -402,7 +381,7 @@ private fun PodcastHeader(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = onLibraryClick,
                 modifier = Modifier,
             ) {
@@ -418,12 +397,12 @@ private fun PodcastHeader(
                 Text(
                     text =
                         stringResource(
-                            if (inLibrary) R.string.iride_remove_star else R.string.iride_star
+                            if (inLibrary) R.string.mikasa_remove_star else R.string.mikasa_star
                         )
                 )
             }
 
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = onViewChannelClick,
                 modifier = Modifier,
             ) {

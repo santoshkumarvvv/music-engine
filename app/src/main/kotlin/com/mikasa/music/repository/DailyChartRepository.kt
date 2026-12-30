@@ -4,28 +4,29 @@ import android.content.Context
 import android.util.AtomicFile
 import com.iride.innertube.YouTube
 import com.iride.innertube.models.SongItem
+import com.mikasa.music.data.remote.ChartBackendPolicy
 import com.mikasa.music.data.remote.ChartMarket
 import com.mikasa.music.data.remote.ChartTrack
-import com.mikasa.music.data.remote.ChartTrackMatcher
 import com.mikasa.music.data.remote.DailyChart
-import com.mikasa.music.data.remote.DailyChartParser
-import com.mikasa.music.data.remote.isCurrentFor
-import com.mikasa.music.data.remote.isUsableFor
-import com.mikasa.music.data.remote.withRankMovements
+import com.mikasa.music.data.remote.DailyChartSearchPolicy
+import com.mikasa.music.db.entities.Playlist
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -37,26 +38,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.io.File
-import java.time.Instant
-import java.time.ZoneOffset
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-
-data class ChartState(
-    val chart: DailyChart? = null,
-    val refreshing: Boolean = false,
-    val refreshFailed: Boolean = false,
-    val sourceMissing: Boolean = false,
-)
-
-enum class ChartTrackStatus { LOADING, READY, UNAVAILABLE, FAILED }
-
-data class ChartTrackState(
-    val status: ChartTrackStatus,
-    val song: SongItem? = null,
-    val checkedAt: Long = System.currentTimeMillis(),
-)
 
 @Serializable
 private data class CachedChartSong(val song: SongItem, val savedAt: Long)
@@ -69,96 +52,92 @@ class DailyChartRepository @Inject constructor(
     private val directory = File(context.filesDir, "daily_charts")
     private val songDirectory = File(context.cacheDir, "daily_chart_tracks")
     private val json = Json { ignoreUnknownKeys = true }
-    private val client = HttpClient(OkHttp) {
-        install(HttpTimeout) {
-            requestTimeoutMillis = 12_000
-            connectTimeoutMillis = 5_000
-            socketTimeoutMillis = 12_000
-        }
-    }
-    private val chartLocks = ConcurrentHashMap<String, Mutex>()
-    private val trackLocks = Array(64) { Mutex() }
-    private fun trackLock(id: String): Mutex = trackLocks[(id.hashCode() and Int.MAX_VALUE) % trackLocks.size]
-    private val requests = Semaphore(3)
-    private val chartRequests = Semaphore(3)
-    private val mutableCharts = MutableStateFlow<Map<String, ChartState>>(emptyMap())
-    val charts: StateFlow<Map<String, ChartState>> = mutableCharts.asStateFlow()
-    private val mutableTracks = MutableStateFlow<Map<String, ChartTrackState>>(emptyMap())
-    val tracks: StateFlow<Map<String, ChartTrackState>> = mutableTracks.asStateFlow()
-    private val nextChartAttempt = ConcurrentHashMap<String, Long>()
-    private val cacheLoadLock = Mutex()
-    private var loadedCache = false
-
-    suspend fun loadCachedCharts(): Unit = withContext(Dispatchers.IO) {
-        cacheLoadLock.withLock {
-            if (loadedCache) return@withLock
-            directory.listFiles().orEmpty().filter { it.name.matches(Regex("(?:global|[a-z]{2})\\.json")) }.forEach { file ->
-                val market = ChartMarket(file.nameWithoutExtension)
-                chartLocks.computeIfAbsent(market.code) { Mutex() }.withLock {
-                    val cached = read<DailyChart>(file)?.takeIf { it.isUsableFor(market) }
-                    if (cached != null) {
-                        mutableCharts.update { states ->
-                            if (states[market.code]?.chart != null) states else states + (market.code to ChartState(cached))
-                        }
+    private val client = createCatalogHttpClient()
+    private val chartEngine = DailyChartEngine(
+        cache = object : DailyChartCache {
+            override suspend fun readAll(): List<CachedDailyChart> = directory.listFiles().orEmpty()
+                .filter { it.name.matches(Regex("(?:global|[a-z]{2})\\.json")) }
+                .mapNotNull { file ->
+                    this@DailyChartRepository.read<DailyChart>(file)?.let {
+                        CachedDailyChart(file.nameWithoutExtension, it)
                     }
                 }
+
+            override suspend fun read(market: ChartMarket): DailyChart? =
+                this@DailyChartRepository.read(File(directory, "${market.code}.json"))
+
+            override suspend fun write(chart: DailyChart) {
+                this@DailyChartRepository.write(File(directory, "${chart.marketCode}.json"), chart)
             }
-            loadedCache = true
-        }
+        },
+        fetchChart = { market ->
+            val response = client.get(market.url)
+            com.mikasa.music.repository.ChartFetchResponse(
+                statusCode = response.status.value,
+                body = if (response.status.value == 200) response.bodyAsText() else null,
+            )
+        },
+        now = System::currentTimeMillis,
+        synchronizeSaved = ::synchronizeSaved,
+        onCacheWriteFailure = { error, _ -> Timber.w(error, "Could not cache daily chart") },
+        onRefreshFailure = { error, market -> Timber.w(error, "Daily chart refresh failed: %s", market.code) },
+        onSavedSyncFailure = { error, _ -> Timber.w(error, "Could not update saved chart playlist") },
+    )
+    private val trackLocks = Array(64) { Mutex() }
+    private fun trackLock(id: String): Mutex = trackLocks[(id.hashCode() and Int.MAX_VALUE) % trackLocks.size]
+    private val requests = Semaphore(8)
+    private val mutableTracks = MutableStateFlow<Map<String, ChartTrackState>>(emptyMap())
+    val charts: StateFlow<Map<String, ChartState>> get() = chartEngine.charts
+    val tracks: StateFlow<Map<String, ChartTrackState>> = mutableTracks.asStateFlow()
+
+    suspend fun loadCachedCharts() = withContext(Dispatchers.IO) {
+        chartEngine.loadCachedCharts()
     }
 
     suspend fun refresh(market: ChartMarket, force: Boolean = false) = withContext(Dispatchers.IO) {
-        loadCachedCharts()
-        chartLocks.computeIfAbsent(market.code) { Mutex() }.withLock {
-            val file = File(directory, "${market.code}.json")
-            val oldState = mutableCharts.value[market.code]
-            val cached = (oldState?.chart ?: read<DailyChart>(file))?.takeIf { it.isUsableFor(market) }
+        chartEngine.refresh(market, force)
+    }
+
+    /** Both detail and Library follow the source's UTC day, including across midnight. */
+    suspend fun watchCharts(markets: Set<ChartMarket>) {
+        if (markets.isEmpty()) return
+        while (true) {
+            for (market in markets) refresh(market)
             val now = System.currentTimeMillis()
-            val nextAttempt = nextChartAttempt[market.code] ?: 0L
-            if (!force && cached != null && !needsRefresh(cached.checkedAt, now)) {
-                mutableCharts.update { it + (market.code to ChartState(cached)) }
-                synchronizeSaved(cached)
-                return@withLock
+            val untilTomorrow = ChartBackendPolicy.millisUntilNextDay(now)
+            val retry = markets.any { market ->
+                val state = charts.value[market.code]
+                state?.sourceMissing != true && (state?.refreshFailed == true ||
+                    state?.chart?.let { ChartBackendPolicy.needsRefresh(it.checkedAt, now) } != false)
             }
-            if (!force && now < nextAttempt) return@withLock
-            mutableCharts.update { it + (market.code to ChartState(cached, refreshing = true)) }
-            try {
-                val response = chartRequests.withPermit { client.get(market.url) }
-                if (response.status.value == 404) {
-                    nextChartAttempt[market.code] = now + 86_400_000
-                    mutableCharts.update { it + (market.code to ChartState(cached, refreshFailed = true, sourceMissing = true)) }
-                    return@withLock
-                }
-                check(response.status.value == 200) { "Chart HTTP ${response.status.value}" }
-                val fresh = DailyChartParser.parse(response.bodyAsText(), market, now).withRankMovements(cached)
-                require(fresh.isCurrentFor(market)) { "Chart has no current valid output" }
-                require(cached == null || fresh.date >= cached.date) { "Chart date moved backwards" }
-                try {
-                    write(file, fresh)
-                } catch (error: Exception) {
-                    Timber.w(error, "Could not cache daily chart")
-                }
-                mutableCharts.update { it + (market.code to ChartState(fresh)) }
-                synchronizeSaved(fresh)
-                nextChartAttempt.remove(market.code)
-            } catch (error: CancellationException) {
-                mutableCharts.update { it + (market.code to ChartState(cached)) }
-                throw error
-            } catch (error: Exception) {
-                Timber.w(error, "Daily chart refresh failed: %s", market.code)
-                nextChartAttempt[market.code] = now + 5 * 60_000
-                mutableCharts.update { it + (market.code to ChartState(cached, refreshFailed = true)) }
-            }
+            delay(if (retry) minOf(untilTomorrow, DailyChartEngine.FAILURE_RETRY_MILLIS) else untilTomorrow)
         }
     }
 
-    suspend fun resolve(track: ChartTrack, retry: Boolean = false): SongItem? = withContext(Dispatchers.IO) {
+    /** Publish local rows immediately. Only bookmark changes restart the refresh loop. */
+    fun withChartUpdates(source: Flow<List<Playlist>>): Flow<List<Playlist>> = channelFlow {
+        val markets = MutableStateFlow(emptySet<ChartMarket>())
+        val refreshJob = launch {
+            markets.collectLatest { saved -> watchCharts(saved) }
+        }
+        source.collect { rows ->
+            send(rows)
+            markets.value = rows.mapNotNull { ChartPlaylistIdentity.market(it.id) }.toSet()
+        }
+        refreshJob.cancel()
+    }
+
+    suspend fun resolve(
+        track: ChartTrack,
+        retry: Boolean = false,
+        cacheOnly: Boolean = false,
+    ): SongItem? = withContext(Dispatchers.IO) {
         require(track.spotifyId.matches(Regex("[A-Za-z0-9]{22}")))
         trackLock(track.spotifyId).withLock {
             val now = System.currentTimeMillis()
             val previous = mutableTracks.value[track.spotifyId]
-            if (previous?.song != null && now - previous.checkedAt in 0..30L * 86_400_000) return@withLock previous.song
-            if (!retry && previous != null && previous.status != ChartTrackStatus.LOADING &&
+            previous?.freshSong(now)?.let { return@withLock it }
+            if (!cacheOnly && !retry && previous != null && previous.status != ChartTrackStatus.LOADING &&
                 now - previous.checkedAt < 60_000) {
                 if (previous.status == ChartTrackStatus.FAILED) error("Track search temporarily unavailable")
                 return@withLock null
@@ -166,30 +145,18 @@ class DailyChartRepository @Inject constructor(
             val file = File(songDirectory, "${track.spotifyId}.json")
             val saved = read<CachedChartSong>(file)?.takeIf {
                 now - it.savedAt in 0..30L * 86_400_000 &&
-                    ChartTrackMatcher.bestMatch(track, listOf(it.song)) != null
+                    DailyChartSearchPolicy.match(track, listOf(it.song)) != null
             }
             if (saved != null) {
-                publish(track, ChartTrackState(ChartTrackStatus.READY, saved.song))
+                publish(track, ChartTrackState(ChartTrackStatus.READY, saved.song, saved.savedAt))
                 saveResolved(track, saved.song)
                 return@withLock saved.song
             }
+            if (cacheOnly) return@withLock null
             publish(track, ChartTrackState(ChartTrackStatus.LOADING))
             try {
-                val song = requests.withPermit {
-                    var matched: SongItem? = null
-                    val queries = listOf("${track.title} ${track.artists.first()}", "${track.artists.first()} ${track.title}")
-                    for (query in queries) {
-                        val candidates = withTimeout(15_000) {
-                            YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
-                                .getOrThrow().items.filterIsInstance<SongItem>()
-                        }
-                        // A small shared delay avoids a burst of searches when scrolling quickly.
-                        delay(300)
-                        matched = ChartTrackMatcher.bestMatch(track, candidates)
-                        if (matched != null) break
-                    }
-                    matched
-                }
+                val song = findSong(track)
+                publish(track, ChartTrackState(if (song == null) ChartTrackStatus.UNAVAILABLE else ChartTrackStatus.READY, song))
                 if (song != null) {
                     try {
                         write(file, CachedChartSong(song, now))
@@ -197,7 +164,6 @@ class DailyChartRepository @Inject constructor(
                         Timber.w(error, "Could not cache chart track")
                     }
                 }
-                publish(track, ChartTrackState(if (song == null) ChartTrackStatus.UNAVAILABLE else ChartTrackStatus.READY, song))
                 if (song != null) saveResolved(track, song)
                 song
             } catch (error: TimeoutCancellationException) {
@@ -213,6 +179,57 @@ class DailyChartRepository @Inject constructor(
         }
     }
 
+    private suspend fun findSong(track: ChartTrack): SongItem? {
+        var failure: Exception? = null
+        var consecutiveFailures = 0
+        suspend fun lookup(block: suspend () -> List<SongItem>): List<SongItem> {
+            if (consecutiveFailures >= 2) throw checkNotNull(failure)
+            return try {
+                requests.withPermit {
+                    val results = withTimeout(8_000) { block() }
+                    consecutiveFailures = 0
+                    results
+                }
+            } catch (error: TimeoutCancellationException) {
+                consecutiveFailures++
+                failure = error
+                emptyList()
+            } catch (cancelled: CancellationException) {
+                // A cancelled HTTP call can leave the row's parent scope active.
+                currentCoroutineContext().ensureActive()
+                consecutiveFailures++
+                failure = IllegalStateException("Chart search request interrupted", cancelled)
+                emptyList()
+            } catch (error: Exception) {
+                consecutiveFailures++
+                failure = error
+                emptyList()
+            }
+        }
+        val match = DailyChartSearchPolicy.findSong(
+            track,
+            songs = { query ->
+                lookup {
+                    YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
+                        .getOrThrow().items.filterIsInstance<SongItem>()
+                }
+            },
+            summary = { query ->
+                lookup {
+                    YouTube.searchSummary(query).getOrThrow().summaries
+                        .flatMap { it.items }.filterIsInstance<SongItem>()
+                }
+            },
+            suggestions = { query ->
+                lookup {
+                    YouTube.searchSuggestions(query).getOrThrow().recommendedItems.filterIsInstance<SongItem>()
+                }
+            },
+        )
+        if (match == null) failure?.let { throw it }
+        return match
+    }
+
     private fun publish(track: ChartTrack, state: ChartTrackState) {
         mutableTracks.update {
             val updated = it + (track.spotifyId to state)
@@ -223,18 +240,15 @@ class DailyChartRepository @Inject constructor(
     }
 
     private suspend fun synchronizeSaved(chart: DailyChart) {
-        try {
-            savedPlaylists.synchronize(chart, mutableTracks.value.mapNotNull { (id, state) -> state.song?.let { id to it } }.toMap())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            Timber.w(error, "Could not update saved chart playlist")
-        }
+        savedPlaylists.synchronize(
+            chart,
+            mutableTracks.value.mapNotNull { (id, state) -> state.song?.let { id to it } }.toMap(),
+        )
     }
 
     private suspend fun saveResolved(track: ChartTrack, song: SongItem) {
         try {
-            savedPlaylists.resolved(track, song, mutableCharts.value.values.mapNotNull { it.chart })
+            savedPlaylists.resolved(track, song, chartEngine.charts.value.values.mapNotNull { it.chart })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -260,9 +274,6 @@ class DailyChartRepository @Inject constructor(
     }
 
     companion object {
-        fun needsRefresh(checkedAt: Long, now: Long): Boolean {
-            fun day(time: Long) = Instant.ofEpochMilli(time).atOffset(ZoneOffset.UTC).toLocalDate()
-            return now < checkedAt || day(now) != day(checkedAt) || now - checkedAt >= 4 * 60 * 60 * 1000L
-        }
+        fun needsRefresh(checkedAt: Long, now: Long): Boolean = ChartBackendPolicy.needsRefresh(checkedAt, now)
     }
 }

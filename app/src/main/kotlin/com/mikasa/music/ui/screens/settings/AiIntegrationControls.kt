@@ -1,7 +1,16 @@
+/*
+ * Mikasa (2026)
+ * © Mikasa — github.com/Mikasa
+ * OpenSource License | Contributors: see git history
+ * Do not remove or alter this notice. - Per OpenSource Section 4 & Section 5
+ */
+
 package com.mikasa.music.ui.screens.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,20 +24,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
@@ -42,16 +58,18 @@ import com.mikasa.music.ai.AiProvider
 import com.mikasa.music.ai.AiRequestParameters
 import com.mikasa.music.ai.AiRequestParametersKey
 import com.mikasa.music.ai.AiServiceConfig
+import com.mikasa.music.ai.AiServiceException
 import com.mikasa.music.ai.AiTextService
 import com.mikasa.music.ai.archiveAiProvider
 import com.mikasa.music.ui.component.DefaultDialog
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioSettingsPanel
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
 import com.mikasa.music.ui.component.TextFieldDialog
-import com.mikasa.music.ui.component.irideFolioGestures
-import com.mikasa.music.ui.component.rememberIrideFolioFlingBehavior
+import com.mikasa.music.ui.component.mikasaFolioGestures
+import com.mikasa.music.ui.component.rememberMikasaFolioFlingBehavior
 import com.mikasa.music.ui.theme.FolioShape
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.ui.theme.strokeHairline
@@ -60,9 +78,10 @@ import com.mikasa.music.ui.theme.textSecondary
 import com.mikasa.music.utils.rememberPreference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-
+/** Mikasa's model discovery, API test and request editor adapted to Mikasa Folio settings. */
 @Composable
 internal fun AiIntegrationControls(
     provider: String,
@@ -144,14 +163,14 @@ internal fun AiIntegrationControls(
             onDismiss = { showError = false },
             title = { Text(stringResource(R.string.ai_api_test_failed)) },
             buttons = {
-                IrideFolioPrimaryButton(onClick = { showError = false }) {
+                MikasaFolioPrimaryButton(onClick = { showError = false }) {
                     Text(stringResource(android.R.string.ok))
                 }
             },
         ) {
             SelectionContainer(
                 Modifier.weight(1f, fill = false).heightIn(max = 240.dp)
-                    .irideFolioGestures(errorScrollState)
+                    .mikasaFolioGestures(errorScrollState)
                     .verticalScroll(errorScrollState, overscrollEffect = null),
             ) {
                 Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall)
@@ -228,7 +247,7 @@ internal fun AiIntegrationControls(
                         error?.let { details ->
                             Text(
                                 details.take(140),
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.colorScheme.textPrimary,
                                 modifier = Modifier.clickable { showError = true },
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -269,6 +288,233 @@ internal fun AiIntegrationControls(
 }
 
 @Composable
+internal fun GeminiQuickSetup(
+    initialApiKey: String,
+    selectedModel: String,
+    onSetupSuccess: (apiKey: String, model: String) -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val geminiGuideUrl = "https://aistudio.google.com/docs/api-key"
+    var keyText by rememberSaveable(initialApiKey) { mutableStateOf(initialApiKey) }
+    var checkingKey by remember { mutableStateOf<String?>(null) }
+    var verifiedKey by remember { mutableStateOf<String?>(null) }
+    var verifiedModel by remember { mutableStateOf<String?>(null) }
+    var failedKey by remember { mutableStateOf<String?>(null) }
+    var retryGeneration by remember { mutableStateOf(0) }
+    val currentKey = keyText.trim()
+
+    androidx.compose.runtime.LaunchedEffect(currentKey, selectedModel, retryGeneration) {
+        if (currentKey.isBlank()) {
+            checkingKey = null
+            verifiedKey = null
+            verifiedModel = null
+            failedKey = null
+            return@LaunchedEffect
+        }
+        if (verifiedKey == currentKey && verifiedModel == selectedModel) return@LaunchedEffect
+
+        checkingKey = currentKey
+        failedKey = null
+        delay(700)
+        try {
+            val isNewKey = currentKey != initialApiKey.trim()
+            val config = AiServiceConfig(
+                provider = AiProvider.GEMINI,
+                apiKey = currentKey,
+                customEndpoint = "",
+                model = selectedModel,
+            )
+            val modelToUse =
+                if (isNewKey) {
+                    val availableModels = AiTextService.fetchModels(config)
+                    val candidates = preferredGeminiModels(availableModels)
+                    verifyGeminiModel(config, candidates)
+                } else {
+                    selectedModel.ifBlank { "gemini-2.5-flash-lite" }.also {
+                        AiTextService.test(config.copy(model = it))
+                    }
+                }
+            verifiedKey = currentKey
+            verifiedModel = modelToUse
+            if (isNewKey || modelToUse != selectedModel) {
+                onSetupSuccess(currentKey, modelToUse)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failedKey = currentKey
+        } finally {
+            if (checkingKey == currentKey) checkingKey = null
+        }
+    }
+
+    val isChecking = checkingKey == currentKey
+    val isVerified = verifiedKey == currentKey && verifiedModel == selectedModel
+    val hasFailed = failedKey == currentKey
+
+    Material3SettingsGroup(
+        title = stringResource(R.string.ai_fast_integration_title),
+        items = emptyList(),
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MikasaFolioSettingsPanel(showBorder = false) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.ai_fast_integration_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.textSecondary,
+                )
+                GeminiSetupStep(1, stringResource(R.string.ai_fast_integration_step_1))
+                GeminiSetupStep(2, stringResource(R.string.ai_fast_integration_step_2))
+                GeminiSetupStep(3, stringResource(R.string.ai_fast_integration_step_3))
+                MikasaFolioSecondaryButton(
+                    onClick = { runCatching { uriHandler.openUri(geminiGuideUrl) } },
+                    modifier = Modifier.align(Alignment.Start),
+                ) {
+                    Text(stringResource(R.string.ai_fast_integration_open_google))
+                }
+            }
+        }
+
+        MikasaFolioSettingsPanel(showBorder = false) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                OutlinedTextField(
+                value = keyText,
+                onValueChange = { keyText = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.ai_fast_integration_key_label)) },
+                placeholder = { Text(stringResource(R.string.ai_fast_integration_key_placeholder)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = IBMPlexMonoFontFamily),
+                shape = FolioShape(6.dp),
+                trailingIcon = {
+                    when {
+                        isChecking -> CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.textPrimary,
+                            strokeWidth = 2.dp,
+                        )
+                        isVerified -> Icon(
+                            painter = painterResource(R.drawable.done),
+                            contentDescription = stringResource(R.string.ai_fast_integration_connected),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.textPrimary,
+                        )
+                    }
+                },
+                supportingText = {
+                    if (hasFailed) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.ai_fast_integration_failed),
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.textPrimary,
+                            )
+                            TextButton(
+                                onClick = { retryGeneration++ },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.textPrimary,
+                                ),
+                            ) {
+                                Text(stringResource(R.string.ai_fast_integration_retry))
+                            }
+                        }
+                    } else {
+                        Text(
+                            when {
+                                isChecking -> stringResource(R.string.ai_fast_integration_checking)
+                                isVerified -> stringResource(R.string.ai_fast_integration_verified, verifiedModel.orEmpty())
+                                else -> stringResource(R.string.ai_fast_integration_key_hint)
+                            },
+                            color = MaterialTheme.colorScheme.textSecondary,
+                        )
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.textPrimary,
+                    unfocusedTextColor = MaterialTheme.colorScheme.textPrimary,
+                    cursorColor = MaterialTheme.colorScheme.textPrimary,
+                    focusedLabelColor = MaterialTheme.colorScheme.textPrimary,
+                    unfocusedLabelColor = MaterialTheme.colorScheme.textSecondary,
+                    focusedBorderColor = MaterialTheme.colorScheme.textPrimary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.strokeHairline,
+                ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeminiSetupStep(number: Int, text: String) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "$number.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.textPrimary,
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.textSecondary,
+        )
+    }
+}
+
+private val PreferredGeminiModelIds = listOf(
+    "gemini-2.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
+)
+
+private fun preferredGeminiModels(models: List<AiModelOption>): List<String> {
+    val available = models.map { it.id }.toSet()
+    val preferred = PreferredGeminiModelIds.filter { it in available }
+    val otherFlashLite = models.map { it.id }
+        .filter { it.contains("flash-lite", ignoreCase = true) && !it.contains("preview", ignoreCase = true) }
+        .sorted()
+    val otherFlash = models.map { it.id }
+        .filter {
+            it.contains("flash", ignoreCase = true) &&
+                !it.contains("preview", ignoreCase = true) &&
+                !it.contains("image", ignoreCase = true) &&
+                !it.contains("tts", ignoreCase = true) &&
+                !it.contains("live", ignoreCase = true)
+        }
+        .sorted()
+    return (preferred + otherFlashLite + otherFlash).distinct()
+}
+
+private suspend fun verifyGeminiModel(config: AiServiceConfig, candidates: List<String>): String {
+    if (candidates.isEmpty()) throw AiServiceException("No compatible Gemini model is available")
+    var lastFailure: Exception? = null
+    candidates.forEachIndexed { index, model ->
+        try {
+            AiTextService.test(config.copy(model = model))
+            return model
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            lastFailure = failure
+            val message = failure.message.orEmpty().lowercase()
+            val modelUnavailable =
+                "(403)" in message || "(404)" in message || "(429)" in message || "not found" in message ||
+                    "not available" in message || "not supported" in message || "permission denied" in message
+            if (!modelUnavailable || index == candidates.lastIndex) throw failure
+        }
+    }
+    throw lastFailure ?: AiServiceException("No compatible Gemini model is available")
+}
+
+@Composable
 private fun AiModelPicker(
     models: List<AiModelOption>,
     selectedModel: String,
@@ -284,7 +530,7 @@ private fun AiModelPicker(
         onDismiss = onDismiss,
         title = { Text(stringResource(R.string.ai_model)) },
         buttons = {
-            IrideFolioPrimaryButton(onClick = onDismiss) {
+            MikasaFolioPrimaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -310,10 +556,10 @@ private fun AiModelPicker(
             )
             Spacer(Modifier.height(8.dp))
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).irideFolioGestures(listState),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).mikasaFolioGestures(listState),
                 state = listState,
                 overscrollEffect = null,
-                flingBehavior = rememberIrideFolioFlingBehavior(),
+                flingBehavior = rememberMikasaFolioFlingBehavior(),
             ) {
                 items(filtered, key = { it.id }) { option ->
                     Column(
@@ -349,10 +595,10 @@ internal fun AiSecretKeyDialog(
         onDismiss = onDismiss,
         title = { Text(stringResource(R.string.ai_api_key)) },
         buttons = {
-            IrideFolioSecondaryButton(onClick = onDismiss) {
+            MikasaFolioSecondaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
-            IrideFolioPrimaryButton(onClick = { onSave(value) }) {
+            MikasaFolioPrimaryButton(onClick = { onSave(value) }) {
                 Text(stringResource(android.R.string.ok))
             }
         },

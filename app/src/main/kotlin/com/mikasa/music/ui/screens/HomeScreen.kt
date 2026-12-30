@@ -1,9 +1,10 @@
 package com.mikasa.music.ui.screens
 
+import com.mikasa.music.ui.component.isExplicitSong
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.shape.CircleShape
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -12,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,24 +27,29 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import com.mikasa.music.ui.theme.CollectionArtworkShape
 import com.mikasa.music.ui.theme.FolioShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -54,13 +59,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.mikasa.music.ui.component.LocalArtistPortraitNavigation
+import com.mikasa.music.ui.component.LocalIrideExpansionBackdrop
+import com.mikasa.music.ui.component.IrideArtworkBounds
+import com.mikasa.music.ui.component.irideUnclippedBoundsInWindow
 import com.mikasa.music.ui.component.rememberArtistPortraitTile
 import com.mikasa.music.ui.component.rememberCollectionExpansionTile
 import com.mikasa.music.ui.component.CollectionExpansionKind
 import com.mikasa.music.ui.component.rememberIrideArtistArtwork
+import com.mikasa.music.ui.component.rememberArtistArtworkLoader
+import com.mikasa.music.ui.component.ArtistArtworkRequest
 import androidx.compose.ui.graphics.asImageBitmap
 import com.mikasa.music.ui.component.LocalArtistPortraitTransitionActive
-import com.mikasa.music.ui.component.ArtistPortraitMotion
+import com.mikasa.music.ui.component.IrideExpansionMotion
 import java.util.UUID
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloat
@@ -72,6 +82,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +92,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -88,30 +101,32 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import java.io.File
+import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.size.Precision
 import com.iride.innertube.models.AlbumItem
 import com.iride.innertube.models.ArtistItem
 import com.iride.innertube.models.BrowseEndpoint
@@ -122,26 +137,31 @@ import com.iride.innertube.models.SongItem
 import com.iride.innertube.models.WatchEndpoint
 import com.iride.innertube.models.YTItem
 import com.iride.innertube.utils.parseCookieString
+import com.mikasa.music.LocalSyncUtils
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalListenTogetherManager
 import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.LocalPlayerConnection
+import com.mikasa.music.BuildConfig
 import com.mikasa.music.R
+import com.mikasa.music.navigation.AppRoutes
 import com.mikasa.music.constants.AccountNameKey
-import com.mikasa.music.constants.AccountPhotoUrlKey
+import com.mikasa.music.constants.AccountCustomPhotoPathKey
 import com.mikasa.music.constants.HideExplicitKey
+import com.mikasa.music.constants.MainTopGradientKey
 import com.mikasa.music.constants.HideVideoSongsKey
 import com.mikasa.music.constants.HideYoutubeShortsKey
 import com.mikasa.music.constants.InnerTubeCookieKey
 import com.mikasa.music.constants.IrideSoftBorderWidth
 import com.mikasa.music.db.entities.Album
 import com.mikasa.music.db.entities.Artist
+import com.mikasa.music.db.entities.ArtistEntity
 import com.mikasa.music.db.entities.LocalItem
 import com.mikasa.music.db.entities.Playlist
 import com.mikasa.music.db.entities.PlaylistEntity
 import com.mikasa.music.db.entities.Song
-import com.mikasa.music.discovery.MixMood
 import com.mikasa.music.discovery.MoodMixes
+import com.mikasa.music.discovery.MixMood
 import com.mikasa.music.extensions.toMediaItem
 import com.mikasa.music.models.ForYouShelfItem
 import com.mikasa.music.models.ForYouShelfTile
@@ -151,33 +171,46 @@ import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.queues.ListQueue
 import com.mikasa.music.playback.queues.YouTubeQueue
 import com.mikasa.music.ui.component.HomeFollowedReleases
-import com.mikasa.music.ui.component.IrideFolio
-import com.mikasa.music.ui.component.IrideFolioDisplayHeadings
-import com.mikasa.music.ui.component.IrideFolioMediaShelf
-import com.mikasa.music.ui.component.IrideFolioSection
-import com.mikasa.music.ui.component.IrideFolioSectionSkeleton
-import com.mikasa.music.ui.component.IrideFolioShelfHeader
-import com.mikasa.music.ui.component.IrideFolioShelfSkeleton
+import com.mikasa.music.ui.component.PreloadHomeFollowedReleases
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.EditableAccountAvatar
+import com.mikasa.music.ui.component.SHOW_FOLIO_TOP_END_EXTRAS
+import com.mikasa.music.ui.component.MikasaFolioDisplayHeadings
+import com.mikasa.music.ui.component.MikasaFolioMediaShelf
+import com.mikasa.music.ui.component.EntrancePart
+import com.mikasa.music.ui.component.detailItemEntrance
+import com.mikasa.music.ui.component.rememberHomeEntrance
+import com.mikasa.music.ui.component.LocalMikasaFolioPressIndication
+import com.mikasa.music.ui.component.rememberMikasaFolioPressIndication
+import com.mikasa.music.ui.component.MikasaFolioSection
+import com.mikasa.music.ui.component.LocalFolioSectionFastReveal
+import com.mikasa.music.ui.component.LocalFolioSectionEffect
+import com.mikasa.music.ui.component.LocalPerformance
+import com.mikasa.music.ui.component.FolioEffect
+import com.mikasa.music.ui.component.rememberSimplifiedFolioEffect
+import com.mikasa.music.ui.component.MikasaFolioSectionSkeleton
+import com.mikasa.music.ui.component.MikasaFolioShelfHeader
+import com.mikasa.music.ui.component.MikasaFolioShelfSkeleton
 import com.mikasa.music.ui.component.IridePageLayout
 import com.mikasa.music.ui.component.ItemThumbnail
 import com.mikasa.music.ui.component.LocalHomeContentSnapshot
 import com.mikasa.music.ui.component.LocalItemHorizontalPadding
-import com.mikasa.music.ui.component.MixPosterPlaceholder
+import com.mikasa.music.ui.component.PlaylistArtwork
 import com.mikasa.music.ui.component.PlaylistGridItem
-import com.mikasa.music.ui.component.ProfileStatusButton
-import com.mikasa.music.ui.component.iridePageStatusBarTopPadding
+import com.mikasa.music.ui.component.ReverieHomeCard
 import com.mikasa.music.ui.component.SharedHomeSectionTitle
 import com.mikasa.music.ui.component.SharedQuickPicksCarousel
 import com.mikasa.music.ui.component.SharedYouTubePlaylistRow
 import com.mikasa.music.ui.component.SongListItem
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.SongMenuIconButton
 import com.mikasa.music.ui.component.YouTubeGridItem
 import com.mikasa.music.ui.component.YouTubeListItem
 import com.mikasa.music.ui.component.collectDeferredHomeState
 import com.mikasa.music.ui.component.currentGridThumbnailHeight
 import com.mikasa.music.ui.component.folioTypewriterFontFamily
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
-import com.mikasa.music.ui.component.irideFolioShelfTypography
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioShelfTypography
 import com.mikasa.music.ui.component.rememberArtistThumbnail
 import com.mikasa.music.ui.component.rubberBandOverscroll
 import com.mikasa.music.ui.menu.AlbumMenu
@@ -188,45 +221,44 @@ import com.mikasa.music.ui.menu.YouTubeAlbumMenu
 import com.mikasa.music.ui.menu.YouTubeArtistMenu
 import com.mikasa.music.ui.menu.YouTubePlaylistMenu
 import com.mikasa.music.ui.menu.YouTubeSongMenu
-import com.mikasa.music.ui.screens.playlist.NewReleaseChartsShelf
-import com.mikasa.music.ui.screens.playlist.PreloadHomeCharts
 import com.mikasa.music.ui.theme.fillSelected
 import com.mikasa.music.ui.theme.SatoshiFontFamily
 import com.mikasa.music.ui.theme.strokeCard
+import com.mikasa.music.viewmodels.prefetchArtistPage
 import com.mikasa.music.ui.theme.strokeItemSoft
 import com.mikasa.music.ui.theme.textPrimary
 import com.mikasa.music.ui.theme.textSecondary
 import com.mikasa.music.ui.theme.textTertiary
 import com.mikasa.music.ui.utils.IrideMotion
-import com.mikasa.music.ui.utils.IrideTabEntrance
 import com.mikasa.music.ui.utils.irideArtworkOverlayBorder
-import com.mikasa.music.ui.utils.irideDepthEnter
-import com.mikasa.music.ui.utils.rememberEnterProgress
 import com.mikasa.music.ui.utils.rememberReducedMotion
 import com.mikasa.music.ui.utils.resize
 import com.mikasa.music.utils.SyncState
 import com.mikasa.music.utils.SyncStatus
 import com.mikasa.music.utils.appendLoadedHomeSections
 import com.mikasa.music.utils.isInternetAvailable
+import com.mikasa.music.utils.isLikedMusicPlaylist
 import com.mikasa.music.utils.rememberPreference
-import com.mikasa.music.viewmodels.ChartDirectoryViewModel
+import com.mikasa.music.viewmodels.FollowedReleasesViewModel
+import com.mikasa.music.viewmodels.HOME_FAVORITES_DISCOVERIES_SECTION_ENABLED
+import com.mikasa.music.viewmodels.HOME_MOOD_SECTION_ENABLED
+import com.mikasa.music.viewmodels.MINIMUM_FOR_YOU_SHELF_COUNT
 import com.mikasa.music.viewmodels.HomeViewModel
-import kotlin.math.roundToInt
+import com.mikasa.music.viewmodels.MonthlyReverieViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 
 private const val SHOW_HOME_TEST_PLAYLIST = false
 
-/**
- * New Iride UI: horizontally scrollable chip row for the Mood category selector. Reuses the same
- * "single shared indicator glides between labels" technique as IrideSegmentedToggle (the
- * Library/Downloaded switch in LibraryMixScreen.kt, see ui/component/ChipsRow.kt) â€” the underline
- * slides and resizes smoothly from one chip to the next instead of each chip independently popping
- * its own static underline on/off, which read as an un-animated flicker when switching mood
- * categories. Kept local to Home instead of changing the shared ChipsRow composable itself, since
- * that component is also used (in its plain, non-glide form) by several other screens.
- */
+// Lazy placement handles new server sections without replaying the welcome as the user scrolls.
+private fun LazyItemScope.homeShelfPlacement(reduced: Boolean): Modifier =
+    if (reduced) Modifier else Modifier.animateItem(
+        fadeInSpec = tween(IrideMotion.Quick, easing = IrideMotion.EaseOutQuart),
+        placementSpec = null,
+        fadeOutSpec = null,
+    )
+
 @Composable
 private fun <E> IrideMoodChipsRow(
     chips: List<Pair<E, String>>,
@@ -235,87 +267,60 @@ private fun <E> IrideMoodChipsRow(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 20.dp,
 ) {
-    val density = LocalDensity.current
-    val labelBoundsPx = remember {
-        androidx.compose.runtime.mutableStateMapOf<Int, Pair<Float, Float>>()
-    }
-    val selectedIndex = chips.indexOfFirst { it.first == currentValue }
-    val targetBounds = if (selectedIndex >= 0) labelBoundsPx[selectedIndex] else null
-    val reducedMotion = rememberReducedMotion()
-    val chipScrollState = rememberScrollState()
-    val indicatorAnimSpec =
-        tween<Float>(
-            durationMillis = if (reducedMotion) 0 else IrideMotion.Short,
-            easing = IrideMotion.EaseOutQuart,
-        )
-    val indicatorX by
-        animateFloatAsState(
-            targetBounds?.first ?: 0f,
-            indicatorAnimSpec,
-            label = "moodChipIndicatorX",
-        )
-    val indicatorWidth by
-        animateFloatAsState(
-            targetBounds?.second ?: 0f,
-            indicatorAnimSpec,
-            label = "moodChipIndicatorWidth",
-        )
-
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .rubberBandOverscroll(Orientation.Horizontal, chipScrollState)
-                .horizontalScroll(chipScrollState, overscrollEffect = null)
+    val scroll = rememberScrollState()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .rubberBandOverscroll(Orientation.Horizontal, scroll)
+            .horizontalScroll(scroll, overscrollEffect = null)
+            .padding(horizontal = horizontalPadding)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(horizontalPadding))
-            chips.forEachIndexed { index, (value, label) ->
-                val isSelected = currentValue == value
+        chips.forEach { (value, label) ->
+            val isSelected = currentValue == value
+            val moodLabel =
+                when (MixMood.fromChip(label)) {
+                    MixMood.CHILL -> stringResource(R.string.mood_chill)
+                    MixMood.FOCUS -> stringResource(R.string.mood_focus)
+                    MixMood.ENERGY -> stringResource(R.string.mood_energy)
+                    MixMood.FEEL_GOOD -> stringResource(R.string.mood_feel_good)
+                    MixMood.PARTY -> stringResource(R.string.mood_party)
+                    MixMood.WORKOUT -> stringResource(R.string.mood_workout)
+                    MixMood.ROMANTIC -> stringResource(R.string.mood_romantic)
+                    MixMood.SAD -> stringResource(R.string.mood_sad)
+                    MixMood.SLEEP -> stringResource(R.string.mood_sleep)
+                    null -> label
+                }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .clip(CircleShape)
+                    .selectable(selected = isSelected, role = Role.Tab) { onValueUpdate(value) },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                    color =
-                        if (isSelected) MaterialTheme.colorScheme.textPrimary
-                        else MaterialTheme.colorScheme.textTertiary,
+                    text = moodLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = if (isSelected) MaterialTheme.colorScheme.textPrimary else MaterialTheme.colorScheme.textSecondary,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
-                    modifier =
-                        Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                onValueUpdate(value)
-                            }
-                            .padding(vertical = 6.dp)
-                            .onGloballyPositioned { coords ->
-                                labelBoundsPx[index] =
-                                    coords.positionInParent().x to coords.size.width.toFloat()
-                            },
+                    modifier = Modifier
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.12f) else Color.Transparent,
+                            CircleShape,
+                        )
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
-                if (index != chips.lastIndex) Spacer(Modifier.width(20.dp))
             }
-            Spacer(Modifier.width(horizontalPadding))
-        }
-        Spacer(Modifier.height(3.dp))
-        if (targetBounds != null) {
-            Box(
-                modifier =
-                    Modifier.offset { IntOffset(indicatorX.roundToInt(), 0) }
-                        .width(with(density) { indicatorWidth.toDp() })
-                        .height(2.dp)
-                        .background(MaterialTheme.colorScheme.textPrimary)
-            )
-        } else {
-            Spacer(Modifier.height(2.dp))
         }
     }
 }
 
 @Composable
 private fun ForYouShelfSkeleton(boxSize: Dp, contentPadding: Dp, modifier: Modifier = Modifier) {
-    IrideFolioShelfSkeleton(boxSize, modifier, contentPadding, tilesPerSide = 2)
+    MikasaFolioShelfSkeleton(boxSize, modifier, contentPadding, tilesPerSide = 2)
 }
 
 @Composable
@@ -324,8 +329,10 @@ private fun HomeSimilarityTitle(
     thumbnailUrl: String?,
     isArtist: Boolean,
     artistId: String? = null,
+    albumId: String? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val shape = if (isArtist) CircleShape else FolioShape(5.dp)
     val resolvedThumbnail =
@@ -335,7 +342,15 @@ private fun HomeSimilarityTitle(
     val portraitTile = if (isArtist && artistId != null && onClick != null) {
         rememberArtistPortraitTile(artistId, name, resolvedThumbnail, null, true)
     } else Modifier to Modifier
-    IrideFolioShelfHeader(
+    val collectionTile = if (!isArtist && albumId != null && onClick != null) {
+        rememberCollectionExpansionTile(
+            CollectionExpansionKind.Album,
+            albumId,
+            artworkUrl = resolvedThumbnail,
+            title = name,
+        )
+    } else Modifier to Modifier
+    MikasaFolioShelfHeader(
         label = stringResource(R.string.home_similar_to),
         title = compactHomeTitle(name),
         thumbnail = {
@@ -347,11 +362,12 @@ private fun HomeSimilarityTitle(
                 artistArtwork = isArtist,
                 requestResolution = 192,
                 hairlineBorder = true,
-                modifier = Modifier.size(48.dp).then(portraitTile.second),
+                modifier = Modifier.size(48.dp).then(portraitTile.second).then(collectionTile.second),
             )
         },
         onClick = onClick,
-        modifier = portraitTile.first.then(modifier),
+        onLongClick = onLongClick,
+        modifier = portraitTile.first.then(collectionTile.first).then(modifier),
         showNavigationArrow = false,
     )
 }
@@ -367,26 +383,32 @@ fun HomeScreen(
     snackbarHostState: SnackbarHostState,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, viewModel) {
+    val processLifecycle = ProcessLifecycleOwner.get().lifecycle
+    DisposableEffect(processLifecycle, viewModel) {
+        var wasBackgrounded = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> viewModel.contentSnapshot.setVisible(true)
-                Lifecycle.Event.ON_STOP -> viewModel.contentSnapshot.setVisible(false)
+                Lifecycle.Event.ON_STOP -> wasBackgrounded = true
+                Lifecycle.Event.ON_START -> if (wasBackgrounded) {
+                    wasBackgrounded = false
+                    viewModel.loadHomeData()
+                }
                 else -> Unit
             }
         }
-        viewModel.contentSnapshot.setVisible(
-            lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        )
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            viewModel.contentSnapshot.setVisible(false)
-        }
+        processLifecycle.addObserver(observer)
+        onDispose { processLifecycle.removeObserver(observer) }
     }
-    CompositionLocalProvider(LocalHomeContentSnapshot provides viewModel.contentSnapshot) {
-        HomeScreenContent(navController, snackbarHostState, viewModel)
+    CompositionLocalProvider(
+        LocalHomeContentSnapshot provides viewModel.contentSnapshot,
+        LocalFolioSectionFastReveal provides true,
+        LocalFolioSectionEffect provides FolioEffect.HomeOpening,
+    ) {
+        HomeScreenContent(
+            navController,
+            snackbarHostState,
+            viewModel,
+        )
     }
 }
 
@@ -402,12 +424,32 @@ private fun HomeScreenContent(
     viewModel: HomeViewModel,
 ) {
     val menuState = com.mikasa.music.ui.component.LocalMenuState.current
-    val chartViewModel: ChartDirectoryViewModel = hiltViewModel()
-
-    PreloadHomeCharts(chartViewModel)
-    val followedReleasesPosition = rememberSaveable { kotlin.random.Random.nextInt(1, 6) }
+    val reverieViewModel: MonthlyReverieViewModel = hiltViewModel()
+    val reverieMonths by reverieViewModel.archiveMonths.collectAsStateWithLifecycle()
+    val firstFullReverieMonth by reverieViewModel.firstFullMonth.collectAsStateWithLifecycle()
+    val followedReleasesViewModel: FollowedReleasesViewModel =
+        hiltViewModel()
+    PreloadHomeFollowedReleases(followedReleasesViewModel)
+    val followedReleaseTracks by followedReleasesViewModel.tracks.collectAsStateWithLifecycle()
+    val followedReleasesPosition = 4
+    val shelfPlan = remember(viewModel) { StableHomeShelves() }
+    val chartDirectory: com.mikasa.music.viewmodels.DailyChartsHomeViewModel = hiltViewModel()
+    val homeCharts by homeChartCards(chartDirectory)
+    val artistMixes by viewModel.artistMixes.collectDeferredHomeState("artist_mixes",
+        identity = { it?.filters },
+        mergeWhileVisible = { current, incoming ->
+            if (current == null || incoming == null) incoming
+            else if (current.radios.isEmpty() || current.topTracks.isEmpty()) incoming else current
+        },
+    )
+    val mixLifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, mixLifecycle) {
+        mixLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.browseArtistMixes() }
+    }
     val playerConnection = LocalPlayerConnection.current
     val database = LocalDatabase.current
+    val accountFavorites = LocalSyncUtils.current.accountFavorites
+    val storedPlaylists by remember(database) { database.playlistsByNameAsc() }.collectAsState(emptyList())
     val context = LocalContext.current
     val listenTogetherManager = LocalListenTogetherManager.current
     val isListenTogetherGuest = listenTogetherManager?.let { it.isInRoom && !it.isHost } ?: false
@@ -425,36 +467,45 @@ private fun HomeScreenContent(
 
     val isHomeFeedLoading by viewModel.isHomeFeedLoading.collectAsStateWithLifecycle()
     val isForYouLoading by viewModel.isForYouLoading.collectAsStateWithLifecycle()
-    val isAccountPlaylistsLoading by
-        viewModel.isAccountPlaylistsLoading.collectAsStateWithLifecycle()
-    val dailyDiscoverComplete by viewModel.phase2DailyDiscoverDone.collectAsStateWithLifecycle()
-    val communityComplete by viewModel.phase2CommunityDone.collectAsStateWithLifecycle()
-    val similarComplete by viewModel.phase2SimilarDone.collectAsStateWithLifecycle()
 
     val communityPlaylists by
-        viewModel.communityPlaylists.collectDeferredHomeState("community_playlists") {
+        viewModel.communityPlaylists.collectDeferredHomeState(
+            key = "community_playlists",
+            applyPendingWhenHidden = false,
+        ) {
             it.orEmpty().distinctBy { item -> item.playlist.id }.size >= 4
         }
     val dailyDiscover by
-        viewModel.dailyDiscover.collectDeferredHomeState("daily_discover") {
+        viewModel.dailyDiscover.collectDeferredHomeState(
+            key = "daily_discover",
+            applyPendingWhenHidden = false,
+        ) {
             it.orEmpty().distinctBy { item -> item.recommendation.id }.size >= 4
         }
     val accountPlaylists by
         viewModel.accountPlaylists.collectDeferredHomeState("account_playlists") {
             it.orEmpty().distinctBy { item -> item.id }.size >= 4
         }
-    val homePersonalMixes by viewModel.homePersonalMixes.collectDeferredHomeState("personal_mixes")
-    val starredPlaylistThumbnails by
-        viewModel.starredPlaylistThumbnails.collectDeferredHomeState("starred_thumbnails")
+    val homePersonalMixesState =
+        if (HOME_FAVORITES_DISCOVERIES_SECTION_ENABLED) {
+            viewModel.homePersonalMixes.collectDeferredHomeState("personal_mixes")
+        } else {
+            remember { mutableStateOf(emptyList<PlaylistItem>()) }
+        }
+    val homePersonalMixes by homePersonalMixesState
     val similarRecommendations by
         viewModel.similarRecommendations.collectDeferredHomeState(
-            "similar_recommendations",
+            key = "similar_recommendations",
             mergeWhileVisible = { current, incoming ->
                 appendLoadedHomeSections(current.orEmpty(), incoming.orEmpty()) { it.title.id }
             },
         )
     val quickPicks by
-        viewModel.quickPicks.collectDeferredHomeState("quick_picks") {
+        viewModel.quickPicks.collectDeferredHomeState(
+            key = "quick_picks",
+            mergeWhileVisible = { current, _ -> current },
+            applyPendingWhenHidden = false,
+        ) {
             it.orEmpty()
                 .filterNot { song -> song.song.isVideo || song.song.isEpisode }
                 .distinctBy { song -> song.id }
@@ -462,45 +513,37 @@ private fun HomeScreenContent(
         }
     val forYouShelves by
         viewModel.forYouShelves.collectDeferredHomeState(
-            "for_you",
+            key = "for_you_section",
             mergeWhileVisible = { current, incoming ->
                 appendLoadedHomeSections(current, incoming) { it.artist.id }
             },
-        ) {
-            it.size >= 4
-        }
+        ) { it.size >= MINIMUM_FOR_YOU_SHELF_COUNT }
     val homePage by
         viewModel.homePage.collectDeferredHomeState("feed") { !it?.sections.isNullOrEmpty() }
-    val phase1Complete by viewModel.phase1Complete.collectAsStateWithLifecycle()
     val isHeroCarouselEnabled by viewModel.isHeroCarouselEnabled.collectAsStateWithLifecycle()
-    val isHeroCarouselLoading by viewModel.isHeroCarouselLoading.collectAsStateWithLifecycle()
+    val explorePage by viewModel.explorePage.collectAsStateWithLifecycle()
     val heroCarouselItems by
         viewModel.heroCarouselItems.collectDeferredHomeState(
             "hero_carousel",
-            mergeWhileVisible = { current, incoming ->
-                val covers =
-                    incoming.filterIsInstance<HeroCarouselItem.ArtistRadio>().associateBy {
-                        it.artistId
-                    }
-                current.map { item ->
-                    if (item is HeroCarouselItem.ArtistRadio) {
-                        covers[item.artistId]?.coverUrl?.let { item.copy(coverUrl = it) } ?: item
-                    } else item
-                }
-            },
+            mergeWhileVisible = { _, incoming -> incoming },
         )
-
+    val heroVideos = remember(heroCarouselItems) {
+        heroCarouselItems.filterIsInstance<HeroCarouselItem.MusicVideo>()
+    }
     val accountNameFlow by viewModel.accountName.collectAsStateWithLifecycle()
+    val accountImageUrl by viewModel.accountImageUrl.collectAsStateWithLifecycle()
+    val customAccountPhotoPath by rememberPreference(AccountCustomPhotoPathKey, "")
+    val accountAvatarModel: Any? = remember(customAccountPhotoPath, accountImageUrl) {
+        File(customAccountPhotoPath).takeIf { customAccountPhotoPath.isNotBlank() && it.isFile }
+            ?: accountImageUrl?.takeIf { it.isNotBlank() }
+    }
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val syncBannerLaunchCount by viewModel.syncBannerLaunchCount.collectAsStateWithLifecycle()
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
     val isLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
     val accountNamePref by rememberPreference(AccountNameKey, "")
-    val accountPhotoUrlPref by rememberPreference(AccountPhotoUrlKey, "")
-    val accountImageUrlFlow by viewModel.accountImageUrl.collectAsStateWithLifecycle()
     val accountName = if (accountNameFlow != "Guest") accountNameFlow else accountNamePref
-    val accountImageUrl = accountImageUrlFlow ?: accountPhotoUrlPref.takeIf { it.isNotBlank() }
-
+    val normalizedAccountName = remember(accountName) { accountName.lowercase() }
     val irideStart = 20.dp
     val irideListItemStart = 20.dp
     val irideGridItemStart = 20.dp
@@ -508,18 +551,51 @@ private fun HomeScreenContent(
     val hideVideoSongs by rememberPreference(HideVideoSongsKey, defaultValue = false)
     val hideYoutubeShorts by rememberPreference(HideYoutubeShortsKey, defaultValue = false)
     val currentGridHeight = currentGridThumbnailHeight()
+    val monthlyDrop = rememberCurrentMonthlyDrop()
+    val showMonthlyDrop = monthlyDrop != null
 
     val lazyListState = rememberLazyListState()
-    val homeReducedMotion = rememberReducedMotion()
-    val moodContent by
-        viewModel.homeMoodContent.collectDeferredHomeState(
-            "mood",
-            identity = { it.params },
-            hasContent = { !it.items.isNullOrEmpty() },
-            mergeWhileVisible = { current, incoming ->
-                current.copy(posters = current.posters + incoming.posters)
-            },
-        )
+    val forYouState = rememberLazyListState()
+    SampleHomeScroll(lazyListState)
+    val similarShelves = remember(similarRecommendations) {
+        similarRecommendations.orEmpty().mapNotNull { recommendation ->
+            val items =
+                recommendation.items
+                    .distinctBy { it.id }
+                    .filter { item ->
+                        item is SongItem && !item.isVideoSong ||
+                            item is AlbumItem ||
+                            item is ArtistItem ||
+                            item is PlaylistItem
+                    }
+                    .sortedBy { item -> item is ArtistItem }
+            if (
+                items.size < 2 ||
+                    recommendation.title !is Artist && recommendation.thumbnailUrl.isNullOrBlank()
+            ) {
+                null
+            } else {
+                recommendation to items
+            }
+        }
+    }
+    val simplifyHomeOpening by rememberSimplifiedFolioEffect(FolioEffect.HomeOpening)
+    val simplifyActionButtons by rememberSimplifiedFolioEffect(FolioEffect.ActionButtons)
+    val homeReducedMotion = rememberReducedMotion() || simplifyHomeOpening
+    val limitImages = LocalPerformance.current.limitImages
+    val moodContentState =
+        if (HOME_MOOD_SECTION_ENABLED) {
+            viewModel.homeMoodContent.collectDeferredHomeState(
+                "mood",
+                identity = { it.params },
+                hasContent = { !it.items.isNullOrEmpty() },
+            )
+        } else {
+            remember {
+                mutableStateOf(HomeViewModel.HomeMoodContent(null, null))
+            }
+        }
+    val moodContent by moodContentState
     val moodMixItems = moodContent.items
     val testPlaylist = if (SHOW_HOME_TEST_PLAYLIST) {
         moodMixItems?.firstOrNull()
@@ -532,19 +608,8 @@ private fun HomeScreenContent(
     } else {
         null
     }
-    val testPlaylistTrackThumbnails by
-        viewModel.testPlaylistTrackThumbnails.collectAsStateWithLifecycle()
-    if (SHOW_HOME_TEST_PLAYLIST) {
-        LaunchedEffect(testPlaylist?.id) {
-            testPlaylist?.let { viewModel.loadTestPlaylistArtwork(it.id) }
-        }
-    }
-    val moodPosterUrls = moodContent.posters
-    val moodPosterSize =
-        with(LocalDensity.current) { currentGridHeight.roundToPx() }.coerceIn(128, 768)
     val isMoodLoading by viewModel.isMoodLoading.collectAsStateWithLifecycle()
     val isMoodError by viewModel.isMoodError.collectAsStateWithLifecycle()
-    val loadedMoodParams = moodContent.params
     val preferredMoodParams by viewModel.preferredMoodParams.collectAsStateWithLifecycle()
     val isMoodPreferenceReady by viewModel.isMoodPreferenceReady.collectAsStateWithLifecycle()
     var selectedMoodCategory by remember {
@@ -578,76 +643,65 @@ private fun HomeScreenContent(
     val moodMixesState = rememberLazyListState()
     val moodLifecycleOwner = LocalLifecycleOwner.current
     val moodContext = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(
-        moodLifecycleOwner,
-        selectedMoodCategory,
-        hideExplicit,
-        hideVideoSongs,
-        hideYoutubeShorts,
-        moodPosterSize,
-    ) {
-        moodLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (selectedMoodCategory != null) {
-                viewModel.loadMoodPage(
-                    selectedMoodCategory?.endpoint?.params,
-                    selectedMoodCategory?.title,
-                    hideExplicit,
-                    hideVideoSongs,
-                    hideYoutubeShorts,
-                    moodPosterSize,
-                    forceReload = false,
-                )
-            }
-            viewModel.isMoodError.collectLatest { failed ->
-                while (failed && viewModel.isMoodError.value) {
-                    delay(30_000)
-                    if (isInternetAvailable(moodContext)) {
-                        viewModel.loadMoodPage(
-                            selectedMoodCategory?.endpoint?.params,
-                            selectedMoodCategory?.title,
-                            hideExplicit,
-                            hideVideoSongs,
-                            hideYoutubeShorts,
-                            moodPosterSize,
-                            forceReload = true,
-                        )
+    if (HOME_MOOD_SECTION_ENABLED) {
+        LaunchedEffect(
+            moodLifecycleOwner,
+            selectedMoodCategory,
+            hideExplicit,
+            hideVideoSongs,
+            hideYoutubeShorts,
+        ) {
+            moodLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                if (selectedMoodCategory != null) {
+                    viewModel.loadMoodPage(
+                        selectedMoodCategory?.endpoint?.params,
+                        selectedMoodCategory?.title,
+                        hideExplicit,
+                        hideVideoSongs,
+                        hideYoutubeShorts,
+                        forceReload = false,
+                    )
+                }
+                viewModel.isMoodError.collectLatest { failed ->
+                    while (failed && viewModel.isMoodError.value) {
+                        delay(30_000)
+                        if (isInternetAvailable(moodContext)) {
+                            viewModel.loadMoodPage(
+                                selectedMoodCategory?.endpoint?.params,
+                                selectedMoodCategory?.title,
+                                hideExplicit,
+                                hideVideoSongs,
+                                hideYoutubeShorts,
+                                forceReload = true,
+                            )
+                        }
                     }
                 }
             }
         }
-    }
 
-    LaunchedEffect(moodChips, isMoodPreferenceReady) {
-        if (isMoodPreferenceReady && moodChips.isNotEmpty()) {
-            val current =
-                moodChips
-                    .firstOrNull {
-                        it.first.title.equals(selectedMoodCategory?.title, ignoreCase = true)
-                    }
-                    ?.first
-            selectedMoodCategory =
-                current
-                    ?: moodChips
-                        .firstOrNull { it.first.endpoint?.params == preferredMoodParams }
+        LaunchedEffect(moodChips, isMoodPreferenceReady) {
+            if (isMoodPreferenceReady && moodChips.isNotEmpty()) {
+                val current =
+                    moodChips
+                        .firstOrNull {
+                            it.first.title.equals(selectedMoodCategory?.title, ignoreCase = true)
+                        }
                         ?.first
-                    ?: moodChips.first().first
+                selectedMoodCategory =
+                    current
+                        ?: moodChips
+                            .firstOrNull { it.first.endpoint?.params == preferredMoodParams }
+                            ?.first
+                        ?: moodChips.first().first
+            }
         }
-    }
-    LaunchedEffect(selectedMoodCategory) {
-        moodMixesState.scrollToItem(0)
+        LaunchedEffect(selectedMoodCategory) {
+            moodMixesState.scrollToItem(0)
+        }
     }
 
-    val screenProgress =
-        if (IrideTabEntrance.wasRevealed("home")) {
-            1f
-        } else {
-            rememberEnterProgress(
-                    play = true,
-                    durationMillis = IrideMotion.Short,
-                    easing = IrideMotion.EaseOutQuart,
-                )
-                .also { if (it >= 1f) IrideTabEntrance.markRevealed("home") }
-        }
+    val entrance = rememberHomeEntrance(lazyListState, homeReducedMotion)
     val scope = rememberCoroutineScope()
     val backStackEntry = LocalViewModelStoreOwner.current as? NavBackStackEntry
     val scrollToTop =
@@ -660,7 +714,14 @@ private fun HomeScreenContent(
         }
     }
 
-    LaunchedEffect(Unit) {
+    val cacheRestored by viewModel.homeCacheRestored.collectAsStateWithLifecycle()
+    val mixRestored by viewModel.mixCacheRestored.collectAsStateWithLifecycle()
+    val chartsRestored by chartDirectory.cacheRestored.collectAsStateWithLifecycle()
+    val online by viewModel.homeOnline.collectAsStateWithLifecycle()
+    val secondaryReady by viewModel.phase2Complete.collectAsStateWithLifecycle()
+    val accountLoading by viewModel.isAccountPlaylistsLoading.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel, cacheRestored) {
+        if (!cacheRestored) return@LaunchedEffect
         viewModel.onSectionBecameVisible("daily_discover")
         viewModel.onSectionBecameVisible("from_the_community")
         viewModel.onSectionBecameVisible("similar_recommendation_0")
@@ -669,6 +730,17 @@ private fun HomeScreenContent(
     val orderedFeedSections =
         remember(homePage?.sections) {
             val sections = homePage?.sections.orEmpty()
+                .filterNot { section ->
+                    section.title.contains("top 100", ignoreCase = true) &&
+                        (section.title.contains("video", ignoreCase = true) ||
+                            section.label.orEmpty().contains("video", ignoreCase = true))
+                }
+                .map { section ->
+                    section.copy(items = section.items.filterNot { item ->
+                        item is PlaylistItem && item.isLikedMusicPlaylist()
+                    })
+                }
+                .filter { it.items.isNotEmpty() }
             val selectedTrendingIndex =
                 sections
                     .withIndex()
@@ -708,10 +780,13 @@ private fun HomeScreenContent(
                 }
                 .sortedBy { indexed ->
                     val title = indexed.value.title.lowercase()
+                    val label = indexed.value.label.orEmpty().lowercase()
                     when {
                         title.contains("trending") || title.contains("top 100") -> 0
-                        title.contains("new release") -> 1
-                        else -> 2
+                        title.contains("similar to") || title.contains("simile a") ||
+                            label.contains("similar to") || label.contains("simile a") -> 1
+                        title.contains("new release") || title.contains("nuove uscite") -> 2
+                        else -> 3
                     }
                 }
         }
@@ -722,9 +797,53 @@ private fun HomeScreenContent(
                 .filterNot { it.song.isVideo || it.song.isEpisode }
                 .distinctBy { it.id }
         }
+    val heroLoading by viewModel.isHeroCarouselLoading.collectAsStateWithLifecycle()
+    // Publish the opening layout once, after local stores have had a chance to restore together.
+    var published by rememberSaveable { mutableStateOf(false) }
+    var includeHero by rememberSaveable { mutableStateOf(false) }
+    val heroEnabled = isHeroCarouselEnabled && !hideVideoSongs
+    val hasOpening = pickedSongs.isNotEmpty() && forYouShelves.isNotEmpty() &&
+        (!heroEnabled || heroVideos.isNotEmpty()) && !homePage?.sections.isNullOrEmpty()
+    val restored = cacheRestored && mixRestored && chartsRestored
+    val fetched = !isHomeFeedLoading && !isForYouLoading && !accountLoading &&
+        (!heroEnabled || !heroLoading) && secondaryReady
+    val ready = restored && (!online || hasOpening || fetched)
+    val latestHero by androidx.compose.runtime.rememberUpdatedState(heroVideos.isNotEmpty())
+    LaunchedEffect(viewModel, ready) {
+        if (!published) {
+            if (!ready) delay(4_000)
+            includeHero = latestHero
+            published = true
+        }
+    }
+    val showFeatured = heroEnabled && includeHero && heroVideos.isNotEmpty()
+    val videoItems = heroVideos
+    val heroPager = rememberPagerState { videoItems.size }
+    val ambientEnabled by rememberPreference(MainTopGradientKey, defaultValue = true)
+    val coverTints = remember(videoItems) { mutableStateMapOf<String, Color>() }
+    val onCoverTint = remember(coverTints) {
+        { url: String, tint: Color -> coverTints[url] = tint }
+    }
+    // Adjacent cards can finish loading out of order. Only the visible cover drives the page.
+    val featuredTint by remember(showFeatured, ambientEnabled, videoItems, heroPager) {
+        derivedStateOf {
+            if (showFeatured && ambientEnabled) {
+                videoItems.getOrNull(heroPager.currentPage)?.let { coverTints[it.coverUrl] } ?: Color.Black
+            } else Color.Black
+        }
+    }
 
-    val homeColorScheme =
-        MaterialTheme.colorScheme.let { colors ->
+    val fallbackQuickPickSongs = remember(homePage?.sections, hideExplicit) {
+        homePage?.sections.orEmpty()
+            .flatMap { it.items }
+            .filterIsInstance<SongItem>()
+            .filter { !it.isVideoSong && !it.isEpisode && (!hideExplicit || !it.explicit) }
+            .distinctBy { it.id }
+            .take(16)
+    }
+    val colors = MaterialTheme.colorScheme
+    val homeColorScheme = remember(colors) {
+        colors.let { colors ->
             colors.copy(
                 primary = colors.onSurface,
                 onPrimary = colors.surface,
@@ -741,8 +860,14 @@ private fun HomeScreenContent(
                 onTertiaryContainer = colors.onSurface,
             )
         }
-    MaterialTheme(colorScheme = homeColorScheme, typography = irideFolioShelfTypography()) {
-        IrideFolioDisplayHeadings(menuState = menuState) {
+    }
+    val homeTypography = mikasaFolioShelfTypography()
+    MaterialTheme(colorScheme = homeColorScheme, typography = homeTypography) {
+        MikasaFolioDisplayHeadings(menuState = menuState, entrance = entrance) {
+            // Guests can still hold a track to open its menu, but a tap cannot start playback.
+            val menuPress = rememberMikasaFolioPressIndication()
+            val homePress = LocalMikasaFolioPressIndication.current
+            val playbackPress = if (isListenTogetherGuest || playerConnection == null) menuPress else homePress
             Scaffold(
                 modifier = Modifier,
                 containerColor = Color.Transparent,
@@ -753,6 +878,7 @@ private fun HomeScreenContent(
                         CompositionLocalProvider(LocalItemHorizontalPadding provides false) {
                             YouTubeGridItem(
                                 item = item,
+                                showStarredAlbumInTitle = true,
                                 isActive =
                                     item.id in
                                         listOf(
@@ -766,7 +892,9 @@ private fun HomeScreenContent(
                                 forceThumbnailRatio = item is SongItem && item.isVideoSong,
                                 size = currentGridHeight,
                                 modifier =
-                                    Modifier.irideFolioCombinedClickable(
+                                    Modifier.mikasaFolioCombinedClickable(
+                                        indication = if (item is SongItem || item is EpisodeItem) playbackPress else homePress,
+                                        explicitTrack = item.isExplicitSong(),
                                         onClick = {
                                             when (item) {
                                                 is SongItem -> {
@@ -788,16 +916,16 @@ private fun HomeScreenContent(
                                                     }
                                                 }
                                                 is AlbumItem ->
-                                                    navController.navigate("album/${item.id}")
+                                                    navController.navigate(AppRoutes.album(item.id))
                                                 is ArtistItem ->
-                                                    navController.navigate("artist/${item.id}")
+                                                    navController.navigate(AppRoutes.artist(item.id))
                                                 is PlaylistItem ->
                                                     navController.navigate(
-                                                        "online_playlist/${item.id.removePrefix("VL")}"
+                                                        AppRoutes.onlinePlaylist(item.id.removePrefix("VL"))
                                                     )
                                                 is PodcastItem ->
                                                     navController.navigate(
-                                                        "online_podcast/${item.id}"
+                                                        AppRoutes.onlinePodcast(item.id)
                                                     )
                                                 is EpisodeItem -> {
                                                     if (!isListenTogetherGuest) {
@@ -881,15 +1009,14 @@ private fun HomeScreenContent(
                                 showDivider = false,
                                 trailingContent = {
                                     SongMenuIconButton(onClick = showSongMenu) {
-                                        Icon(
-                                            painterResource(R.drawable.more_vert),
-                                            stringResource(R.string.more_options),
-                                        )
+                                        TrackOverflowIcon()
                                     }
                                 },
                                 modifier =
                                     Modifier.width(itemWidth)
-                                        .irideFolioCombinedClickable(
+                                        .mikasaFolioCombinedClickable(
+                                            indication = playbackPress,
+                                            explicitTrack = song.isExplicitSong(),
                                             onClick = {
                                                 if (!isListenTogetherGuest) {
                                                     if (song.id == mediaMetadataState.value?.id)
@@ -912,10 +1039,10 @@ private fun HomeScreenContent(
                         }
                     }
 
-                    val forYouBoxScale = 1.35f
-                    val forYouCellGap = IrideFolio.ShelfMosaicGap
-                    val forYouBoxSize = currentGridHeight * forYouBoxScale
-                    val forYouCellSize = (forYouBoxSize - forYouCellGap) / 2
+                    val forYouCellGap = MikasaFolio.ShelfMosaicGap
+                    // Match regular album and artist shelf artwork dimensions.
+                    val forYouCellSize = currentGridHeight
+                    val forYouBoxSize = forYouCellSize * 2 + forYouCellGap
                     val forYouOnClick: (LocalItem) -> Unit = { cell ->
                         when (cell) {
                             is Song -> {
@@ -927,13 +1054,13 @@ private fun HomeScreenContent(
                                     }
                                 }
                             }
-                            is Album -> navController.navigate("album/${cell.id}")
-                            is Artist -> navController.navigate("artist/${cell.id}")
+                            is Album -> navController.navigate(AppRoutes.album(cell.id))
+                            is Artist -> navController.navigate(AppRoutes.artist(cell.id))
                             is Playlist -> {}
                         }
                     }
                     val forYouMiniTile: @Composable (LocalItem) -> Unit = { cell ->
-                        val tileShape = if (cell is Artist) CircleShape else FolioShape(6.dp)
+                        val tileShape = if (cell is Artist) CircleShape else if (cell is Album || cell is Playlist) CollectionArtworkShape else FolioShape(6.dp)
                         val collectionTile = if (cell is Album) {
                             rememberCollectionExpansionTile(
                                 CollectionExpansionKind.Album, cell.id, artworkUrl = cell.thumbnailUrl, title = cell.title,
@@ -944,8 +1071,10 @@ private fun HomeScreenContent(
                                 rememberArtistThumbnail(cell.id, cell.title, cell.thumbnailUrl)
                             } else cell.thumbnailUrl
                         val portraitNavigation = LocalArtistPortraitNavigation.current
+                        val portraitLoader = rememberArtistArtworkLoader()
+                        val portraitBackdrop = LocalIrideExpansionBackdrop.current
                         val portraitKey = rememberSaveable { UUID.randomUUID().toString() }
-                        var portraitBounds by remember { mutableStateOf(Rect.Zero) }
+                        var portraitBounds by remember { mutableStateOf(IrideArtworkBounds(Rect.Zero)) }
                         val portrait =
                             if (cell is Artist) {
                                 rememberIrideArtistArtwork(
@@ -962,28 +1091,37 @@ private fun HomeScreenContent(
                                     .value
                             } else null
                         val portraitScope = LocalAnimatedVisibilityScope.current
+                        val portraitBorderColor = MaterialTheme.colorScheme.strokeCard
                         val portraitInFlight =
                             cell is Artist && LocalArtistPortraitTransitionActive.current &&
                                 portraitScope != null && !homeReducedMotion &&
                                 portraitNavigation?.seed?.sourceKey == portraitKey
-                        val homePortraitProgress = if (portraitInFlight) {
-                            val progress by portraitScope!!.transition.animateFloat(
-                                transitionSpec = { tween(ArtistPortraitMotion.Duration, easing = ArtistPortraitMotion.Easing) },
+                        if (portraitInFlight) {
+                            portraitScope!!.transition.animateFloat(
+                                transitionSpec = {
+                                    IrideExpansionMotion.flightSpec(opening = targetState != EnterExitState.Visible)
+                                },
                                 label = "homePortraitVisibility",
                             ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
-                            progress
-                        } else 1f
-                        // These tiles render at roughly half the real grid size, so the outline
-                        // uses thinner weights than standard items to keep the same visual weight.
+                        }
                         Box(
                             modifier =
                                 Modifier.size(forYouCellSize)
                                     .then(collectionTile.first)
-                                    .then(collectionTile.second)
                                     .clip(tileShape)
-                                    .irideFolioCombinedClickable(
+                                    .mikasaFolioCombinedClickable(
+                                        indication = when (cell) {
+                                            is Song -> playbackPress
+                                            is Playlist -> menuPress
+                                            else -> homePress
+                                        },
                                         onClick = {
                                             if (cell is Artist && portrait != null) {
+                                                prefetchArtistPage(cell.id)
+                                                portraitLoader.prefetchHighResolution(ArtistArtworkRequest(
+                                                    cell.id, cell.title, thumbnail, cell.artist.channelId,
+                                                    !cell.artist.isLocal && !cell.artist.isPodcastChannel && !cell.artist.isPrivatelyOwnedArtist,
+                                                ))
                                                 portraitNavigation?.select(
                                                     portraitKey,
                                                     cell.id,
@@ -991,9 +1129,10 @@ private fun HomeScreenContent(
                                                     portrait,
                                                     thumbnail,
                                                     portraitBounds,
+                                                    portraitBorderColor,
                                                 )
                                                 navController.navigate(
-                                                    "artist/${cell.id}?portraitSource=$portraitKey"
+                                                    AppRoutes.artist(cell.id, portraitSource = portraitKey)
                                                 )
                                             } else {
                                                 forYouOnClick(cell)
@@ -1030,39 +1169,69 @@ private fun HomeScreenContent(
                                             }
                                         },
                                     )
-                                    .border(
-                                        width = 0.5.dp,
-                                        color =
-                                            if (cell is Song) MaterialTheme.colorScheme.strokeItemSoft
-                                            else MaterialTheme.colorScheme.strokeCard,
-                                        shape = tileShape,
-                                    )
                         ) {
-                            if (cell is Artist && portrait != null) {
-                                val displayedPortrait = portraitNavigation?.seed?.takeIf { it.sourceKey == portraitKey }?.artwork ?: portrait
-                                Image(
-                                    bitmap = remember(displayedPortrait.bitmap) { displayedPortrait.bitmap.asImageBitmap() },
-                                    contentDescription = cell.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier =
-                                        Modifier.fillMaxSize()
-                                            .onGloballyPositioned { portraitBounds = it.boundsInWindow() }
-                                            .alpha(if (portraitInFlight && homePortraitProgress < 1f) 0f else 1f)
-                                            .clip(tileShape),
+                            // Keep the cover recording inside the press layer, as on artist and library cards.
+                            Box(Modifier.fillMaxSize().then(collectionTile.second)) {
+                                val border = Modifier.border(
+                                    width = 0.5.dp,
+                                    color =
+                                        if (cell is Song) MaterialTheme.colorScheme.strokeItemSoft
+                                        else MaterialTheme.colorScheme.strokeCard,
+                                    shape = tileShape,
                                 )
-                            } else {
-                                AsyncImage(
-                                    model =
-                                        ImageRequest.Builder(LocalContext.current)
+                                if (cell is Artist && portrait != null) {
+                                    val displayedPortrait = portraitNavigation?.seed?.takeIf { it.sourceKey == portraitKey }?.artwork ?: portrait
+                                    Image(
+                                        bitmap = remember(displayedPortrait.bitmap) { displayedPortrait.bitmap.asImageBitmap() },
+                                        contentDescription = cell.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier =
+                                            Modifier.fillMaxSize()
+                                                .then(border)
+                                                .onGloballyPositioned {
+                                                    portraitBounds = IrideArtworkBounds(it.irideUnclippedBoundsInWindow(), it.boundsInWindow())
+                                                    portraitBackdrop?.reattachAnchor(portraitKey, portraitBounds)
+                                                }
+                                                .drawWithContent {
+                                                    if (!portraitInFlight || portraitBackdrop?.artworkInFlight != true) drawContent()
+                                                }
+                                                .clip(tileShape),
+                                    )
+                                } else if (cell is Artist) {
+                                    ItemThumbnail(
+                                        thumbnailUrl = thumbnail,
+                                        isActive = false,
+                                        isPlaying = false,
+                                        shape = tileShape,
+                                        artistArtwork = true,
+                                        modifier = Modifier.fillMaxSize().then(border),
+                                    )
+                                } else if (cell is Song) {
+                                    val isActive = cell.id == mediaMetadataState.value?.id
+                                    ItemThumbnail(
+                                        thumbnailUrl = thumbnail,
+                                        isActive = isActive,
+                                        isPlaying = isPlayingState.value,
+                                        shape = tileShape,
+                                        modifier = Modifier.fillMaxSize().then(border),
+                                    )
+                                } else {
+                                    val context = LocalContext.current
+                                    val thumbnailRequest = remember(context, thumbnail) {
+                                        ImageRequest.Builder(context)
                                             .data(thumbnail?.resize(300, 300))
                                             .memoryCachePolicy(CachePolicy.ENABLED)
                                             .diskCachePolicy(CachePolicy.ENABLED)
                                             .networkCachePolicy(CachePolicy.ENABLED)
-                                            .build(),
-                                    contentDescription = cell.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(tileShape),
-                                )
+                                            .build()
+                                    }
+                                    AsyncImage(
+                                        model = thumbnailRequest,
+                                        contentDescription = cell.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().then(border).clip(tileShape),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1074,28 +1243,13 @@ private fun HomeScreenContent(
                                 val collectionTile = rememberCollectionExpansionTile(
                                     CollectionExpansionKind.Album, album.id, artworkUrl = album.thumbnail, title = album.title,
                                 )
-                                AsyncImage(
-                                    model =
-                                        ImageRequest.Builder(LocalContext.current)
-                                            .data(album.thumbnail?.resize(300, 300))
-                                            .memoryCachePolicy(CachePolicy.ENABLED)
-                                            .diskCachePolicy(CachePolicy.ENABLED)
-                                            .networkCachePolicy(CachePolicy.ENABLED)
-                                            .build(),
-                                    contentDescription = album.title,
-                                    contentScale = ContentScale.Crop,
+                                Box(
                                     modifier =
                                         Modifier.size(forYouCellSize)
                                             .then(collectionTile.first)
-                                            .then(collectionTile.second)
-                                            .irideArtworkOverlayBorder(
-                                                IrideSoftBorderWidth,
-                                                MaterialTheme.colorScheme.strokeCard,
-                                                FolioShape(6.dp),
-                                            )
-                                            .clip(FolioShape(6.dp))
-                                            .irideFolioCombinedClickable(
-                                                onClick = { navController.navigate("album/${album.id}") },
+                                            .clip(CollectionArtworkShape)
+                                            .mikasaFolioCombinedClickable(
+                                                onClick = { navController.navigate(AppRoutes.album(album.id)) },
                                                 onLongClick = {
                                                     menuState.show(anchored = true) {
                                                         YouTubeAlbumMenu(
@@ -1106,7 +1260,21 @@ private fun HomeScreenContent(
                                                     }
                                                 },
                                             ),
-                                )
+                                ) {
+                                    Box(Modifier.fillMaxSize().then(collectionTile.second)) {
+                                        ItemThumbnail(
+                                            thumbnailUrl = album.thumbnail,
+                                            isActive = mediaMetadataState.value?.album?.id == album.id,
+                                            isPlaying = isPlayingState.value,
+                                            shape = CollectionArtworkShape,
+                                            modifier = Modifier.fillMaxSize().irideArtworkOverlayBorder(
+                                                IrideSoftBorderWidth,
+                                                MaterialTheme.colorScheme.strokeCard,
+                                                CollectionArtworkShape,
+                                            ),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1125,9 +1293,11 @@ private fun HomeScreenContent(
                                         horizontalArrangement = Arrangement.spacedBy(forYouCellGap)
                                     ) {
                                         rowCells.forEach { cell ->
-                                            when (cell) {
-                                                is Artist -> forYouMiniTile(cell)
-                                                is ForYouShelfTile -> forYouRecommendedTile(cell)
+                                            Box(Modifier.detailItemEntrance(EntrancePart.Card)) {
+                                                when (cell) {
+                                                    is Artist -> forYouMiniTile(cell)
+                                                    is ForYouShelfTile -> forYouRecommendedTile(cell)
+                                                }
                                             }
                                         }
                                     }
@@ -1143,29 +1313,21 @@ private fun HomeScreenContent(
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
+                                textAlign = TextAlign.Start,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
-                    val forYouLoading = isForYouLoading && forYouShelves.isEmpty()
+                    val displayForYouShelves = forYouShelves
                     val forYouSection: LazyListScope.(HomeShelfOrder) -> Unit = { shelfOrder ->
-                        if (forYouLoading || forYouShelves.isNotEmpty()) {
-                            shelfOrder.added(hasFourRows = false)
-                            item(key = "for_you_section") {
-                                IrideFolioSection(
-                                    modifier =
-                                        Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec =
-                                                if (homeReducedMotion) null
-                                                else IrideMotion.PlacementSpec,
-                                            fadeOutSpec = null,
-                                        ),
+                        shelfOrder.added(hasFourRows = false)
+                        item(key = "for_you_section", contentType = "home_mosaic_shelf") {
+                                MikasaFolioSection(
+                                    modifier = homeShelfPlacement(homeReducedMotion),
                                     sectionKey = "for_you_section",
-                                    ready = !forYouLoading,
+                                    ready = displayForYouShelves.isNotEmpty() || showMonthlyDrop,
                                     artwork =
-                                        forYouShelves.take(2).flatMap { shelf ->
+                                        displayForYouShelves.take(2).flatMap { shelf ->
                                             listOf(shelf.artist.thumbnailUrl?.resize(300, 300)) +
                                                 shelf.tiles.map { tile ->
                                                     when (tile) {
@@ -1177,26 +1339,71 @@ private fun HomeScreenContent(
                                                 }
                                         },
                                     placeholder = {
-                                        IrideFolioSectionSkeleton(forYouBoxSize, mosaic = true)
+                                        MikasaFolioSectionSkeleton(forYouBoxSize, mosaic = true)
                                     },
                                 ) {
-                                    IrideFolioShelfHeader(
-                                        title = stringResource(R.string.for_you_artists_title),
+                                    MikasaFolioShelfHeader(
+                                        title =
+                                            stringResource(
+                                                if (showMonthlyDrop && displayForYouShelves.isEmpty()) {
+                                                    R.string.mikasa_monthly_drop_home_title
+                                                } else {
+                                                    R.string.for_you_artists_title
+                                                },
+                                            ),
                                         showNavigationArrow = false,
                                     )
 
-                                    val shelves = forYouShelves
-                                    val forYouState = rememberLazyListState()
-                                    LaunchedEffect(forYouState, shelves.size, isForYouLoading) {
+                                    val shelves = displayForYouShelves
+                                    val forYouContext = LocalContext.current
+                                    val prefetchedForYouArtwork = remember(forYouState) { mutableSetOf<String>() }
+                                    LaunchedEffect(forYouState, shelves, isForYouLoading, showMonthlyDrop, limitImages) {
                                         snapshotFlow {
                                             forYouState.layoutInfo.visibleItemsInfo
                                                 .lastOrNull()
                                                 ?.index
                                         }
                                             .collect { lastVisible ->
+                                                if (lastVisible != null) {
+                                                    val lastVisibleShelfIndex =
+                                                        lastVisible - if (showMonthlyDrop) 1 else 0
+                                                    if (limitImages) return@collect
+                                                    val upcomingShelves =
+                                                        shelves
+                                                            .drop((lastVisibleShelfIndex + 1).coerceAtLeast(0))
+                                                            .take(2)
+                                                    val upcomingArtwork = upcomingShelves.flatMap { shelf ->
+                                                        buildList {
+                                                            shelf.artist.thumbnailUrl?.resize(300, 300)?.let(::add)
+                                                            shelf.tiles.forEach { tile ->
+                                                                val thumbnail = when (tile) {
+                                                                    is ForYouShelfTile.Local -> tile.item.thumbnailUrl
+                                                                    is ForYouShelfTile.RecommendedAlbum -> tile.item.thumbnail
+                                                                }
+                                                                thumbnail?.resize(300, 300)?.let(::add)
+                                                            }
+                                                        }
+                                                    }
+                                                    upcomingArtwork.distinct().forEach { url ->
+                                                        if (prefetchedForYouArtwork.add(url)) {
+                                                            forYouContext.imageLoader.enqueue(
+                                                                ImageRequest.Builder(forYouContext)
+                                                                    .data(url)
+                                                                    .size(300, 300)
+                                                                    .precision(Precision.INEXACT)
+                                                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                                                    .networkCachePolicy(CachePolicy.ENABLED)
+                                                                    .build(),
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 if (
                                                     lastVisible != null &&
-                                                        lastVisible >= shelves.size - 3 &&
+                                                        shelves.isNotEmpty() &&
+                                                        (lastVisible - (if (showMonthlyDrop) 1 else 0)) >=
+                                                            shelves.size - 3 &&
                                                         viewModel.forYouShelves.value.size <=
                                                             shelves.size
                                                 ) {
@@ -1209,7 +1416,7 @@ private fun HomeScreenContent(
                                         contentPadding =
                                             PaddingValues(horizontal = irideGridItemStart),
                                         horizontalArrangement =
-                                            Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                                            Arrangement.spacedBy(MikasaFolio.ShelfItemSpacing),
                                         overscrollEffect = null,
                                         modifier =
                                             Modifier.rubberBandOverscroll(
@@ -1217,34 +1424,60 @@ private fun HomeScreenContent(
                                                 forYouState,
                                             ),
                                     ) {
+                                        if (monthlyDrop != null) {
+                                            item(
+                                                key = "iride_monthly_drop_${monthlyDrop.month}",
+                                                contentType = "iride_monthly_drop",
+                                            ) {
+                                                IrideMonthlyDropHomeCard(
+                                                    drop = monthlyDrop,
+                                                    artworkSize = forYouBoxSize,
+                                                    onClick = {
+                                                        navController.navigate(IrideMonthlyDropRoute)
+                                                    },
+                                                )
+                                            }
+                                        }
                                         itemsIndexed(
                                             shelves,
-                                            key = { index, shelf ->
-                                                "for_you_${index}_${shelf.artist.id}"
-                                            },
+                                            key = { _, shelf -> "for_you_${shelf.artist.id}" },
                                         ) { _, shelf ->
                                             forYouBlock(shelf)
                                         }
                                     }
                                 }
-                            }
                         }
                     }
 
                     IridePageLayout(
                         title = homePageTitle(),
+                        background = { FeaturedBackground(featuredTint, homeReducedMotion) },
+                        topScrimColor = featuredTint,
                         state = lazyListState,
                         reducedMotion = homeReducedMotion,
+                        showTopBar = true,
+                        actions = {
+                            EditableAccountAvatar(
+                                imageModel = accountAvatarModel,
+                                size = 32.dp,
+                                onClick = { navController.navigate(Screens.Account.route) },
+                                modifier = Modifier.padding(4.dp).graphicsLayer {
+                                    val progress = entrance.welcome.control.value
+                                    alpha = progress
+                                    scaleX = 0.72f + 0.28f * progress
+                                    scaleY = scaleX
+                                },
+                            )
+                        },
                         bottomPadding =
                             LocalPlayerAwareWindowInsets.current
                                 .asPaddingValues()
                                 .calculateBottomPadding(),
-                        listModifier =
-                            Modifier.irideDepthEnter({ screenProgress }, intensity = 0.4f),
+                        frostBlurScale = if (simplifyActionButtons) 0f else 0.5f,
                         overlay = {
-                            val topBarPadding = iridePageStatusBarTopPadding() + IrideFolio.ControlsTopSpacing
                             if (
-                                isLoggedIn &&
+                                SHOW_FOLIO_TOP_END_EXTRAS &&
+                                    isLoggedIn &&
                                     syncState.overallStatus == SyncStatus.Syncing &&
                                     syncBannerLaunchCount < 3
                             ) {
@@ -1254,9 +1487,10 @@ private fun HomeScreenContent(
                                     color = MaterialTheme.colorScheme.textSecondary,
                                     modifier =
                                         Modifier.align(Alignment.TopEnd)
+                                            .windowInsetsPadding(WindowInsets.statusBars)
                                             .padding(
-                                                top = topBarPadding + 10.dp,
-                                                end = IrideFolio.HorizontalPadding + 54.dp,
+                                                horizontal = MikasaFolio.HorizontalPadding,
+                                                vertical = 8.dp,
                                             )
                                             .background(
                                                 MaterialTheme.colorScheme.background,
@@ -1265,113 +1499,90 @@ private fun HomeScreenContent(
                                             .padding(4.dp),
                                 )
                             }
-                            ProfileStatusButton(
-                                isSignedIn = isLoggedIn,
-                                accountName = accountName,
-                                accountImageUrl = accountImageUrl,
-                                onClick = {
-                                    navController.navigate("settings") {
-                                        launchSingleTop = true
-                                    }
-                                },
-                                modifier =
-                                    Modifier.align(Alignment.TopEnd)
-                                        .padding(
-                                            top = topBarPadding,
-                                            end = IrideFolio.HorizontalPadding,
-                                        ),
-                            )
                         },
                     ) {
+                        if (!published) {
+                            if (heroEnabled) item(key = "home_loading_hero") { HeroCarouselSkeleton() }
+                            item(key = "home_loading_tracks") { HomeFeedLoadingShelf(currentGridHeight) }
+                            item(key = "home_loading_inspired") { MikasaFolioSectionSkeleton(forYouBoxSize, mosaic = true) }
+                            return@IridePageLayout
+                        }
                         val shelfOrder = HomeShelfOrder()
-                        if (isHeroCarouselEnabled) {
-                            item(key = "hero_carousel") {
-                                val radioItems =
-                                    heroCarouselItems.filterIsInstance<
-                                        HeroCarouselItem.ArtistRadio
-                                    >()
-                                if (radioItems.isNotEmpty() || isHeroCarouselLoading) {
-                                    IrideFolioSection(
-                                        modifier =
-                                            Modifier.animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec =
-                                                    if (homeReducedMotion) null
-                                                    else IrideMotion.PlacementSpec,
-                                                fadeOutSpec = null,
-                                            ),
+                        if (showFeatured) {
+                            item(key = "hero_carousel", contentType = "home_hero_carousel") {
+                                MikasaFolioSection(
+                                        modifier = homeShelfPlacement(homeReducedMotion),
                                         sectionKey = "hero_carousel",
-                                        ready = radioItems.isNotEmpty(),
-                                        artwork = radioItems.take(1).map { it.coverUrl },
+                                        ready = videoItems.isNotEmpty(),
+                                        artwork = videoItems.take(1).map { it.coverUrl },
                                         placeholder = {
-                                            IrideFolioSectionSkeleton(
-                                                currentGridHeight,
-                                                hero = true,
-                                            )
+                                            HeroCarouselSkeleton()
                                         },
                                     ) {
                                         HeroCarouselSection(
-                                            items = radioItems,
-                                            onCoverError = viewModel::repairHeroRadioCover,
-                                            onArtistClick = { artistId ->
-                                                navController.navigate("artist/$artistId")
+                                            items = videoItems,
+                                            pagerState = heroPager,
+                                            onCoverTint = if (ambientEnabled) onCoverTint else null,
+                                            onCoverError = { id -> if (online && heroVideos.size > 1) viewModel.removeHeroVideo(id) },
+                                            onVideoClick = { video ->
+                                                navController.navigate(AppRoutes.artist(video.artistId))
                                             },
-                                            onArtistLongClick = { artist ->
+                                            onVideoLongClick = { video ->
                                                 menuState.show(anchored = true) {
-                                                    YouTubeArtistMenu(
-                                                        artist =
-                                                            ArtistItem(
-                                                                id = artist.artistId,
-                                                                title = artist.artistName,
-                                                                thumbnail = artist.coverUrl,
-                                                                shuffleEndpoint = null,
-                                                                radioEndpoint = null,
-                                                            ),
+                                                    YouTubeSongMenu(
+                                                        song = video.song,
+                                                        navController = navController,
                                                         onDismiss = menuState::dismiss,
                                                     )
                                                 }
                                             },
                                         )
                                     }
-                                }
                             }
                         }
 
-                        if (quickPicks == null || pickedSongs.isNotEmpty()) {
+                        val pickedForYouSection: LazyListScope.() -> Unit = {
                             shelfOrder.added(hasFourRows = true)
-                            item(key = "picked_for_you_section") {
-                                IrideFolioSection(
-                                    modifier =
-                                        Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec =
-                                                if (homeReducedMotion) null
-                                                else IrideMotion.PlacementSpec,
-                                            fadeOutSpec = null,
-                                        ),
+                            item(key = "picked_for_you_section", contentType = "home_song_shelf") {
+                                val useHomeFeedPicks =
+                                    pickedSongs.size < 4 && fallbackQuickPickSongs.isNotEmpty()
+                                MikasaFolioSection(
+                                    modifier = homeShelfPlacement(homeReducedMotion),
                                     sectionKey = "picked_for_you_section",
-                                    ready = quickPicks != null,
+                                    ready = pickedSongs.isNotEmpty() || fallbackQuickPickSongs.isNotEmpty(),
                                     artwork =
-                                        pickedSongs.take(4).map {
-                                            it.song.thumbnailUrl?.resize(448, 448)
+                                        if (useHomeFeedPicks) {
+                                            fallbackQuickPickSongs.take(4).map { it.thumbnail?.resize(448, 448) }
+                                        } else {
+                                            pickedSongs.take(4).map { it.song.thumbnailUrl?.resize(448, 448) }
                                         },
                                     placeholder = {
-                                        IrideFolioSectionSkeleton(currentGridHeight, songs = true)
+                                        MikasaFolioSectionSkeleton(currentGridHeight, songs = true)
                                     },
                                 ) {
                                     SharedHomeSectionTitle(
                                         title = stringResource(R.string.quick_picks_section_title)
                                     )
 
-                                    SharedQuickPicksCarousel(
-                                        items = pickedSongs,
-                                        key = { "picked_${it.id}" },
-                                        loading = quickPicks == null,
-                                        contentPadding = irideListItemStart - 4.dp,
-                                        usePager = true,
-                                        minimumRows = 1,
-                                        modifier = Modifier,
-                                    ) { originalSong, itemWidth ->
+                                    if (useHomeFeedPicks) {
+                                        SharedQuickPicksCarousel(
+                                            items = fallbackQuickPickSongs,
+                                            key = { "picked_feed_${it.id}" },
+                                            loading = false,
+                                            contentPadding = irideListItemStart - 4.dp,
+                                            usePager = true,
+                                            minimumRows = 4,
+                                            itemContent = { song, itemWidth -> ytSongItem(song, itemWidth) },
+                                        )
+                                    } else {
+                                        SharedQuickPicksCarousel(
+                                            items = pickedSongs,
+                                            key = { "picked_${it.id}" },
+                                            loading = quickPicks == null || pickedSongs.isEmpty() && isHomeFeedLoading,
+                                            contentPadding = irideListItemStart - 4.dp,
+                                            usePager = true,
+                                            minimumRows = 4,
+                                        ) { originalSong, itemWidth ->
                                         val song by
                                             database
                                                 .song(originalSong.id)
@@ -1401,21 +1612,14 @@ private fun HomeScreenContent(
                                                             }
                                                         }
                                                     ) {
-                                                        Icon(
-                                                            painter =
-                                                                painterResource(
-                                                                    R.drawable.more_vert
-                                                                ),
-                                                            contentDescription =
-                                                                stringResource(
-                                                                    R.string.more_options
-                                                                ),
-                                                        )
+                                                        TrackOverflowIcon()
                                                     }
                                                 },
                                                 modifier =
                                                     Modifier.width(itemWidth)
-                                                        .irideFolioCombinedClickable(
+                                                        .mikasaFolioCombinedClickable(
+                                                            indication = playbackPress,
+                                                            explicitTrack = currentSong.song.explicit,
                                                             onClick = {
                                                                 if (!isListenTogetherGuest) {
                                                                     if (
@@ -1454,14 +1658,24 @@ private fun HomeScreenContent(
                                                         ),
                                             )
                                         }
+                                        }
                                     }
                                 }
                             }
                         }
+                        pickedForYouSection()
+                        forYouSection(shelfOrder)
 
-                        val knownArtistIds = forYouShelves.map { it.artist.id }.toSet()
-                        val knownArtistNames =
-                            forYouShelves.map { it.artist.artist.name.lowercase() }.toSet()
+                        val planned = mutableListOf<HomeCategory>()
+                        fun category(
+                            key: String,
+                            contentType: String,
+                            artistShelf: Boolean = false,
+                            content: @Composable LazyItemScope.() -> Unit,
+                        ) {
+                            planned.add(HomeCategory(key, contentType, artistShelf, content))
+                        }
+
                         val addFeedSection:
                             LazyListScope.(
                                 IndexedValue<com.iride.innertube.pages.HomePage.Section>
@@ -1476,27 +1690,32 @@ private fun HomeScreenContent(
                                         title.contains("simile a") ||
                                         label.contains("similar to") ||
                                         label.contains("simile a")
+                                if (isSimilar && similarShelves.isNotEmpty() && !shelfPlan.contains("home_section_$index")) return@feedSection
                                 val isTrending =
                                     title.contains("trending") || title.contains("top 100")
                                 val isNewRelease =
-                                    title.contains("new release") || title.contains("nuove uscite")
+                                    listOf(
+                                        "new release",
+                                        "new album",
+                                        "nuove uscite",
+                                        "nuova uscita",
+                                        "nuovi album",
+                                        "nuovo album",
+                                    ).any { it in title || it in label }
                                 val isVideoSection =
                                     title.contains("video") ||
-                                        label.contains("video") ||
-                                        section.items.isNotEmpty() &&
-                                            section.items.all { it is SongItem && it.isVideoSong }
-                                if (!isTrending && !isNewRelease && !isSimilar && !isVideoSection)
+                                        label.contains("video")
+                                if (isNewRelease || !isTrending && !isSimilar && !isVideoSection)
                                     return@feedSection
                                 if (
                                     title.contains("listen again") ||
                                         label.contains("listen again") ||
                                         title.contains("long listens") ||
-                                        title == accountName.lowercase() ||
+                                        title == normalizedAccountName ||
                                         title.contains("picked for you") ||
                                         title.contains("picked 4u") ||
                                         title.contains("quick picks") ||
-                                        label.contains("picked for you") ||
-                                        (label.isBlank() && title in knownArtistNames)
+                                        label.contains("picked for you")
                                 )
                                     return@feedSection
 
@@ -1508,17 +1727,7 @@ private fun HomeScreenContent(
                                                 item is SongItem ||
                                                     item is AlbumItem ||
                                                     item is ArtistItem
-                                            isMusicItem &&
-                                                (isVideoSection ||
-                                                    !isNewRelease ||
-                                                    item is AlbumItem &&
-                                                        item.albumType?.lowercase() !in
-                                                            setOf("single", "singolo") &&
-                                                        item.artists.orEmpty().any { artist ->
-                                                            artist.id?.let {
-                                                                it in knownArtistIds
-                                                            } == true
-                                                        })
+                                            isMusicItem
                                         }
                                 if (
                                     label.isBlank() &&
@@ -1616,6 +1825,38 @@ private fun HomeScreenContent(
                                             }
                                             .firstOrNull { it.name.equals(name, ignoreCase = true) }
                                             ?.id
+                                val similarArtistItem =
+                                    if (isSimilar && !isAlbumSource) {
+                                        matchedArtist
+                                            ?: sourceArtistId?.let { artistId ->
+                                                ArtistItem(
+                                                    id = artistId,
+                                                    title = name,
+                                                    thumbnail = sourceThumbnail,
+                                                    channelId = artistId.takeIf { it.startsWith("UC") },
+                                                    shuffleEndpoint = null,
+                                                    radioEndpoint = null,
+                                                )
+                                            }
+                                    } else null
+                                val similarAlbumItem =
+                                    if (isSimilar && isAlbumSource) {
+                                        matchedAlbum
+                                            ?: sectionItems.asSequence()
+                                                .filterIsInstance<SongItem>()
+                                                .firstNotNullOfOrNull { item ->
+                                                    val album = item.album
+                                                        ?.takeIf { it.name.equals(name, ignoreCase = true) }
+                                                        ?: return@firstNotNullOfOrNull null
+                                                    AlbumItem(
+                                                        browseId = album.id,
+                                                        playlistId = album.id,
+                                                        title = album.name,
+                                                        artists = item.artists,
+                                                        thumbnail = sourceThumbnail ?: item.thumbnail,
+                                                    )
+                                                }
+                                    } else null
                                 if (
                                     isSimilar &&
                                         (name.isBlank() ||
@@ -1629,36 +1870,33 @@ private fun HomeScreenContent(
                                         {
                                             when {
                                                 endpoint.browseId == "FEmusic_moods_and_genres" ->
-                                                    navController.navigate("mood_and_genres")
+                                                    navController.navigate(AppRoutes.MoodAndGenres)
                                                 endpoint.params != null ->
                                                     navController.navigate(
-                                                        "youtube_browse/${endpoint.browseId}?params=${endpoint.params}"
+                                                        AppRoutes.youTubeBrowse(endpoint.browseId, endpoint.params)
                                                     )
                                                 else ->
                                                     navController.navigate(
-                                                        "browse/${endpoint.browseId}"
+                                                        AppRoutes.browse(endpoint.browseId)
                                                     )
                                             }
                                             Unit
                                         }
                                     }
-                                item(key = "home_section_$index") {
-                                    IrideFolioSection(
-                                        modifier =
-                                            Modifier.animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec =
-                                                    if (homeReducedMotion) null
-                                                    else IrideMotion.PlacementSpec,
-                                                fadeOutSpec = null,
-                                            ),
+                                category(
+                                    key = "home_section_$index",
+                                    contentType = "home_feed_shelf",
+                                    artistShelf = isSimilar && (!isAlbumSource || sourceArtistId != null),
+                                ) {
+                                    MikasaFolioSection(
+                                        modifier = homeShelfPlacement(homeReducedMotion),
                                         sectionKey = "home_section_$index",
                                         artwork =
                                             displayItems.take(4).map {
                                                 it.thumbnail?.resize(448, 448)
                                             },
                                         placeholder = {
-                                            IrideFolioSectionSkeleton(
+                                            MikasaFolioSectionSkeleton(
                                                 currentGridHeight,
                                                 songs =
                                                     displayItems.any {
@@ -1672,11 +1910,44 @@ private fun HomeScreenContent(
                                                 name = name,
                                                 thumbnailUrl = sourceThumbnail,
                                                 artistId = sourceArtistId,
+                                                albumId = similarAlbumItem?.id,
                                                 isArtist = !isAlbumSource,
-                                                onClick = onSectionClick,
+                                                onClick = when {
+                                                    similarArtistItem != null -> {
+                                                        { navController.navigate(AppRoutes.artist(similarArtistItem.id)) }
+                                                    }
+                                                    similarAlbumItem != null -> {
+                                                        { navController.navigate(AppRoutes.album(similarAlbumItem.id)) }
+                                                    }
+                                                    else -> onSectionClick
+                                                },
+                                                onLongClick = when {
+                                                    similarArtistItem != null -> {
+                                                        {
+                                                            menuState.show(anchored = true) {
+                                                                YouTubeArtistMenu(
+                                                                    artist = similarArtistItem,
+                                                                    onDismiss = menuState::dismiss,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    similarAlbumItem != null -> {
+                                                        {
+                                                            menuState.show(anchored = true) {
+                                                                YouTubeAlbumMenu(
+                                                                    albumItem = similarAlbumItem,
+                                                                    navController = navController,
+                                                                    onDismiss = menuState::dismiss,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    else -> null
+                                                },
                                             )
                                         } else {
-                                            IrideFolioShelfHeader(
+                                            MikasaFolioShelfHeader(
                                                 title =
                                                     if (isVideoSection) section.title
                                                     else
@@ -1690,7 +1961,7 @@ private fun HomeScreenContent(
                                             )
                                         }
 
-                                        IrideFolioMediaShelf(
+                                        MikasaFolioMediaShelf(
                                             items =
                                                 if (isVideoSection)
                                                     displayItems.map { item ->
@@ -1708,28 +1979,21 @@ private fun HomeScreenContent(
                                     }
                                 }
                             }
-                        if (isLoggedIn) {
+                        if (HOME_MOOD_SECTION_ENABLED) {
                             shelfOrder.added(hasFourRows = false)
-                            item(key = "your_mood_section") {
-                                IrideFolioSection(
-                                    modifier =
-                                        Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec =
-                                                if (homeReducedMotion) null
-                                                else IrideMotion.PlacementSpec,
-                                            fadeOutSpec = null,
-                                        ),
+                            item(key = "your_mood_section", contentType = "home_mood_shelf") {
+                                MikasaFolioSection(
+                                    modifier = homeShelfPlacement(homeReducedMotion),
                                     sectionKey = "your_mood_section",
                                     ready = isMoodPreferenceReady,
                                     placeholder = {
-                                        IrideFolioSectionSkeleton(
+                                        MikasaFolioSectionSkeleton(
                                             currentGridHeight,
                                             controls = true,
                                         )
                                     },
                                 ) {
-                                    IrideFolioShelfHeader(
+                                    MikasaFolioShelfHeader(
                                         title = stringResource(R.string.home_mood_youtube_music),
                                         showNavigationArrow = false,
                                     )
@@ -1747,7 +2011,6 @@ private fun HomeScreenContent(
                                                             hideExplicit,
                                                             hideVideoSongs,
                                                             hideYoutubeShorts,
-                                                            moodPosterSize,
                                                             forceReload = true,
                                                         )
                                                     } else selectedMoodCategory = chip
@@ -1767,7 +2030,7 @@ private fun HomeScreenContent(
                                                     PaddingValues(horizontal = irideGridItemStart),
                                                 horizontalArrangement =
                                                     Arrangement.spacedBy(
-                                                        IrideFolio.ShelfItemSpacing
+                                                        MikasaFolio.ShelfItemSpacing
                                                     ),
                                                 overscrollEffect = null,
                                                 modifier =
@@ -1782,31 +2045,6 @@ private fun HomeScreenContent(
                                                 items(mixItems, key = { it.id }) { mix ->
                                                     YouTubeGridItem(
                                                         item = mix,
-                                                        thumbnailUrlOverride =
-                                                            moodPosterUrls[mix.id] ?: mix.thumbnail,
-                                                        thumbnailImageLoader =
-                                                            if (moodPosterUrls[mix.id] != null)
-                                                                viewModel.moodPosterImageLoader
-                                                            else null,
-                                                        useThumbnailOverride = true,
-                                                        thumbnailPlaceholder = {
-                                                            MixPosterPlaceholder(
-                                                                title = mix.title,
-                                                                mood =
-                                                                    MixMood.fromMixTitle(mix.title)
-                                                                        ?: MixMood.fromChip(
-                                                                            moodChips
-                                                                                .firstOrNull {
-                                                                                    it.first
-                                                                                        .endpoint
-                                                                                        ?.params ==
-                                                                                        loadedMoodParams
-                                                                                }
-                                                                                ?.second
-                                                                        )
-                                                                        ?: MixMood.CHILL,
-                                                            )
-                                                        },
                                                         isActive =
                                                             mix.id ==
                                                                 mediaMetadataState.value?.album?.id,
@@ -1816,10 +2054,10 @@ private fun HomeScreenContent(
                                                         size = currentGridHeight,
                                                         showTitle = true,
                                                         modifier =
-                                                            Modifier.irideFolioCombinedClickable(
+                                                            Modifier.mikasaFolioCombinedClickable(
                                                                 onClick = {
                                                                     navController.navigate(
-                                                                        "online_playlist/${mix.id}"
+                                                                        AppRoutes.onlinePlaylist(mix.id)
                                                                     )
                                                                 },
                                                                 onLongClick = {
@@ -1851,7 +2089,7 @@ private fun HomeScreenContent(
                                                         isHomeFeedLoading ||
                                                         !isMoodPreferenceReady ||
                                                         selectedMoodCategory == null) ->
-                                                    IrideFolioShelfSkeleton(currentGridHeight)
+                                                    MikasaFolioShelfSkeleton(currentGridHeight)
                                                 isMoodError && mixItems.isEmpty() ->
                                                     Column(
                                                         modifier =
@@ -1878,7 +2116,6 @@ private fun HomeScreenContent(
                                                                         hideExplicit,
                                                                         hideVideoSongs,
                                                                         hideYoutubeShorts,
-                                                                        moodPosterSize,
                                                                         forceReload = true,
                                                                     )
                                                                 }
@@ -1910,136 +2147,43 @@ private fun HomeScreenContent(
                             }
                         }
                         if (SHOW_HOME_TEST_PLAYLIST) testPlaylist?.let { playlist ->
-                                item(key = "home_test_playlist_section") {
-                                    IrideFolioSection(
-                                        modifier = Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec = if (homeReducedMotion) null
-                                                else IrideMotion.PlacementSpec,
-                                            fadeOutSpec = null,
-                                        ),
+                                item(key = "home_test_playlist_section", contentType = "home_artwork_shelf") {
+                                    MikasaFolioSection(
+                                        modifier = homeShelfPlacement(homeReducedMotion),
                                         sectionKey = "home_test_playlist_section",
                                         ready = true,
                                     ) {
-                                        IrideFolioShelfHeader(
+                                        MikasaFolioShelfHeader(
                                             title = stringResource(R.string.home_test_section),
                                             showNavigationArrow = false,
                                         )
                                         LazyRow(
                                             contentPadding = PaddingValues(horizontal = irideGridItemStart),
-                                            horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                                            horizontalArrangement = Arrangement.spacedBy(MikasaFolio.ShelfItemSpacing),
                                             overscrollEffect = null,
                                             modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             item(key = "home_test_playlist_${playlist.id}") {
-                                                val artwork = testPlaylistTrackThumbnails
                                                 val collectionTile = rememberCollectionExpansionTile(
                                                     CollectionExpansionKind.Playlist, playlist.id,
-                                                    artworkUrl = artwork.firstOrNull() ?: playlist.thumbnail, title = playlist.title,
+                                                    artworkUrl = playlist.thumbnail, title = playlist.title,
                                                 )
                                                 Column(
                                                     modifier = Modifier.width(currentGridHeight)
                                                         .then(collectionTile.first)
-                                                        .irideFolioCombinedClickable(
+                                                        .mikasaFolioCombinedClickable(
                                                             onClick = {
-                                                                navController.navigate("online_playlist/${playlist.id}")
+                                                                navController.navigate(AppRoutes.onlinePlaylist(playlist.id))
                                                             },
                                                         ),
                                                 ) {
-                                                    Box(
-                                                        modifier = Modifier.size(currentGridHeight)
-                                                            .then(collectionTile.second)
-                                                            .clip(FolioShape(8.dp)),
-                                                    ) {
-                                                        if (artwork.isEmpty()) {
-                                                            AsyncImage(
-                                                                model = playlist.thumbnail,
-                                                                contentDescription = null,
-                                                                contentScale = ContentScale.Crop,
-                                                                modifier = Modifier.fillMaxSize(),
-                                                            )
-                                                        } else {
-                                                            Column(Modifier.fillMaxSize()) {
-                                                                Row(Modifier.weight(1f).fillMaxWidth()) {
-                                                                    AsyncImage(
-                                                                        model = artwork[0],
-                                                                        contentDescription = null,
-                                                                        contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                                    )
-                                                                    AsyncImage(
-                                                                        model = artwork.getOrElse(1) { artwork[0] },
-                                                                        contentDescription = null,
-                                                                        contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                                    )
-                                                                }
-                                                                Row(Modifier.weight(1f).fillMaxWidth()) {
-                                                                    AsyncImage(
-                                                                        model = artwork.getOrElse(2) { artwork[0] },
-                                                                        contentDescription = null,
-                                                                        contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                                    )
-                                                                    AsyncImage(
-                                                                        model = artwork.getOrElse(3) { artwork[0] },
-                                                                        contentDescription = null,
-                                                                        contentScale = ContentScale.Crop,
-                                                                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                        Box(
-                                                            modifier = Modifier.fillMaxSize()
-                                                                .background(Color.Black.copy(alpha = 0.34f)),
-                                                            contentAlignment = Alignment.Center,
-                                                        ) {
-                                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                Text(
-                                                                    text = stringResource(R.string.home_test_mood_label),
-                                                                    color = Color.White,
-                                                                    fontFamily = SatoshiFontFamily,
-                                                                    fontWeight = FontWeight.Black,
-                                                                    fontSize = 24.sp * IrideFolio.SatoshiTextHeightScale,
-                                                                    letterSpacing = (-0.6).sp,
-                                                                    textAlign = TextAlign.Center,
-                                                                    maxLines = 1,
-                                                                )
-                                                                Text(
-                                                                    text = stringResource(R.string.home_test_mood_type),
-                                                                    color = Color.White.copy(alpha = 0.92f),
-                                                                    fontFamily = SatoshiFontFamily,
-                                                                    fontWeight = FontWeight.SemiBold,
-                                                                    fontSize = 10.sp * IrideFolio.SatoshiTextHeightScale,
-                                                                    letterSpacing = 3.sp,
-                                                                    textAlign = TextAlign.Center,
-                                                                )
-                                                            }
-                                                        }
-                                                        Row(
-                                                            modifier = Modifier.align(Alignment.TopEnd)
-                                                                .padding(top = 4.dp, end = 5.dp),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                        ) {
-                                                            Image(
-                                                                painter = painterResource(R.drawable.ic_logo),
-                                                                contentDescription = null,
-                                                                colorFilter = ColorFilter.tint(Color.White),
-                                                                modifier = Modifier.size(14.dp),
-                                                            )
-                                                            Text(
-                                                                text = stringResource(R.string.home_test_brand_label),
-                                                                color = Color.White,
-                                                                fontFamily = SatoshiFontFamily,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                fontSize = 10.sp * IrideFolio.SatoshiTextHeightScale,
-                                                                letterSpacing = 0.2.sp,
-                                                                maxLines = 1,
-                                                            )
-                                                        }
-                                                    }
+                                                    PlaylistArtwork(
+                                                        title = playlist.title,
+                                                        thumbnailUrl = playlist.thumbnail,
+                                                        playlistId = playlist.id,
+                                                        modifier = Modifier.size(currentGridHeight).then(collectionTile.second),
+                                                        showBadge = false,
+                                                    )
                                                     Text(
                                                         text = playlist.title,
                                                         style = MaterialTheme.typography.bodyMedium,
@@ -2054,73 +2198,31 @@ private fun HomeScreenContent(
                                 }
                             }
 
-                        forYouSection(shelfOrder)
-                        if (homePage?.sections.isNullOrEmpty()) {
-                            item(key = "home_feed_status") {
-                                if (isHomeFeedLoading) {
-                                    HomeFeedLoadingShelf(currentGridHeight)
-                                } else {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.home_feed_unavailable),
-                                            color = MaterialTheme.colorScheme.textSecondary,
-                                        )
-                                        TextButton(onClick = { viewModel.loadHomeData() }) {
-                                            Text(stringResource(R.string.home_mood_retry))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (isLoggedIn) shelfOrder.added(hasFourRows = false)
-                        if (isLoggedIn)
-                            item(key = "home_personal_mixes_section") {
-                                IrideFolioSection(
-                                    modifier =
-                                        Modifier.animateItem(
-                                            fadeInSpec = null,
-                                            placementSpec =
-                                                if (homeReducedMotion) null
-                                                else IrideMotion.PlacementSpec,
-                                            fadeOutSpec = null,
-                                        ),
+                        if (HOME_FAVORITES_DISCOVERIES_SECTION_ENABLED) {
+                            shelfOrder.added(hasFourRows = false)
+                            item(key = "home_personal_mixes_section", contentType = "home_artwork_shelf") {
+                                MikasaFolioSection(
+                                    modifier = homeShelfPlacement(homeReducedMotion),
                                     sectionKey = "home_personal_mixes_section",
                                     artwork =
                                         homePersonalMixes.take(2).map {
                                             it.thumbnail?.resize(448, 448)
                                         },
-                                    placeholder = { IrideFolioSectionSkeleton(currentGridHeight) },
+                                    placeholder = { MikasaFolioSectionSkeleton(currentGridHeight) },
                                 ) {
-                                    IrideFolioShelfHeader(
+                                    MikasaFolioShelfHeader(
                                         title =
                                             stringResource(R.string.home_fresh_find_old_favorite),
                                         showNavigationArrow = false,
                                     )
 
                                     val personalMixesState = rememberLazyListState()
-                                    val starredPlaylistName = stringResource(R.string.starred)
-                                    val starredPlaylist =
-                                        remember(starredPlaylistName, starredPlaylistThumbnails) {
-                                            Playlist(
-                                                playlist =
-                                                    PlaylistEntity(
-                                                        id = PlaylistEntity.LIKED_PLAYLIST_ID,
-                                                        name = starredPlaylistName,
-                                                    ),
-                                                songCount = 0,
-                                                songThumbnails = starredPlaylistThumbnails,
-                                            )
-                                        }
                                     LazyRow(
                                         state = personalMixesState,
                                         contentPadding =
                                             PaddingValues(horizontal = irideGridItemStart),
                                         horizontalArrangement =
-                                            Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                                            Arrangement.spacedBy(MikasaFolio.ShelfItemSpacing),
                                         overscrollEffect = null,
                                         modifier =
                                             Modifier.fillMaxWidth()
@@ -2129,38 +2231,17 @@ private fun HomeScreenContent(
                                                     personalMixesState,
                                                 ),
                                     ) {
-                                        item(key = "home_personal_mixes_starred") {
-                                            PlaylistGridItem(
-                                                playlist = starredPlaylist,
-                                                autoPlaylist = true,
-                                                modifier =
-                                                    Modifier.irideFolioCombinedClickable(
-                                                        onClick = {
-                                                            navController.navigate(
-                                                                "auto_playlist/liked"
-                                                            )
-                                                        },
-                                                        onLongClick = {
-                                                            menuState.show(anchored = true) {
-                                                                PlaylistMenu(
-                                                                    playlist = starredPlaylist,
-                                                                    coroutineScope = scope,
-                                                                    onDismiss = menuState::dismiss,
-                                                                )
-                                                            }
-                                                        },
-                                                    ),
-                                            )
-                                        }
-                                        items(
+                                        itemsIndexed(
                                             homePersonalMixes,
-                                            key = { "home_personal_mix_${it.id}" },
-                                        ) { mix ->
+                                            key = { _, mix -> "home_personal_mix_${mix.id}" },
+                                        ) { _, mix ->
                                             ytGridItem(mix)
                                         }
                                     }
                                 }
                             }
+                        }
+
                         val feedSection: LazyListScope.() -> Unit = {
                             orderedFeedSections.forEach { addFeedSection(it) }
                         }
@@ -2171,30 +2252,23 @@ private fun HomeScreenContent(
                                 ?.takeIf { it.isNotEmpty() }
                                 ?.let { discoverList ->
                                     shelfOrder.added(hasFourRows = false)
-                                    item(key = "daily_discover_section") {
-                                        IrideFolioSection(
-                                            modifier =
-                                                Modifier.animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec =
-                                                        if (homeReducedMotion) null
-                                                        else IrideMotion.PlacementSpec,
-                                                    fadeOutSpec = null,
-                                                ),
+                                    category(key = "daily_discover_section", contentType = "home_song_shelf") {
+                                        MikasaFolioSection(
+                                            modifier = homeShelfPlacement(homeReducedMotion),
                                             sectionKey = "daily_discover_section",
                                             artwork =
                                                 discoverList.take(4).map {
                                                     it.recommendation.thumbnail?.resize(448, 448)
                                                 },
                                             placeholder = {
-                                                IrideFolioSectionSkeleton(
+                                                MikasaFolioSectionSkeleton(
                                                     currentGridHeight,
                                                     songs = true,
                                                 )
                                             },
                                         ) {
                                             val title = stringResource(R.string.your_daily_discover)
-                                            IrideFolioShelfHeader(
+                                            MikasaFolioShelfHeader(
                                                 title = title,
                                                 showNavigationArrow = false,
                                             )
@@ -2223,26 +2297,19 @@ private fun HomeScreenContent(
                                 ?.takeIf { it.isNotEmpty() }
                                 ?.let { playlists ->
                                     shelfOrder.added(hasFourRows = false)
-                                    item(key = "community_playlists_section") {
-                                        IrideFolioSection(
-                                            modifier =
-                                                Modifier.animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec =
-                                                        if (homeReducedMotion) null
-                                                        else IrideMotion.PlacementSpec,
-                                                    fadeOutSpec = null,
-                                                ),
+                                    category(key = "community_playlists_section", contentType = "home_artwork_shelf") {
+                                        MikasaFolioSection(
+                                            modifier = homeShelfPlacement(homeReducedMotion),
                                             sectionKey = "community_playlists_section",
                                             artwork =
                                                 playlists.take(2).map {
                                                     it.playlist.thumbnail?.resize(448, 448)
                                                 },
                                             placeholder = {
-                                                IrideFolioSectionSkeleton(currentGridHeight)
+                                                MikasaFolioSectionSkeleton(currentGridHeight)
                                             },
                                         ) {
-                                            IrideFolioShelfHeader(
+                                            MikasaFolioShelfHeader(
                                                 title = stringResource(R.string.from_the_community),
                                                 showNavigationArrow = false,
                                             )
@@ -2254,7 +2321,7 @@ private fun HomeScreenContent(
                                                     PaddingValues(horizontal = irideGridItemStart),
                                                 horizontalArrangement =
                                                     Arrangement.spacedBy(
-                                                        IrideFolio.ShelfItemSpacing
+                                                        MikasaFolio.ShelfItemSpacing
                                                     ),
                                                 overscrollEffect = null,
                                                 modifier =
@@ -2264,12 +2331,10 @@ private fun HomeScreenContent(
                                                             communityPlaylistsState,
                                                         ),
                                             ) {
-                                                items(
+                                                itemsIndexed(
                                                     playlists,
-                                                    key = {
-                                                        "community_playlist_${it.playlist.id}"
-                                                    },
-                                                ) { cpItem ->
+                                                    key = { _, item -> "community_playlist_${item.playlist.id}" },
+                                                ) { _, cpItem ->
                                                     PlaylistGridItem(
                                                         playlist =
                                                             Playlist(
@@ -2292,10 +2357,10 @@ private fun HomeScreenContent(
                                                             ),
                                                         autoPlaylist = false,
                                                         modifier =
-                                                            Modifier.irideFolioCombinedClickable(
+                                                            Modifier.mikasaFolioCombinedClickable(
                                                                 onClick = {
                                                                     navController.navigate(
-                                                                        "online_playlist/${cpItem.playlist.id.removePrefix("VL")}"
+                                                                        AppRoutes.onlinePlaylist(cpItem.playlist.id.removePrefix("VL"))
                                                                     )
                                                                 },
                                                                 onLongClick = {
@@ -2317,40 +2382,59 @@ private fun HomeScreenContent(
                         }
 
                         val similarSection: LazyListScope.() -> Unit = {
-                            similarRecommendations?.forEachIndexed { index, rec ->
-                                val similarItems =
-                                    rec.items
-                                        .distinctBy { it.id }
-                                        .filter { item ->
-                                            item is SongItem && !item.isVideoSong ||
-                                                item is AlbumItem ||
-                                                item is ArtistItem ||
-                                                item is PlaylistItem
-                                        }
-                                        .sortedBy { item -> item is ArtistItem }
-                                if (
-                                    similarItems.size < 2 ||
-                                        rec.title !is Artist && rec.thumbnailUrl.isNullOrBlank()
-                                )
-                                    return@forEachIndexed
+                            similarShelves.forEachIndexed { index, shelf ->
+                                val (rec, similarItems) = shelf
+                                val similarArtistItem = (rec.title as? Artist)?.let { artist ->
+                                    ArtistItem(
+                                        id = artist.id,
+                                        title = artist.title,
+                                        thumbnail = rec.thumbnailUrl ?: artist.thumbnailUrl,
+                                        channelId = artist.artist.channelId,
+                                        shuffleEndpoint = null,
+                                        radioEndpoint = null,
+                                    )
+                                }
+                                val recommendationTitle = rec.title
+                                val similarAlbumItem = when (val title = recommendationTitle) {
+                                    is Album -> AlbumItem(
+                                        browseId = title.id,
+                                        playlistId = title.album.playlistId ?: title.id,
+                                        title = title.title,
+                                        artists = title.artists.map {
+                                            com.iride.innertube.models.Artist(it.name, it.id)
+                                        },
+                                        year = title.album.year,
+                                        thumbnail = rec.thumbnailUrl ?: title.thumbnailUrl.orEmpty(),
+                                    )
+                                    is Song -> title.album?.let { album ->
+                                        AlbumItem(
+                                            browseId = album.id,
+                                            playlistId = album.playlistId ?: album.id,
+                                            title = album.title,
+                                            artists = title.orderedArtists.map {
+                                                com.iride.innertube.models.Artist(it.name, it.id)
+                                            },
+                                            year = album.year,
+                                            thumbnail = rec.thumbnailUrl ?: album.thumbnailUrl ?: title.thumbnailUrl.orEmpty(),
+                                        )
+                                    }
+                                    else -> null
+                                }
                                 shelfOrder.added(hasFourRows = false)
-                                item(key = "similar_to_${rec.title.id}") {
-                                    IrideFolioSection(
-                                        modifier =
-                                            Modifier.animateItem(
-                                                fadeInSpec = null,
-                                                placementSpec =
-                                                    if (homeReducedMotion) null
-                                                    else IrideMotion.PlacementSpec,
-                                                fadeOutSpec = null,
-                                            ),
-                                        sectionKey = "similar_to_${rec.title.id}",
+                                category(
+                                    key = "similar_to_${recommendationTitle.id}",
+                                    contentType = "home_song_shelf",
+                                    artistShelf = recommendationTitle is Artist,
+                                ) {
+                                    MikasaFolioSection(
+                                        modifier = homeShelfPlacement(homeReducedMotion),
+                                        sectionKey = "similar_to_${recommendationTitle.id}",
                                         artwork =
                                             similarItems.take(4).map {
                                                 it.thumbnail?.resize(448, 448)
                                             },
                                         placeholder = {
-                                            IrideFolioSectionSkeleton(
+                                            MikasaFolioSectionSkeleton(
                                                 currentGridHeight,
                                                 songs =
                                                     similarItems.any {
@@ -2360,35 +2444,60 @@ private fun HomeScreenContent(
                                         },
                                     ) {
                                         HomeSimilarityTitle(
-                                            name = rec.title.title,
+                                            name = recommendationTitle.title,
                                             thumbnailUrl = rec.thumbnailUrl,
-                                            artistId = (rec.title as? Artist)?.id,
-                                            isArtist = rec.title is Artist,
+                                            artistId = (recommendationTitle as? Artist)?.id,
+                                            albumId = similarAlbumItem?.id,
+                                            isArtist = recommendationTitle is Artist,
+                                            onLongClick = when {
+                                                similarArtistItem != null -> {
+                                                    {
+                                                        menuState.show(anchored = true) {
+                                                            YouTubeArtistMenu(
+                                                                artist = similarArtistItem,
+                                                                onDismiss = menuState::dismiss,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                similarAlbumItem != null -> {
+                                                    {
+                                                        menuState.show(anchored = true) {
+                                                            YouTubeAlbumMenu(
+                                                                albumItem = similarAlbumItem,
+                                                                navController = navController,
+                                                                onDismiss = menuState::dismiss,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                else -> null
+                                            },
                                             onClick = {
-                                                when (rec.title) {
+                                                when (recommendationTitle) {
                                                     is Song ->
                                                         navController.navigate(
-                                                            "album/${rec.title.album!!.id}"
+                                                            AppRoutes.album(recommendationTitle.album!!.id)
                                                         )
                                                     is Album ->
                                                         navController.navigate(
-                                                            "album/${rec.title.id}"
+                                                            AppRoutes.album(recommendationTitle.id)
                                                         )
                                                     is Artist ->
                                                         navController.navigate(
-                                                            "artist/${rec.title.id}"
+                                                            AppRoutes.artist(recommendationTitle.id)
                                                         )
                                                     is Playlist ->
-                                                        rec.title.playlist.browseId?.let {
+                                                        recommendationTitle.playlist.browseId?.let {
                                                             navController.navigate(
-                                                                "online_playlist/${it.removePrefix("VL")}"
+                                                                AppRoutes.onlinePlaylist(it.removePrefix("VL"))
                                                             )
                                                         }
                                                 }
                                             },
                                         )
 
-                                        IrideFolioMediaShelf(
+                                        MikasaFolioMediaShelf(
                                             items = similarItems,
                                             songContent = ytSongItem,
                                             tileContent = ytGridItem,
@@ -2399,112 +2508,90 @@ private fun HomeScreenContent(
                         }
 
                         val accountSection: LazyListScope.() -> Unit = {
-                            accountPlaylists
-                                ?.takeIf { it.isNotEmpty() }
-                                ?.let { playlists ->
-                                    shelfOrder.added(hasFourRows = false)
-                                    item(key = "account_playlists_section") {
-                                        IrideFolioSection(
-                                            modifier =
-                                                Modifier.animateItem(
-                                                    fadeInSpec = null,
-                                                    placementSpec =
-                                                        if (homeReducedMotion) null
-                                                        else IrideMotion.PlacementSpec,
-                                                    fadeOutSpec = null,
-                                                ),
-                                            sectionKey = "account_playlists_section",
-                                            artwork =
-                                                playlists.take(2).map {
-                                                    it.thumbnail?.resize(448, 448)
-                                                },
-                                            placeholder = {
-                                                IrideFolioSectionSkeleton(currentGridHeight)
-                                            },
-                                        ) {
-                                            SharedHomeSectionTitle(
-                                                title =
-                                                    stringResource(
-                                                        R.string.home_youtube_music_playlists
-                                                    ),
-                                                onClick = { navController.navigate("account") },
-                                            )
-
-                                            val shuffledPlaylists =
-                                                remember(playlists) {
-                                                    playlists.distinctBy { it.id }.shuffled()
+                            val youtube = if (isLoggedIn) {
+                                val cached = storedPlaylists.mapNotNull { entry ->
+                                    val local = entry.playlist
+                                    val id = local.browseId ?: return@mapNotNull null
+                                    PlaylistItem(
+                                        id, local.name, null, local.remoteSongCount?.toString(), local.thumbnailUrl,
+                                        null, null, null, local.isEditable,
+                                    )
+                                }
+                                (accountPlaylists.orEmpty() + cached).distinctBy { it.id.removePrefix("VL") }
+                            } else emptyList()
+                            val imported = storedPlaylists.filter { it.id.startsWith("SPP_") }
+                            val entries = buildList<Any> {
+                                repeat(maxOf(imported.size, youtube.size)) { index ->
+                                    imported.getOrNull(index)?.let { add(it) }
+                                    youtube.getOrNull(index)?.let { add(it) }
+                                }
+                            }
+                            if (entries.isNotEmpty()) {
+                                shelfOrder.added(hasFourRows = false)
+                                category(key = "account_playlists_section", contentType = "home_artwork_shelf") {
+                                    MikasaFolioSection(
+                                        modifier = homeShelfPlacement(homeReducedMotion),
+                                        sectionKey = "account_playlists_section",
+                                        artwork = entries.take(2).map {
+                                            when (it) {
+                                                is Playlist -> it.thumbnails.firstOrNull()
+                                                is PlaylistItem -> it.thumbnail?.resize(448, 448)
+                                                else -> null
+                                            }
+                                        },
+                                        placeholder = { MikasaFolioSectionSkeleton(currentGridHeight) },
+                                    ) {
+                                        SharedHomeSectionTitle(title = stringResource(R.string.account_playlists_title))
+                                        SharedYouTubePlaylistRow(
+                                            items = entries,
+                                            key = {
+                                                when (it) {
+                                                    is Playlist -> it.id
+                                                    is PlaylistItem -> it.id
+                                                    else -> it
                                                 }
-                                            SharedYouTubePlaylistRow(
-                                                items = shuffledPlaylists,
-                                                key = { "home_account_playlist_${it.id}" },
-                                                contentPadding = irideGridItemStart,
-                                                modifier = Modifier,
-                                                itemContent = { playlist -> ytGridItem(playlist) },
-                                            )
-                                        }
+                                            },
+                                            contentPadding = irideGridItemStart,
+                                            itemContent = { playlist ->
+                                                when (playlist) {
+                                                    is Playlist -> PlaylistGridItem(
+                                                        playlist = playlist,
+                                                        modifier = Modifier.clickable {
+                                                            navController.navigate(AppRoutes.localPlaylist(playlist.id))
+                                                        },
+                                                    )
+                                                    is PlaylistItem -> ytGridItem(playlist)
+                                                    else -> Unit
+                                                }
+                                            },
+                                        )
                                     }
                                 }
+                            }
                         }
 
                         val addFollowedReleases: LazyListScope.() -> Unit = {
                             shelfOrder.added(hasFourRows = true)
-                            item(key = "home_followed_releases") {
-                                val isVisible by
-                                    remember(lazyListState) {
-                                        derivedStateOf {
-                                            val layout = lazyListState.layoutInfo
-                                            layout.visibleItemsInfo.any {
-                                                it.key == "home_followed_releases" &&
-                                                    it.offset + it.size >
-                                                        layout.viewportStartOffset &&
-                                                    it.offset < layout.viewportEndOffset
-                                            }
-                                        }
+                            category(key = "home_followed_releases", contentType = "home_release_shelf") {
+                                CompositionLocalProvider(LocalMikasaFolioPressIndication provides playbackPress) {
+                                    Box(homeShelfPlacement(homeReducedMotion)) {
+                                        HomeFollowedReleases(
+                                            navController = navController,
+                                            snackbarHostState = snackbarHostState,
+                                            viewModel = followedReleasesViewModel,
+                                        )
                                     }
-                                HomeFollowedReleases(
-                                    navController = navController,
-                                    snackbarHostState = snackbarHostState,
-                                    isVisible = isVisible && phase1Complete,
-                                )
+                                }
                             }
                         }
                         var followedReleasesAdded = false
-                        val sectionReadiness =
-                            listOf(
-                                true,
-                                dailyDiscoverComplete || !dailyDiscover.isNullOrEmpty(),
-                                communityComplete || !communityPlaylists.isNullOrEmpty(),
-                                similarComplete || !similarRecommendations.isNullOrEmpty(),
-                                !isLoggedIn ||
-                                    !isAccountPlaylistsLoading ||
-                                    !accountPlaylists.isNullOrEmpty(),
-                            )
-                        for ((index, section) in
-                            listOf(
-                                    feedSection,
-                                    dailySection,
-                                    communitySection,
-                                    similarSection,
-                                    accountSection,
-                                )
-                                .withIndex()) {
+                        for ((index, section) in listOf(
+                            similarSection, feedSection, dailySection, communitySection, accountSection,
+                        ).withIndex()) {
                             section()
-                            if (!sectionReadiness[index]) {
-                                item(key = "home_pending_section_$index") {
-                                    IrideFolioSection(
-                                        sectionKey = "home_pending_section_$index",
-                                        ready = false,
-                                        placeholder = {
-                                            IrideFolioSectionSkeleton(
-                                                currentGridHeight,
-                                                songs = index == 1 || index == 3,
-                                            )
-                                        },
-                                    ) {}
-                                }
-                            }
                             if (
                                 !followedReleasesAdded &&
+                                    followedReleaseTracks.isNotEmpty() &&
                                     index + 1 >= followedReleasesPosition &&
                                     shelfOrder.canAdd(hasFourRows = true)
                             ) {
@@ -2513,12 +2600,182 @@ private fun HomeScreenContent(
                             }
                         }
 
-                        if (!followedReleasesAdded) {
+                        if (!followedReleasesAdded && followedReleaseTracks.isNotEmpty()) {
                             shelfOrder.added(hasFourRows = false)
                             addFollowedReleases()
                         }
-                        item(key = "home_charts") {
-                            NewReleaseChartsShelf(navController, chartViewModel, preload = false)
+                        if (homeCharts.isNotEmpty()) {
+                            category("home_charts", "home_artwork_shelf") {
+                                HomeChartsShelf(homeCharts, navController, chartDirectory, homeShelfPlacement(homeReducedMotion))
+                            }
+                        }
+                        fun addMix(key: String, title: Int, mixes: List<com.mikasa.music.discovery.HomeArtistMix>) {
+                            if (mixes.isNotEmpty()) category(key, "home_artwork_shelf") {
+                                HomeArtistMixShelf(key, title, mixes, navController, homeShelfPlacement(homeReducedMotion))
+                            }
+                        }
+                        artistMixes?.let { catalog ->
+                            addMix("home_artist_radios", R.string.home_artist_radios, catalog.radios)
+                            addMix("home_artist_top_tracks", R.string.home_artist_top_tracks, catalog.topTracks)
+                        }
+                        shelfPlan.arrange(planned).forEach { shelf ->
+                            item(key = shelf.key, contentType = shelf.contentType, content = shelf.content)
+                        }
+                        if (homePage?.sections.isNullOrEmpty() && !isHomeFeedLoading) {
+                            item(key = "home_feed_status", contentType = "home_feed_status") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_feed_unavailable),
+                                        color = MaterialTheme.colorScheme.textSecondary,
+                                    )
+                                    TextButton(onClick = { viewModel.loadHomeData() }) {
+                                        Text(stringResource(R.string.home_mood_retry))
+                                    }
+                                }
+                            }
+                        }
+                        if (false) item(key = "reverie_section", contentType = "home_reverie_shelf") {
+                            MikasaFolioSection(
+                                sectionKey = "reverie_section",
+                                modifier = homeShelfPlacement(homeReducedMotion),
+                            ) {
+                                SharedHomeSectionTitle(
+                                    title = stringResource(R.string.reverie_archive_title)
+                                )
+
+                                if (reverieMonths.isNotEmpty()) {
+                                    val archiveState = rememberLazyListState()
+                                    LazyRow(
+                                        state = archiveState,
+                                        overscrollEffect = null,
+                                        modifier =
+                                            Modifier.fillMaxWidth()
+                                                .padding(bottom = 24.dp)
+                                                .rubberBandOverscroll(
+                                                    Orientation.Horizontal,
+                                                    archiveState,
+                                                ),
+                                        contentPadding =
+                                            PaddingValues(
+                                                horizontal = MikasaFolio.HorizontalPadding
+                                            ),
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(MikasaFolio.ShelfItemSpacing),
+                                    ) {
+                                        items(reverieMonths, key = { it.toString() }) { month ->
+                                            ReverieHomeCard(
+                                                month = month,
+                                                onClick = {
+                                                    navController.navigate(AppRoutes.reverie(month.toString()))
+                                                },
+                                                modifier = Modifier.width(300.dp).detailItemEntrance(EntrancePart.Card),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    com.mikasa.music.ui.component.ReverieAvailabilityCard(
+                                        java.time.YearMonth.now(),
+                                        firstFullReverieMonth,
+                                        Modifier.padding(horizontal = MikasaFolio.HorizontalPadding)
+                                            .padding(bottom = 24.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (false) item(key = "iride_features_section", contentType = "home_features_shelf") {
+                            MikasaFolioSection(
+                                sectionKey = "iride_features_section",
+                                modifier = homeShelfPlacement(homeReducedMotion),
+                            ) {
+                                SharedHomeSectionTitle(
+                                    title = stringResource(R.string.home_mikasa_features_title)
+                                )
+
+                                val featuresState = rememberLazyListState()
+                                LazyRow(
+                                    state = featuresState,
+                                    overscrollEffect = null,
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .padding(bottom = 24.dp)
+                                            .rubberBandOverscroll(
+                                                Orientation.Horizontal,
+                                                featuresState,
+                                            ),
+                                    contentPadding =
+                                        PaddingValues(horizontal = MikasaFolio.HorizontalPadding),
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(MikasaFolio.ShelfItemSpacing),
+                                ) {
+                                    items(2) { index ->
+                                        if (index == 0) {
+                                            IrideFeatureCard(
+                                                title =
+                                                    stringResource(
+                                                        R.string.home_mikasa_feature_stats_title
+                                                    ),
+                                                subtitle =
+                                                    stringResource(
+                                                        R.string
+                                                            .home_iride_feature_stats_description
+                                                    ),
+                                                iconRes = R.drawable.stats,
+                                                onClick = { navController.navigate(AppRoutes.Stats) },
+                                                modifier = Modifier.width(300.dp).detailItemEntrance(EntrancePart.Card),
+                                            )
+                                        } else {
+                                            IrideFeatureCard(
+                                                title =
+                                                    stringResource(
+                                                        R.string.home_mikasa_feature_spotify_title
+                                                    ),
+                                                subtitle =
+                                                    stringResource(
+                                                        R.string
+                                                            .home_iride_feature_spotify_description
+                                                    ),
+                                                iconRes = R.drawable.playlist_add,
+                                                onClick = {
+                                                    navController.navigate(AppRoutes.MusicImport)
+                                                },
+                                                modifier = Modifier.width(300.dp).detailItemEntrance(EntrancePart.Card),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "home_branding_footer", contentType = "home_branding_footer") {
+                            Column(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .padding(top = 20.dp, bottom = 28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Image(
+                                    painter = painterResource(R.drawable.app_logo),
+                                    contentDescription = stringResource(R.string.app_name),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.width(160.dp).height(48.dp),
+                                )
+                                Text(
+                                    text =
+                                        stringResource(
+                                            R.string.home_app_version,
+                                            BuildConfig.VERSION_NAME,
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontFamily = SatoshiFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
@@ -2529,11 +2786,82 @@ private fun HomeScreenContent(
 
 @Composable
 private fun HomeFeedLoadingShelf(thumbnailSize: Dp) {
-    IrideFolioSection(
+    MikasaFolioSection(
         sectionKey = "home_feed_loading",
         ready = false,
-        placeholder = { IrideFolioSectionSkeleton(thumbnailSize, songs = true) },
+        placeholder = { MikasaFolioSectionSkeleton(thumbnailSize, songs = true) },
     ) {}
+}
+
+@Composable
+fun IrideFeatureCard(
+    title: String,
+    subtitle: String,
+    iconRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconTint: Color? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = FolioShape(6.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.strokeCard),
+    ) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(112.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(44.dp)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.strokeCard,
+                            FolioShape(5.dp),
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = iconTint ?: MaterialTheme.colorScheme.textPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.textPrimary,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.textSecondary,
+                )
+            }
+            if (trailingContent != null) trailingContent()
+            else {
+                Icon(
+                    painter = painterResource(R.drawable.navigate_next),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -2555,7 +2883,7 @@ fun SyncBanner(syncState: SyncState, useIrideStyle: Boolean = false) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(MikasaFolio.ShelfItemSpacing),
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
@@ -2615,7 +2943,7 @@ fun SyncBanner(syncState: SyncState, useIrideStyle: Boolean = false) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(IrideFolio.ShelfItemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(MikasaFolio.ShelfItemSpacing),
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),

@@ -1,23 +1,10 @@
 package com.mikasa.music.ui.theme
 
-import androidx.compose.ui.text.font.Font
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import com.mikasa.music.R
 
-val InterFontFamily = FontFamily(
-    Font(R.font.inter_variable, FontWeight.Light),
-    Font(R.font.inter_variable, FontWeight.Normal),
-    Font(R.font.inter_variable, FontWeight.Medium),
-    Font(R.font.inter_variable, FontWeight.SemiBold),
-    Font(R.font.inter_variable, FontWeight.Bold),
-)
+val InterFontFamily: FontFamily
+    @Composable get() = IrideFontFamilies.Inter
 
-val SatoshiFontFamily = FontFamily(
-    Font(R.font.satoshi_variable, FontWeight.Light),
-    Font(R.font.satoshi_variable, FontWeight.Normal),
-    Font(R.font.satoshi_variable, FontWeight.Medium),
-    Font(R.font.satoshi_variable, FontWeight.SemiBold),
-    Font(R.font.satoshi_variable, FontWeight.Bold),
-    Font(R.font.satoshi_variable, FontWeight.Black),
-)
+val SatoshiFontFamily: FontFamily
+    @Composable get() = IrideFontFamilies.Satoshi

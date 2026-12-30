@@ -3,16 +3,11 @@ package com.mikasa.music.ui.utils
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.provider.Settings
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,13 +23,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -48,66 +43,8 @@ import com.mikasa.music.utils.rememberPreference
 import kotlin.random.Random
 
 /**
- * Motion vocabulary for the New Iride UI.
- *
- * The register is monospace/terminal: things are *composed*, not faded in. A line reveals left to
- * right like a printed row; a value counts up instead of appearing; a control answers the finger.
- * Two rules hold the whole thing together:
- *
- *  1. **Nothing loops on a loaded screen.** Every effect here is one-shot — it runs on first mount
- *     or on touch, then stops. The only repeating animation in the app's Iride surfaces is the
- *     loading skeleton, which dies when the data lands.
- *  2. **Reduced motion is a hard off, not a speed-up.** [rememberReducedMotion] folds the user's
- *     own preference and the system animator scale into one boolean; every helper below checks it
- *     and jumps straight to the end state.
- */
-object IrideMotion {
-    /** Entrances: fast start, long soft landing. The house easing. */
-    val EaseOutExpo = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-
-    /** Movement of something already on screen (height, scroll, container resize). */
-    val EaseOutQuart = CubicBezierEasing(0.25f, 1f, 0.5f, 1f)
-
-    const val Quick = 160
-    const val Short = 240
-    const val Medium = 300
-    const val Long = 420
-    const val Fullscreen = 520
-
-    /** Gap between siblings in a cascade. Short enough to read as one gesture, not a queue. */
-    const val StaggerStep = 40
-
-    /** Physical entrance shared by complete Folio sections, including their heading. */
-    const val SectionArtworkBudgetMillis = 400L
-    const val SectionEntranceStiffness = 650f
-    const val SectionEntranceTilt = -18f
-    const val SectionEntranceDepthScale = 0.08f
-    const val SectionCameraDistanceFactor = 2.5f
-
-    /** Press feedback for cards and rows. */
-    val PressSpring = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessHigh,
-    )
-
-    /**
-     * Shared `animateItem` spec for every Iride header screen (artist/album). Without a shared spec,
-     * shelves repositioning after the header resizes race the header's own `animateContentSize` tween
-     * against LazyColumn's default spring — two different motion curves settling the same event, which
-     * reads as the layout "recalculating" rather than moving once.
-     */
-    val PlacementSpec = tween<IntOffset>(Medium, easing = EaseOutQuart)
-}
-
-/**
- * Landing-entrance state for the bottom-nav tab roots (Home/Library), kept outside any
- * composable's `remember` scope so it survives a tab switch.
- *
- * NavHost disposes a tab's composable the moment you switch away and recomposes it from scratch
- * when you switch back — a plain `remember` resets with it, so the "plays once" entrance in
- * [rememberSectionEnter] replayed on every revisit instead of just the first-ever landing. This
- * is a process-lifetime singleton, so "once" actually means once per app session, not once per
- * mount.
+ * Home, Search and Library each get one welcome per app process. NavHost can dispose
+ * and recreate a tab on every switch, so visits and revealed sections live outside it.
  */
 object IrideTabEntrance {
     private val revealedTabs = mutableSetOf<String>()
@@ -192,9 +129,10 @@ fun rememberEnterProgress(
 ): Float {
     val sourceEntryId = LocalCollectionSourceEntry.current
     val backdrop = LocalIrideExpansionBackdrop.current
-    val restoredSource = remember(sourceEntryId) {
-        sourceEntryId != null && backdrop?.returning == true && backdrop.entryId == sourceEntryId
-    }
+    // `returning` changes only after the pop starts. Cache this by entry ID and a
+    // re-composed source page can miss that lifecycle transition, replaying its
+    // entrance from the top while the predictive-back artwork is still flying.
+    val restoredSource = sourceEntryId != null && backdrop?.returning == true && backdrop.entryId == sourceEntryId
     if (LocalCollectionExpansionProgress.current != null || restoredSource) return if (play) 1f else 0f
     val reducedMotion = rememberReducedMotion()
     if (reducedMotion) return if (play) 1f else 0f
@@ -217,9 +155,8 @@ fun rememberEnterProgressState(
 ): State<Float> {
     val sourceEntryId = LocalCollectionSourceEntry.current
     val backdrop = LocalIrideExpansionBackdrop.current
-    val restoredSource = remember(sourceEntryId) {
-        sourceEntryId != null && backdrop?.returning == true && backdrop.entryId == sourceEntryId
-    }
+    // Read live navigation state so a restored source skips its page entrance.
+    val restoredSource = sourceEntryId != null && backdrop?.returning == true && backdrop.entryId == sourceEntryId
     if (LocalCollectionExpansionProgress.current != null || restoredSource) return rememberUpdatedState(if (play) 1f else 0f)
     val reducedMotion = rememberReducedMotion()
     if (reducedMotion) return rememberUpdatedState(if (play) 1f else 0f)
@@ -282,7 +219,11 @@ fun Modifier.irideEnter(
 }
 
 /** A raised sheet recedes into its resting plane; Y stays fixed throughout the entrance. */
-fun Modifier.irideDepthEnter(progress: () -> Float, intensity: Float = 1f): Modifier = graphicsLayer {
+fun Modifier.irideDepthEnter(
+    progress: () -> Float,
+    intensity: Float = 1f,
+    effect: (() -> RenderEffect?)? = null,
+): Modifier = graphicsLayer {
     val p = progress().coerceIn(0f, 1f)
     val lift = (1f - p) * intensity
     alpha = p
@@ -292,6 +233,7 @@ fun Modifier.irideDepthEnter(progress: () -> Float, intensity: Float = 1f): Modi
     val perspectiveScale = 1f + IrideMotion.SectionEntranceDepthScale * lift
     scaleX = perspectiveScale
     scaleY = perspectiveScale
+    renderEffect = effect?.invoke()
 }
 
 /**
@@ -338,38 +280,6 @@ fun Modifier.revealMask(progress: State<Float>): Modifier = drawWithContent {
         p >= 1f -> drawContent()
         p <= 0f -> Unit
         else -> clipRect(right = size.width * p) { this@drawWithContent.drawContent() }
-    }
-}
-
-/**
- * Shrinks slightly while held. Physical answer to the finger for whole rows and cards, where a
- * ripple reads as nothing.
- */
-@Composable
-fun Modifier.pressScale(
-    interactionSource: InteractionSource,
-    pressedScale: Float = 0.96f,
-): Modifier {
-    val reducedMotion = rememberReducedMotion()
-    var pressed by remember { mutableStateOf(false) }
-    LaunchedEffect(interactionSource) {
-        interactionSource.interactions.collect { interaction ->
-            pressed = when (interaction) {
-                is PressInteraction.Press -> true
-                is PressInteraction.Release, is PressInteraction.Cancel -> false
-                else -> pressed
-            }
-        }
-    }
-    if (reducedMotion) return this
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = IrideMotion.PressSpring,
-        label = "irideTapScale",
-    )
-    return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
     }
 }
 

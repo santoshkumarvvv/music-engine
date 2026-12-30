@@ -39,10 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
-import com.mikasa.music.ui.component.IrideFolio
-import com.mikasa.music.ui.component.IrideFolioDialog
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.MikasaFolioDialog
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.theme.FolioShape
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.ui.theme.SatoshiFontFamily
@@ -497,7 +497,7 @@ object MikasaGitHubUpdateManager {
     private fun showProgressNotification(context: Context, release: GitHubUpdateRelease, percent: Int) {
         try {
             val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(android.android.R.drawable.stat_sys_download)
                 .setContentTitle(context.getString(R.string.github_update_notification_title))
                 .setContentText(release.versionName)
                 .setOngoing(true)
@@ -590,11 +590,11 @@ fun MikasaGitHubUpdateDialog() {
         GitHubUpdateUiState.Hidden -> return
 
         is GitHubUpdateUiState.Available -> {
-            IrideFolioDialog(
+            MikasaFolioDialog(
                 onDismissRequest = { MikasaGitHubUpdateManager.dismiss(context) },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                Column(modifier = Modifier.padding(MikasaFolio.DialogContentPadding)) {
                     UpdateVersionHero(versionName = current.release.versionName)
                     if (current.release.releaseNotes.isNotBlank()) {
                         Spacer(modifier = Modifier.height(16.dp))
@@ -618,18 +618,18 @@ fun MikasaGitHubUpdateDialog() {
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(IrideFolio.DialogActionsTopSpacing))
+                    Spacer(modifier = Modifier.height(MikasaFolio.DialogActionsTopSpacing))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(MikasaFolio.DialogActionSpacing, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(MikasaFolio.DialogActionSpacing),
                     ) {
-                        IrideFolioSecondaryButton(
+                        MikasaFolioSecondaryButton(
                             onClick = { MikasaGitHubUpdateManager.dismiss(context) },
                         ) {
                             Text(text = stringResource(R.string.github_update_dismiss))
                         }
-                        IrideFolioPrimaryButton(
+                        MikasaFolioPrimaryButton(
                             onClick = { MikasaGitHubUpdateManager.startDownload(context) },
                         ) {
                             Text(text = stringResource(R.string.github_update_confirm))
@@ -640,7 +640,7 @@ fun MikasaGitHubUpdateDialog() {
         }
 
         is GitHubUpdateUiState.Downloading -> {
-            IrideFolioDialog(
+            MikasaFolioDialog(
                 onDismissRequest = { /* download continues via notification */ },
                 properties = DialogProperties(
                     usePlatformDefaultWidth = false,
@@ -648,7 +648,7 @@ fun MikasaGitHubUpdateDialog() {
                     dismissOnClickOutside = false,
                 ),
             ) {
-                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                Column(modifier = Modifier.padding(MikasaFolio.DialogContentPadding)) {
                     UpdateVersionHero(
                         versionName = current.release.versionName,
                         subtitle = stringResource(R.string.github_update_downloading, current.progressPercent),
@@ -703,27 +703,27 @@ fun MikasaGitHubUpdateDialog() {
         }
 
         is GitHubUpdateUiState.ReadyToInstall -> {
-            IrideFolioDialog(
+            MikasaFolioDialog(
                 onDismissRequest = { MikasaGitHubUpdateManager.dismiss(context) },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                Column(modifier = Modifier.padding(MikasaFolio.DialogContentPadding)) {
                     UpdateVersionHero(
                         versionName = current.release.versionName,
                         subtitle = stringResource(R.string.github_update_message, current.release.versionName),
                     )
-                    Spacer(modifier = Modifier.height(IrideFolio.DialogActionsTopSpacing))
+                    Spacer(modifier = Modifier.height(MikasaFolio.DialogActionsTopSpacing))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(MikasaFolio.DialogActionSpacing, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(MikasaFolio.DialogActionSpacing),
                     ) {
-                        IrideFolioSecondaryButton(
+                        MikasaFolioSecondaryButton(
                             onClick = { MikasaGitHubUpdateManager.dismiss(context) },
                         ) {
                             Text(text = stringResource(R.string.github_update_dismiss))
                         }
-                        IrideFolioPrimaryButton(
+                        MikasaFolioPrimaryButton(
                             onClick = { MikasaGitHubUpdateManager.installNow(context) },
                         ) {
                             Text(text = stringResource(R.string.github_update_install))
@@ -734,11 +734,11 @@ fun MikasaGitHubUpdateDialog() {
         }
 
         is GitHubUpdateUiState.Error -> {
-            IrideFolioDialog(
+            MikasaFolioDialog(
                 onDismissRequest = { MikasaGitHubUpdateManager.dismiss(context) },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Column(modifier = Modifier.padding(IrideFolio.DialogContentPadding)) {
+                Column(modifier = Modifier.padding(MikasaFolio.DialogContentPadding)) {
                     UpdateVersionHero(
                         versionName = current.release.versionName,
                         accentColor = MaterialTheme.colorScheme.error,
@@ -760,18 +760,18 @@ fun MikasaGitHubUpdateDialog() {
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Spacer(modifier = Modifier.height(IrideFolio.DialogActionsTopSpacing))
+                    Spacer(modifier = Modifier.height(MikasaFolio.DialogActionsTopSpacing))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(MikasaFolio.DialogActionSpacing, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(MikasaFolio.DialogActionSpacing),
                     ) {
-                        IrideFolioSecondaryButton(
+                        MikasaFolioSecondaryButton(
                             onClick = { MikasaGitHubUpdateManager.dismiss(context) },
                         ) {
                             Text(text = stringResource(R.string.github_update_dismiss))
                         }
-                        IrideFolioPrimaryButton(
+                        MikasaFolioPrimaryButton(
                             onClick = { MikasaGitHubUpdateManager.startDownload(context) },
                         ) {
                             Text(text = stringResource(R.string.github_update_retry))

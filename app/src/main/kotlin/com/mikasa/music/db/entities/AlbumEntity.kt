@@ -62,3 +62,12 @@ data class AlbumEntity(
         }
     }
 }
+
+fun AlbumEntity.isSingleRelease(): Boolean {
+    val type = albumType?.trim()?.lowercase().orEmpty()
+    return when {
+        type == "ep" || type.startsWith("ep ") || "extended play" in type -> false
+        songCount == 1 -> true
+        else -> "single" in type || "singol" in type
+    }
+}

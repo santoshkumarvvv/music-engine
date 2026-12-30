@@ -1,12 +1,15 @@
 package com.mikasa.music.ui.screens.settings
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,24 +21,33 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import com.mikasa.music.ui.theme.FolioShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,8 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,40 +74,40 @@ import androidx.navigation.NavController
 import com.iride.innertube.YouTube
 import com.iride.innertube.utils.parseCookieString
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
+import com.mikasa.music.LocalSyncUtils
 import com.mikasa.music.R
 import com.mikasa.music.constants.AccountChannelHandleKey
-import com.mikasa.music.constants.AccountCustomPhotoPathKey
-import com.mikasa.music.constants.AccountPhotoUrlKey
 import com.mikasa.music.constants.AccountEmailKey
 import com.mikasa.music.constants.AccountNameKey
 import com.mikasa.music.constants.AdvancedModeKey
 import com.mikasa.music.constants.DataSyncIdKey
+import com.mikasa.music.constants.FavoriteSource
+import com.mikasa.music.constants.FavoriteSourcePriority
+import com.mikasa.music.constants.FavoriteSourcePriorityKey
 import com.mikasa.music.constants.InnerTubeCookieKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.constants.UseLoginForBrowse
 import com.mikasa.music.constants.VisitorDataKey
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.InfoLabel
 import com.mikasa.music.ui.component.gestureNavigationEnabled
-import com.mikasa.music.navigation.AppRoutes
-import com.mikasa.music.ui.component.EditableAccountAvatar
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
 import com.mikasa.music.ui.component.TextFieldDialog
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.AccountSettingsViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import com.mikasa.music.ui.component.MikasaFolioSettingsPanel
+import com.mikasa.music.ui.theme.strokeHairline
+import com.mikasa.music.ui.screens.ACCOUNT_SIGN_IN_ROUTE
+import com.mikasa.music.ui.screens.AccountService
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,52 +126,120 @@ fun MyAccountScreen(navController: NavController) {
     val (accountEmail, onAccountEmailChange) = rememberPreference(AccountEmailKey, "")
     val (accountChannelHandle, onAccountChannelHandleChange) =
         rememberPreference(AccountChannelHandleKey, "")
-    val (accountPhotoUrlPref, _) = rememberPreference(AccountPhotoUrlKey, "")
-    val (customAccountPhotoPath, setCustomAccountPhotoPath) = rememberPreference(AccountCustomPhotoPathKey, "")
-    val resolvedAvatarModel: Any? = customAccountPhotoPath.takeIf { it.isNotEmpty() } ?: accountPhotoUrlPref.takeIf { isLoggedIn && it.isNotEmpty() }
+    val sync = LocalSyncUtils.current
+    val spotifyStatus by sync.accountFavorites.status.collectAsStateWithLifecycle()
+    val (favoriteSourcePriority, onFavoriteSourcePriorityChange) =
+        rememberEnumPreference(FavoriteSourcePriorityKey, FavoriteSourcePriority.AUTOMATIC)
 
     var showToken by remember { mutableStateOf(false) }
     var showTokenEditor by rememberSaveable { mutableStateOf(false) }
     var showLogoutDialog by rememberSaveable { mutableStateOf(false) }
+    var logoutTarget by rememberSaveable { mutableStateOf<AccountService?>(null) }
+    var signingOut by remember { mutableStateOf(false) }
+
+    fun closeLogoutDialog() {
+        showLogoutDialog = false
+        logoutTarget = null
+    }
+
+    fun signOut(service: AccountService) {
+        if (signingOut) return
+        signingOut = true
+        scope.launch {
+            try {
+                when (service) {
+                    AccountService.SPOTIFY -> sync.accountFavorites.signOut()
+                    AccountService.YOUTUBE_MUSIC -> accountSettingsViewModel.logoutKeepData(
+                        context,
+                        onInnerTubeCookieChange,
+                    )
+                }
+            } finally {
+                signingOut = false
+                closeLogoutDialog()
+            }
+        }
+    }
+
+    LaunchedEffect(sync.accountFavorites) {
+        sync.accountFavorites.restoreSpotifySignIn()
+    }
 
     if (showLogoutDialog) {
+        val target = logoutTarget
         DefaultDialog(
-            onDismiss = { showLogoutDialog = false },
-            title = { Text(stringResource(R.string.logout_dialog_title)) },
+            onDismiss = { if (!signingOut) closeLogoutDialog() },
+            title = {
+                Text(
+                    if (target == null) stringResource(R.string.logout_choose_account_title)
+                    else stringResource(
+                        R.string.account_remove_access_confirmation,
+                        when (target) {
+                            AccountService.SPOTIFY -> "Spotify"
+                            AccountService.YOUTUBE_MUSIC -> "YouTube Music"
+                        },
+                    )
+                )
+            },
             content = {
                 Text(
-                    text = stringResource(R.string.logout_dialog_message),
+                    text = stringResource(R.string.logout_keep_library_message),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(
-                    onClick = {
-                        scope.launch {
-                            accountSettingsViewModel.clearAllLibraryData()
-                            accountSettingsViewModel.logoutKeepData(
-                                context,
-                                onInnerTubeCookieChange,
-                            )
-                            showLogoutDialog = false
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    if (target == null) {
+                        if (spotifyStatus.connected) {
+                            Button(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB954), contentColor = Color.White),
+                                enabled = !signingOut,
+                                onClick = { signOut(AccountService.SPOTIFY) },
+                            ) {
+                                Icon(painterResource(R.drawable.spotify_logo), contentDescription = null)
+                                Spacer(Modifier.width(10.dp))
+                                Text(stringResource(R.string.logout_spotify))
+                            }
+                        }
+                        if (isLoggedIn) {
+                            Button(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF0033), contentColor = Color.White),
+                                enabled = !signingOut,
+                                onClick = { signOut(AccountService.YOUTUBE_MUSIC) },
+                            ) {
+                                Icon(painterResource(R.drawable.youtube_music_logo), contentDescription = null)
+                                Spacer(Modifier.width(10.dp))
+                                Text(stringResource(R.string.logout_youtube_music))
+                            }
+                        }
+                    } else {
+                        MikasaFolioPrimaryButton(
+                            onClick = { signOut(target) },
+                            enabled = !signingOut && when (target) {
+                                AccountService.SPOTIFY -> spotifyStatus.connected
+                                AccountService.YOUTUBE_MUSIC -> isLoggedIn
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.action_logout))
                         }
                     }
-                ) {
-                    Text(stringResource(R.string.logout_clear))
-                }
-                IrideFolioPrimaryButton(
-                    onClick = {
-                        scope.launch {
-                            accountSettingsViewModel.logoutKeepData(
-                                context,
-                                onInnerTubeCookieChange,
-                            )
-                            showLogoutDialog = false
+                    if (target != null) {
+                        MikasaFolioSecondaryButton(
+                            onClick = ::closeLogoutDialog,
+                            enabled = !signingOut,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.cancel))
                         }
                     }
-                ) {
-                    Text(stringResource(R.string.logout_keep))
                 }
             },
         )
@@ -223,34 +308,12 @@ fun MyAccountScreen(navController: NavController) {
     }
 
     val scrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.my_account),
         scrollState = scrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize().background(Color.Transparent),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -274,7 +337,7 @@ fun MyAccountScreen(navController: NavController) {
                         letterSpacing = (-0.1).sp,
                         fontWeight = FontWeight.Bold,
                     )
-                val rowDividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                val rowDividerColor = MaterialTheme.colorScheme.strokeHairline
 
                 if (advancedMode) Text(
                     text = stringResource(R.string.settings_section_sync_data),
@@ -288,12 +351,7 @@ fun MyAccountScreen(navController: NavController) {
                     modifier = Modifier.padding(bottom = 6.dp, top = 4.dp),
                 )
 
-                if (advancedMode) Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = FolioShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
+                if (advancedMode) MikasaFolioSettingsPanel(showBorder = false) {
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                                 modifier =
@@ -342,13 +400,11 @@ fun MyAccountScreen(navController: NavController) {
                             color = rowDividerColor,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
-
                         if (advancedMode) {
                             HorizontalDivider(
                                 color = rowDividerColor,
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
-
                             Row(
                                 modifier =
                                     Modifier.fillMaxWidth()
@@ -451,45 +507,20 @@ fun MyAccountScreen(navController: NavController) {
                     items =
                         listOfNotNull(
                             Material3SettingsItem(
-                                leadingContent = {
-                                    EditableAccountAvatar(
-                                        imageModel = resolvedAvatarModel,
-                                        size = 40.dp,
-                                        showEditBadge = true,
-                                        onClick = { navController.navigate(AppRoutes.SETTINGS_PROFILE_PHOTO) },
-                                    )
-                                },
-                                title = { Text(stringResource(R.string.account_profile_photo)) },
+                                icon = painterResource(R.drawable.backup),
+                                title = { Text(stringResource(R.string.backup_restore)) },
                                 description = {
-                                    Text(
-                                        text = if (customAccountPhotoPath.isNotEmpty()) {
-                                            stringResource(R.string.account_profile_photo_edit)
-                                        } else {
-                                            stringResource(R.string.account_profile_photo_description)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
+                                    Text(stringResource(R.string.storage_description), style = MaterialTheme.typography.bodySmall)
                                 },
                                 trailingContent = {
-                                    if (customAccountPhotoPath.isNotEmpty()) {
-                                        IconButton(onClick = { setCustomAccountPhotoPath("") }) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.close),
-                                                contentDescription = stringResource(R.string.account_profile_photo_remove),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    } else {
-                                        Icon(
-                                            painter = painterResource(R.drawable.navigate_next),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 },
-                                onClick = { navController.navigate(AppRoutes.SETTINGS_PROFILE_PHOTO) },
+                                onClick = { navController.navigate(AppRoutes.SettingsBackupRestore) },
                             ),
                             Material3SettingsItem(
                                 icon = painterResource(R.drawable.stats),
@@ -502,7 +533,7 @@ fun MyAccountScreen(navController: NavController) {
                                         modifier = Modifier.size(18.dp),
                                     )
                                 },
-                                onClick = { navController.navigate("stats") },
+                                onClick = { navController.navigate(AppRoutes.Stats) },
                             ),
                             (if (advancedMode) Material3SettingsItem(
                                 icon = painterResource(R.drawable.integration),
@@ -521,7 +552,7 @@ fun MyAccountScreen(navController: NavController) {
                                         modifier = Modifier.size(18.dp),
                                     )
                                 },
-                                onClick = { navController.navigate("settings/integrations") },
+                                onClick = { navController.navigate(AppRoutes.SettingsIntegrations) },
                             ) else null),
                             (if (advancedMode) Material3SettingsItem(
                                 icon = painterResource(R.drawable.security),
@@ -540,34 +571,141 @@ fun MyAccountScreen(navController: NavController) {
                                         modifier = Modifier.size(18.dp),
                                     )
                                 },
-                                onClick = { navController.navigate("settings/privacy") },
+                                onClick = { navController.navigate(AppRoutes.SettingsPrivacy) },
                             ) else null),
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.download),
-                                title = { Text(stringResource(R.string.music_import_title)) },
-                                description = {
-                                    Text(
-                                        stringResource(R.string.music_import_description),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.navigate_next),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = { navController.navigate("music_import") },
-                            ),
                         ),
                     useLowContrast = true,
+                    showPanelBorder = false,
                 )
+
+                val serviceOrder = remember(favoriteSourcePriority) {
+                    mutableStateListOf<FavoriteSource>().apply { addAll(favoriteSourcePriority.sources) }
+                }
+                var hasDragged by remember { mutableStateOf(false) }
+                val serviceListState = rememberLazyListState()
+                val reorderableState = rememberReorderableLazyListState(serviceListState) { from, to ->
+                    if (from.index in serviceOrder.indices && to.index in serviceOrder.indices) {
+                        serviceOrder.add(to.index, serviceOrder.removeAt(from.index))
+                        hasDragged = true
+                    }
+                }
+                LaunchedEffect(reorderableState.isAnyItemDragging, hasDragged) {
+                    if (!reorderableState.isAnyItemDragging && hasDragged && serviceOrder.isNotEmpty()) {
+                        onFavoriteSourcePriorityChange(FavoriteSourcePriority.fromOrder(serviceOrder))
+                        hasDragged = false
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.account_sync_title),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = IBMPlexMonoFontFamily,
+                        letterSpacing = (-0.1).sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 6.dp),
+                )
+                Text(
+                    text = stringResource(R.string.account_sync_priority_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+                )
+                MikasaFolioSettingsPanel(showBorder = false) {
+                    LazyColumn(
+                        state = serviceListState,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        userScrollEnabled = false,
+                    ) {
+                        itemsIndexed(serviceOrder, key = { _, source -> source.name }) { index, source ->
+                            ReorderableItem(state = reorderableState, key = source.name) { dragging ->
+                                val service = when (source) {
+                                    FavoriteSource.SPOTIFY -> AccountService.SPOTIFY
+                                    FavoriteSource.YOUTUBE_MUSIC -> AccountService.YOUTUBE_MUSIC
+                                    FavoriteSource.MIKASA -> null
+                                }
+                                val isSpotify = service == AccountService.SPOTIFY
+                                val connected = service != null && if (isSpotify) spotifyStatus.connected else isLoggedIn
+                                Column(
+                                    Modifier.animateItem(
+                                        placementSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                ) {
+                                    if (index > 0) {
+                                        HorizontalDivider(
+                                            color = rowDividerColor,
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
+                                    SwipeToSignOut(
+                                        connected = connected,
+                                        actionLabel = service?.let { stringResource(it.logoutLabel()) }.orEmpty(),
+                                        onSignOut = {
+                                            logoutTarget = service
+                                            showLogoutDialog = true
+                                        },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(if (dragging) Modifier.alpha(0.72f) else Modifier)
+                                                .clickable(enabled = service != null) {
+                                                    navController.navigate(ACCOUNT_SIGN_IN_ROUTE) {
+                                                        launchSingleTop = true
+                                                    }
+                                                }
+                                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(
+                                                    if (service == null) R.drawable.ic_launcher_foreground else if (isSpotify) R.drawable.spotify_logo else R.drawable.youtube_music_logo
+                                                ),
+                                                contentDescription = null,
+                                                tint = if (service == null) Color.Unspecified else if (isSpotify) Color(0xFF1DB954) else Color(0xFFFF0033),
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Spacer(Modifier.width(16.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (service == null) "Mikasa" else stringResource(
+                                                        if (isSpotify) R.string.onboarding_sign_in_spotify
+                                                        else R.string.onboarding_sign_in_youtube_music,
+                                                    ),
+                                                    style = rowTextStyle,
+                                                    color = rowTextColor(true),
+                                                )
+                                                if (connected || service == null) Text(
+                                                    text = stringResource(if (service == null) R.string.starred_local_only else R.string.account_signed_in),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier.size(48.dp).draggableHandle(),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.drag_handle),
+                                                    contentDescription = stringResource(R.string.account_sync_reorder),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                if (isLoggedIn) {
+                if (isLoggedIn || spotifyStatus.connected) {
                     Material3SettingsGroup(
                         items =
                             listOf(
@@ -602,6 +740,7 @@ fun MyAccountScreen(navController: NavController) {
                                 )
                             ),
                         useLowContrast = true,
+                        showPanelBorder = false,
                     )
                 }
 
@@ -609,4 +748,66 @@ fun MyAccountScreen(navController: NavController) {
             }
         }
     }
+}
+
+
+private fun AccountService.logoutLabel(): Int = when (this) {
+    AccountService.SPOTIFY -> R.string.logout_spotify
+    AccountService.YOUTUBE_MUSIC -> R.string.logout_youtube_music
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToSignOut(
+    connected: Boolean,
+    actionLabel: String,
+    onSignOut: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (!connected) {
+        content()
+        return
+    }
+
+    val revealWidth = with(LocalDensity.current) { 64.dp.toPx() }
+    val state = rememberSwipeToDismissBoxState(
+        positionalThreshold = { distance -> minOf(distance, revealWidth * 1.5f) },
+    )
+    LaunchedEffect(state.settledValue) {
+        if (state.settledValue == SwipeToDismissBoxValue.EndToStart) {
+            onSignOut()
+            state.reset()
+        }
+    }
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        modifier = Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction(actionLabel) {
+                onSignOut()
+                true
+            })
+        },
+        backgroundContent = {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.delete),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .alpha(if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                            ((abs(state.requireOffset()) / revealWidth - 0.75f) * 4f).coerceIn(0f, 1f)
+                        } else 0f)
+                        .size(40.dp)
+                        .clip(FolioShape(12.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(9.dp),
+                )
+            }
+        },
+    ) { content() }
 }

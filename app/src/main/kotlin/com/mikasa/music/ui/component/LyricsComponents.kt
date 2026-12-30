@@ -111,7 +111,7 @@ internal fun LyricsTranslationHeader(
                         color = Color.White,
                     )
                     Text(
-                        text = "Translating…",
+                        text = stringResource(R.string.ai_translating_lyrics),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                     )
@@ -145,7 +145,7 @@ internal fun LyricsTranslationHeader(
                         tint = Color.White,
                     )
                     Text(
-                        text = "Lyrics translated",
+                        text = stringResource(R.string.ai_lyrics_translated),
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                     )
@@ -192,7 +192,7 @@ internal fun LyricsActionOverlay(
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut()
         ) {
-            IrideFolioPrimaryButton(onClick = onSyncClick) {
+            MikasaFolioPrimaryButton(onClick = onSyncClick) {
                 Icon(painterResource(R.drawable.sync), stringResource(R.string.auto_scroll), Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.auto_scroll))
@@ -208,7 +208,7 @@ internal fun LyricsActionOverlay(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = onShareSelection,
                     enabled = anySelected
                 ) {
@@ -292,7 +292,7 @@ internal fun LyricsColorPickerDialog(
         }
     }
 
-    IrideFolioDialog(onDismissRequest = onDismiss) {
+    MikasaFolioDialog(onDismissRequest = onDismiss) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)
@@ -335,19 +335,19 @@ internal fun LyricsColorPickerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                IrideFolioChoiceButton(
+                MikasaFolioChoiceButton(
                     selected = bgStyle == LyricsBackgroundStyle.SOLID,
                     onClick = { bgStyle = LyricsBackgroundStyle.SOLID },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Color")
+                    Text(stringResource(R.string.lyrics_share_solid))
                 }
-                IrideFolioChoiceButton(
+                MikasaFolioChoiceButton(
                     selected = bgStyle == LyricsBackgroundStyle.BLUR,
                     onClick = { bgStyle = LyricsBackgroundStyle.BLUR },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Blur")
+                    Text(stringResource(R.string.lyrics_share_blur))
                 }
             }
 
@@ -382,12 +382,12 @@ internal fun LyricsColorPickerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = { onCopyAsImage(previewBackgroundColor, previewTextColor, previewSecondaryTextColor, bgStyle) },
                     modifier = Modifier.weight(1f).height(48.dp),) {
                     Icon(painterResource(R.drawable.content_copy), null, Modifier.size(20.dp))
                 }
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = { onShare(previewBackgroundColor, previewTextColor, previewSecondaryTextColor, bgStyle) },
                     modifier = Modifier.weight(1f),) {
                     Icon(painterResource(R.drawable.share), null, Modifier.size(20.dp))
@@ -428,10 +428,10 @@ internal fun LyricsApiSetupDialog(
     val url = providerUrls[provider] ?: ""
     val primaryColor = MaterialTheme.colorScheme.primary
 
-    IrideFolioDialog(onDismissRequest = onDismiss) {
+    MikasaFolioDialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
-                .padding(IrideFolio.DialogContentPadding)
+                .padding(MikasaFolio.DialogContentPadding)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -445,24 +445,25 @@ internal fun LyricsApiSetupDialog(
                     modifier = Modifier.size(24.dp),
                     tint = MaterialTheme.colorScheme.primary,
                 )
-                Text("Translation setup",
+                Text(stringResource(R.string.lyrics_translation_setup),
                 style = MaterialTheme.typography.headlineSmall,)
             }
 
             Text(
-                "Provider: $provider",
+                stringResource(R.string.lyrics_translation_provider, provider),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Text(
-                "To use AI lyrics translation, an API key for the selected provider is required.",
+                stringResource(R.string.lyrics_translation_setup_description),
                 style = MaterialTheme.typography.bodyMedium,
             )
 
             if (url.isNotEmpty()) {
+                val keyLinkText = stringResource(R.string.lyrics_translation_key_link, url)
                 val annotatedString = buildAnnotatedString {
-                    append("Get your API key at ")
+                    append(keyLinkText.substringBefore(url))
                     val start = length
                     append(url)
                     addLink(
@@ -478,6 +479,7 @@ internal fun LyricsApiSetupDialog(
                         start = start,
                         end = length,
                     )
+                    append(keyLinkText.substringAfter(url))
                 }
                 Text(annotatedString, style = MaterialTheme.typography.bodyMedium)
             }
@@ -485,14 +487,14 @@ internal fun LyricsApiSetupDialog(
             OutlinedTextField(
                 value = keyInput,
                 onValueChange = { keyInput = it },
-                label = { Text("API Key") },
+                label = { Text(stringResource(R.string.ai_api_key)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(painterResource(R.drawable.key), contentDescription = null) },
             )
 
             Text(
-                "Translation language",
+                stringResource(R.string.ai_target_language),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -542,11 +544,11 @@ internal fun LyricsApiSetupDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IrideFolioSecondaryButton(onClick = onDismiss) {
+                MikasaFolioSecondaryButton(onClick = onDismiss) {
                     Text(stringResource(android.R.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         onSave(keyInput.trim())
                         onSetupCompleted()
@@ -579,7 +581,7 @@ internal fun LyricsLanguagePickerDialog(
         }
     }
 
-    IrideFolioDialog(onDismissRequest = onDismiss) {
+    MikasaFolioDialog(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -592,7 +594,7 @@ internal fun LyricsLanguagePickerDialog(
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "Translate to",
+                    text = stringResource(R.string.lyrics_translate_to),
                 style = MaterialTheme.typography.headlineSmall,
                 )
             }
@@ -600,7 +602,7 @@ internal fun LyricsLanguagePickerDialog(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search language") },
+                placeholder = { Text(stringResource(R.string.lyrics_search_language)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = FolioShape(12.dp),
@@ -652,12 +654,12 @@ internal fun LyricsLanguagePickerDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IrideFolioSecondaryButton(onClick = onDismiss) {
+                MikasaFolioSecondaryButton(onClick = onDismiss) {
                     Text(stringResource(android.R.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
-                IrideFolioPrimaryButton(onClick = { onConfirm(selected) }) {
-                    Text("Translate")
+                MikasaFolioPrimaryButton(onClick = { onConfirm(selected) }) {
+                    Text(stringResource(R.string.lyrics_translate_action))
                 }
             }
         }
@@ -687,7 +689,7 @@ internal fun GeminiSetupDialog(
     }
     val primaryColor = MaterialTheme.colorScheme.textPrimary
 
-    IrideFolioDialog(
+    MikasaFolioDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -699,7 +701,7 @@ internal fun GeminiSetupDialog(
         val smallStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = IBMPlexMonoFontFamily)
         Column(
             modifier = Modifier
-                .padding(IrideFolio.DialogContentPadding)
+                .padding(MikasaFolio.DialogContentPadding)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -713,15 +715,17 @@ internal fun GeminiSetupDialog(
                     modifier = Modifier.size(24.dp),
                     tint = primaryColor,
                 )
-                Text("AI Translation",
+                Text(stringResource(R.string.ai_lyrics_translation),
                 style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.textPrimary)
             }
 
             val linkUrl = "https://ai.google.dev/gemini-api"
+            val linkLabel = "ai.google.dev/gemini-api"
+            val linkText = stringResource(R.string.lyrics_gemini_setup_link, linkLabel)
             val annotatedString = buildAnnotatedString {
-                append("To get started, visit ")
+                append(linkText.substringBefore(linkLabel))
                 val start = length
-                append("ai.google.dev/gemini-api")
+                append(linkLabel)
                 addLink(
                     LinkAnnotation.Url(
                         url = linkUrl,
@@ -730,7 +734,7 @@ internal fun GeminiSetupDialog(
                     start = start,
                     end = length,
                 )
-                append(", configure a project, then start creating an API key and paste it below.")
+                append(linkText.substringAfter(linkLabel))
             }
             Text(annotatedString, style = bodyStyle, color = MaterialTheme.colorScheme.textPrimary)
 
@@ -740,7 +744,7 @@ internal fun GeminiSetupDialog(
                     keyInput = value
                     isApiKeyValid = value.isNotBlank()
                 },
-                label = { Text("Gemini API Key", style = smallStyle) },
+                label = { Text(stringResource(R.string.ai_fast_integration_key_label), style = smallStyle) },
                 placeholder = { Text("AIzaSyA0q.....", style = smallStyle) },
                 textStyle = bodyStyle,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -755,13 +759,13 @@ internal fun GeminiSetupDialog(
             )
 
             Text(
-                "If something doesn't work, you can explore more in Settings",
+                stringResource(R.string.lyrics_gemini_setup_help),
                 style = smallStyle,
                 color = MaterialTheme.colorScheme.textSecondary,
             )
 
             Text(
-                "Translation language",
+                stringResource(R.string.ai_target_language),
                 style = smallStyle,
                 color = MaterialTheme.colorScheme.textSecondary,
             )
@@ -817,20 +821,20 @@ internal fun GeminiSetupDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = onDismiss,
                 ) {
                     Text(stringResource(android.R.string.cancel),)
                 }
                 Spacer(Modifier.width(8.dp))
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         onSave(keyInput.trim())
                         onSetupCompleted()
                     },
                     enabled = isApiKeyValid && selectedLanguage.isNotBlank(),
                 ) {
-                    Text("Next",)
+                    Text(stringResource(R.string.next),)
                 }
             }
         }

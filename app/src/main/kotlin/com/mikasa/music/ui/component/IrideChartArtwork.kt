@@ -283,3 +283,5 @@ private fun DrawScope.drawFlagMotif(code: String, width: Float, height: Float) {
         else -> bars(listOf(Blue, White, Green))
     }
 }
+
+fun supportsChartMarket(code: String): Boolean = com.mikasa.music.data.remote.ChartBackendPolicy.supportsMarket(code)

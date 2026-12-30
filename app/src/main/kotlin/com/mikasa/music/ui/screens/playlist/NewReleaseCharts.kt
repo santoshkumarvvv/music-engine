@@ -1,22 +1,14 @@
 package com.mikasa.music.ui.screens.playlist
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import com.mikasa.music.navigation.AppRoutes
+import java.text.Collator
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,13 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -47,24 +35,30 @@ import com.mikasa.music.constants.SYSTEM_DEFAULT
 import com.mikasa.music.data.remote.ChartMarket
 import com.mikasa.music.data.remote.DailyChart
 import com.mikasa.music.data.remote.isCurrentFor
-import com.mikasa.music.ui.component.IrideChartPoster
+import com.mikasa.music.repository.ChartPlaylistIdentity
+import com.mikasa.music.ui.component.PlaylistArtwork
 import com.mikasa.music.ui.component.CollectionExpansionKind
 import com.mikasa.music.ui.component.rememberCollectionExpansionTile
-import com.mikasa.music.ui.component.IrideFolio
-import com.mikasa.music.ui.component.IrideFolioCollectionSearchBox
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.MikasaFolioCollectionSearchBox
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageLayout
+import com.mikasa.music.ui.component.EntrancePart
+import com.mikasa.music.ui.component.detailItemEntrance
 import com.mikasa.music.ui.component.SharedHomeSectionTitle
 import com.mikasa.music.ui.component.collectDeferredHomeState
 import com.mikasa.music.ui.component.SharedYouTubePlaylistRow
 import com.mikasa.music.ui.component.chartCountryName
-import com.mikasa.music.ui.component.hasChartArtwork
+import com.mikasa.music.ui.component.supportsChartMarket
+import com.mikasa.music.ui.screens.charts.SharedChartMarketCard
+import com.mikasa.music.ui.screens.charts.SharedChartMarketGridPolicy
+import com.mikasa.music.ui.screens.charts.SharedChartSearchEmpty
+import com.mikasa.music.ui.screens.charts.sharedChartMarketGrid
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.ChartDirectoryViewModel
 import java.util.Locale
 import kotlinx.coroutines.delay
-import sv.lib.squircleshape.SquircleShape
 
 internal fun isCurrentChart(chart: DailyChart): Boolean = runCatching {
     chart.isCurrentFor(ChartMarket(chart.marketCode))
@@ -76,7 +70,7 @@ private fun homeChartMarkets(viewModel: ChartDirectoryViewModel): List<ChartMark
     val region = rememberChartRegion()
     return remember(catalog.markets, region) {
         listOf(region, "global", "us", "br", "gb", "de", "mx", "fr", "in", "jp")
-            .distinct().mapNotNull { code -> catalog.markets.find { it.code == code && hasChartArtwork(code) } }
+            .distinct().mapNotNull { code -> catalog.markets.find { it.code == code && supportsChartMarket(code) } }
     }
 }
 
@@ -112,12 +106,12 @@ fun NewReleaseChartsShelf(
         }
     }
     if (available.isNotEmpty()) {
-        com.mikasa.music.ui.component.IrideFolioSection(sectionKey = "home_charts") {
+        com.mikasa.music.ui.component.MikasaFolioSection(sectionKey = "home_charts") {
             SharedHomeSectionTitle(stringResource(R.string.new_charts_title), showNavigationArrow = true,
-                onClick = { navController.navigate("all_charts") })
-            SharedYouTubePlaylistRow(available, key = { it.code }, contentPadding = IrideFolio.HorizontalPadding) { market ->
-                ChartCard(market, charts.getValue(market.code).chart!!.tracks.size,
-                    onClick = { navController.navigate("new_releases_chart/${market.code}") }, modifier = Modifier.width(172.dp))
+                onClick = { navController.navigate(AppRoutes.AllCharts) })
+            SharedYouTubePlaylistRow(available, key = { it.code }, contentPadding = MikasaFolio.HorizontalPadding) { market ->
+                ChartCard(market,
+                    onClick = { navController.navigate(AppRoutes.newReleasesChart(market.code)) }, modifier = Modifier.width(172.dp))
             }
         }
     }
@@ -134,18 +128,23 @@ fun AllChartsScreen(navController: NavController, viewModel: ChartDirectoryViewM
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
-    val candidates = remember(catalog.markets, region, query.text) {
-        catalog.markets.filter { hasChartArtwork(it.code) }.sortedWith(compareBy<ChartMarket> {
+    val locale = LocalConfiguration.current.locales[0]
+    val globalLabel = stringResource(R.string.new_charts_global)
+    val candidates = remember(catalog.markets, region, query.text, locale, globalLabel) {
+        val collator = Collator.getInstance(locale)
+        catalog.markets.filter { supportsChartMarket(it.code) }.sortedWith(compareBy<ChartMarket> {
             when (it.code) { region -> 0; "global" -> 1; else -> 2 }
-        }.thenBy { chartCountryName(it.code) }).filter {
-            chartCountryName(it.code).contains(query.text.trim(), ignoreCase = true) ||
+        }.thenComparator { a, b ->
+            collator.compare(chartCountryName(a.code, locale, globalLabel), chartCountryName(b.code, locale, globalLabel))
+        }).filter {
+            chartCountryName(it.code, locale, globalLabel).contains(query.text.trim(), ignoreCase = true) ||
                 it.code.equals(query.text.trim(), ignoreCase = true)
         }
     }
     val available = candidates.filter { market ->
         charts[market.code]?.let { !it.sourceMissing && it.chart?.let(::isCurrentChart) == true } == true
     }
-    val rows = available.chunked(2)
+    val rows = SharedChartMarketGridPolicy.rows(available)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, viewModel, candidates, discovered) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -173,20 +172,17 @@ fun AllChartsScreen(navController: NavController, viewModel: ChartDirectoryViewM
         bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 24.dp,
     ) {
         item(key = "chart_search") {
-            IrideFolioCollectionSearchBox(query, onQueryChange = { query = it },
+            MikasaFolioCollectionSearchBox(query, onQueryChange = { query = it },
                 placeholderText = stringResource(R.string.new_charts_search), focusRequester = focusRequester,
                 onFocusChanged = {}, onSearch = { focusManager.clearFocus() }, onClear = { query = TextFieldValue() },
-                modifier = Modifier.padding(horizontal = IrideFolio.HorizontalPadding, vertical = 8.dp))
+                modifier = Modifier.padding(horizontal = MikasaFolio.HorizontalPadding, vertical = 8.dp))
         }
-        items(rows, key = { "charts_${it.first().code}" }) { pair ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = IrideFolio.HorizontalPadding, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                pair.forEach { market ->
-                    ChartCard(market, charts.getValue(market.code).chart!!.tracks.size,
-                        onClick = { navController.navigate("new_releases_chart/${market.code}") }, modifier = Modifier.weight(1f))
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
+        sharedChartMarketGrid(rows) { market ->
+            ChartCard(
+                market,
+                onClick = { navController.navigate(AppRoutes.newReleasesChart(market.code)) },
+                modifier = Modifier.weight(1f).detailItemEntrance(EntrancePart.Card),
+            )
         }
         if (candidates.any { it.code !in discovered }) {
             item(key = "chart_discovery") {
@@ -198,8 +194,7 @@ fun AllChartsScreen(navController: NavController, viewModel: ChartDirectoryViewM
         }
         if (available.isEmpty() && candidates.all { it.code in discovered } && checking.isEmpty() && query.text.isNotBlank()) {
             item(key = "chart_search_empty") {
-                Text(stringResource(R.string.new_charts_no_results), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(IrideFolio.HorizontalPadding))
+                SharedChartSearchEmpty(stringResource(R.string.new_charts_no_results))
             }
         }
     }
@@ -215,16 +210,22 @@ private fun rememberChartRegion(): String {
 }
 
 @Composable
-private fun ChartCard(market: ChartMarket, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ChartCard(market: ChartMarket, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val title = chartTitle(market)
     val (tap, cover) = rememberCollectionExpansionTile(
-        CollectionExpansionKind.Playlist, market.code,
+        CollectionExpansionKind.Playlist, market.code, title = title, chartCode = market.code,
     )
-    val name = chartCountryName(market.code)
-    val description = stringResource(R.string.new_charts_playlist_title, name)
-    Column(tap.then(modifier)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).then(cover).clip(SquircleShape(7.dp))
-            .semantics { contentDescription = description }.clickable(role = Role.Button, onClick = onClick)) {
-            IrideChartPoster(market.code, name, stringResource(R.string.new_charts_top_count, count), Modifier.fillMaxSize())
-        }
+    SharedChartMarketCard(
+        title = title,
+        onClick = onClick,
+        modifier = tap.then(modifier),
+        coverModifier = cover,
+    ) { artworkModifier ->
+        PlaylistArtwork(
+            title = title,
+            playlistId = ChartPlaylistIdentity.id(market),
+            modifier = artworkModifier,
+            showBadge = false,
+        )
     }
 }

@@ -1,9 +1,8 @@
 package com.mikasa.music.ui.screens.settings
 
-import com.mikasa.music.ui.component.IrideFolioAlertDialog
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioAlertDialog
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,32 +40,23 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.AndroidAutoSectionsOrderKey
 import com.mikasa.music.constants.AndroidAutoTargetPlaylistKey
 import com.mikasa.music.constants.AndroidAutoYouTubePlaylistsKey
-import com.mikasa.music.constants.MainTopGradientKey
 import com.mikasa.music.constants.MediaSessionConstants
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
-import com.mikasa.music.ui.component.IrideFolioSettingsPanel
+import com.mikasa.music.ui.component.MikasaFolioSettingsPanel
 import com.mikasa.music.ui.component.Material3SettingsItem
 import com.mikasa.music.ui.component.PreferenceEntry
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -171,34 +161,12 @@ fun AndroidAutoSettings(
     }
 
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.android_auto),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -224,7 +192,7 @@ fun AndroidAutoSettings(
                         ),
                 )
 
-                IrideFolioSettingsPanel {
+                MikasaFolioSettingsPanel(showBorder = false) {
                     LazyColumn(
                         state = lazyListState,
                         modifier = Modifier.fillMaxWidth().height((sections.size * 80).dp),
@@ -310,7 +278,7 @@ fun AndroidAutoSettings(
                 var showTargetPlaylistDialog by remember { mutableStateOf(false) }
 
                 if (showTargetPlaylistDialog) {
-                    IrideFolioAlertDialog(
+                    MikasaFolioAlertDialog(
                         onDismissRequest = { showTargetPlaylistDialog = false },
                         title = { Text(stringResource(R.string.android_auto_target_playlist)) },
                         text = {
@@ -340,7 +308,7 @@ fun AndroidAutoSettings(
                             }
                         },
                         confirmButton = {
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = { showTargetPlaylistDialog = false }
                             ) {
                                 Text(stringResource(android.R.string.cancel))

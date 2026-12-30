@@ -4,30 +4,45 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.iride.innertube.YouTube
 import com.mikasa.music.constants.AutoPlaylistSongSortDescendingKey
 import com.mikasa.music.constants.AutoPlaylistSongSortType
 import com.mikasa.music.constants.AutoPlaylistSongSortTypeKey
-import com.mikasa.music.constants.HideExplicitKey
 import com.mikasa.music.constants.HideVideoSongsKey
 import com.mikasa.music.constants.SongSortType
 import com.mikasa.music.db.MusicDatabase
-import com.mikasa.music.extensions.filterExplicit
+import com.mikasa.music.db.entities.Song
+import com.mikasa.music.db.toJavaLocalDateTime
 import com.mikasa.music.extensions.filterVideoSongs
 import com.mikasa.music.extensions.toEnum
+import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.utils.SyncUtils
+import com.mikasa.music.utils.NetworkConnectivityObserver
 import com.mikasa.music.utils.dataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.text.Collator
+import java.util.Locale
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,25 +54,28 @@ constructor(
     private val database: MusicDatabase,
     savedStateHandle: SavedStateHandle,
     private val syncUtils: SyncUtils,
+    connectivity: NetworkConnectivityObserver,
+    private val downloadUtil: com.mikasa.music.playback.DownloadUtil,
 ) : ViewModel() {
     val playlist = savedStateHandle.get<String>("playlist")!!
+    private val isOffline = savedStateHandle.get<Boolean>("offline") ?: false
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing = _isRefreshing.asStateFlow()
+    private val artistRecoveryMutex = Mutex()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val likedSongs =
+    val likedSongs: StateFlow<List<Song>?> =
         context.dataStore.data
             .map {
-                Triple(
+                Pair(
                     it[AutoPlaylistSongSortTypeKey].toEnum(AutoPlaylistSongSortType.CREATE_DATE) to (it[AutoPlaylistSongSortDescendingKey]
                         ?: true),
-                    it[HideExplicitKey] ?: false,
                     it[HideVideoSongsKey] ?: false
                 )
             }
             .distinctUntilChanged()
-            .flatMapLatest { (sortDesc, hideExplicit, hideVideoSongs) ->
+            .flatMapLatest { (sortDesc, hideVideoSongs) ->
                 val (sortType, descending) = sortDesc
                 val sortTypeMapped = when (sortType) {
                     AutoPlaylistSongSortType.CREATE_DATE -> SongSortType.CREATE_DATE
@@ -67,14 +85,104 @@ constructor(
                 }
 
                 when (playlist) {
-                    "liked" -> database.likedSongs(sortTypeMapped, descending)
-                    "downloaded" -> database.downloadedSongs(sortTypeMapped, descending)
+                    "downloaded" -> permanentSongs(sortTypeMapped, descending)
                     "uploaded" -> database.uploadedSongs(sortTypeMapped, descending)
-                    "starred" -> database.starredSongs(sortTypeMapped, descending)
+                    "liked", "starred" -> syncUtils.accountFavorites.combinedSongs.map { songs ->
+                        if (sortType == AutoPlaylistSongSortType.CREATE_DATE) {
+                            if (descending) songs else songs.asReversed()
+                        } else {
+                            sortCollectionSongs(songs, sortType, descending)
+                        }
+                    }
+                    "all_tracks" -> if (isOffline) {
+                        permanentSongs(sortTypeMapped, descending)
+                    } else {
+                        combine(
+                            database.songs(sortTypeMapped, descending),
+                            syncUtils.accountFavorites.combinedSongs,
+                        ) { savedSongs, likedSongs ->
+                            (savedSongs + likedSongs.filterNot { it.song.isEpisode == true })
+                                .distinctBy { it.id }
+                        }
+                    }
+                    "local_songs" -> database.localSongs()
                     else -> flowOf(emptyList())
-                }.map { it.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs) }
+                }.map {
+                    val visible = if (playlist == "liked" || playlist == "starred") it else it.filterVideoSongs(hideVideoSongs)
+                    if (playlist == "all_tracks" || playlist == "local_songs") {
+                        sortCollectionSongs(visible, sortType, descending)
+                    } else {
+                        visible
+                    }
+                }
             }
-            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Lazily, emptyList())
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Lazily, null)
+
+    val playlistDuration: StateFlow<Int?> = likedSongs
+        .filterNotNull()
+        .map { songs -> songs.sumOf { it.song.duration } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    init {
+        if ((playlist == "liked" || playlist == "starred") && !isOffline) {
+            syncUtils.refreshSpotifyFavorites(force = false)
+            syncUtils.syncLikedSongs()
+        }
+        if (!isOffline && (playlist == "liked" || playlist == "starred")) {
+            viewModelScope.launch(Dispatchers.IO) {
+                likedSongs.first { it != null }
+                restoreFavoriteArtists()
+            }
+        }
+    }
+
+    private suspend fun restoreFavoriteArtists() = artistRecoveryMutex.withLock {
+        val missingIds = likedSongs.value.orEmpty()
+            .filter { song ->
+                !song.song.isLocal && !song.song.isUploaded && !song.song.isEpisode &&
+                    song.artists.none { it.name.isNotBlank() }
+            }
+            .map { it.id }
+
+        for (batch in missingIds.chunked(50)) {
+            val ids = batch.toHashSet()
+            val songs = YouTube.queue(batch).getOrNull().orEmpty()
+                .filter { it.id in ids && it.artists.any { artist -> artist.name.isNotBlank() } }
+            if (songs.isEmpty()) continue
+            database.withTransaction {
+                songs.forEach { restoreMissingSongArtists(it.toMediaMetadata()) }
+            }
+        }
+    }
+
+    private fun permanentSongs(sort: SongSortType, descending: Boolean) = combine(
+        database.downloadedSongs(sort, descending), downloadUtil.downloads, downloadUtil.artworkRevision,
+    ) { songs, _, _ ->
+        songs.filter { downloadUtil.isSongFullyDownloaded(it.id, it.song.thumbnailUrl ?: it.album?.thumbnailUrl) }
+    }.flowOn(Dispatchers.IO)
+
+    val playlistSongCount: StateFlow<Int?> =
+        when (playlist) {
+            "liked", "starred" -> syncUtils.accountFavorites.combinedCount
+            else -> likedSongs.filterNotNull().map { it.size }
+        }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Lazily, null)
+
+    val unmatchedSpotifyLikes = if (!isOffline && (playlist == "liked" || playlist == "starred")) {
+        syncUtils.accountFavorites.unmatchedSpotifyLikes
+    } else {
+        flowOf(emptyList())
+    }
+    val accountSyncStatus = syncUtils.accountFavorites.status
+    val online = connectivity.networkStatus
+
+    val favoriteCoverThumbnails: StateFlow<List<String>?> =
+        when (playlist) {
+            "liked", "starred" -> syncUtils.accountFavorites.combinedThumbnails
+            else -> flowOf(null)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun syncLikedSongs() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncLikedSongs() }
@@ -87,15 +195,25 @@ constructor(
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
             _isRefreshing.value = true
-            when (playlist) {
-                "liked" -> syncUtils.syncLikedSongsSuspend()
-                "uploaded" -> syncUtils.syncUploadedSongsSuspend()
+            try {
+                when (playlist) {
+                    "liked", "starred" -> kotlinx.coroutines.coroutineScope {
+                        launch { syncUtils.accountFavorites.refreshSpotify() }
+                        launch { syncUtils.syncLikedSongsSuspend() }
+                        Unit
+                    }
+                    "uploaded" -> syncUtils.syncUploadedSongsSuspend()
+                }
+                if (!isOffline && (playlist == "liked" || playlist == "starred")) {
+                    restoreFavoriteArtists()
+                }
+            } finally {
+                _isRefreshing.value = false
             }
-            _isRefreshing.value = false
         }
     }
 
-    val categoryController = PlaylistCategoryController(database, playlist, viewModelScope)
+    val categoryController = PlaylistCategoryController(AndroidPlaylistCategoryStore(database), playlist, viewModelScope)
     val categories get() = categoryController.categories
     val songCategoryIds get() = categoryController.songCategoryIds
 
@@ -105,4 +223,26 @@ constructor(
         categoryController.addSongsToCategories(songIds, categoryIds)
     fun reorderCategories(orderedCategoryIds: List<String>) = categoryController.reorderCategories(orderedCategoryIds)
     fun syncAutoCategories(genreBySongId: Map<String, List<String>>) = categoryController.syncAutoCategories(genreBySongId)
+}
+
+private fun sortCollectionSongs(
+    songs: List<Song>,
+    sortType: AutoPlaylistSongSortType,
+    descending: Boolean,
+): List<Song> {
+    val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+    val sorted = when (sortType) {
+        AutoPlaylistSongSortType.CREATE_DATE -> songs.sortedBy {
+            it.song.inLibrary.toJavaLocalDateTime()
+                ?: it.song.dateDownload.toJavaLocalDateTime()
+                ?: it.song.date.toJavaLocalDateTime()
+                ?: LocalDateTime.MIN
+        }
+        AutoPlaylistSongSortType.NAME -> songs.sortedWith(compareBy(collator) { it.song.title })
+        AutoPlaylistSongSortType.ARTIST -> songs.sortedWith(
+            compareBy(collator) { song -> song.orderedArtists.joinToString("") { it.name } },
+        )
+        AutoPlaylistSongSortType.PLAY_TIME -> songs.sortedBy { it.song.totalPlayTime }
+    }
+    return if (descending) sorted.asReversed() else sorted
 }

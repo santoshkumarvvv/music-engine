@@ -1,9 +1,12 @@
 package com.mikasa.music.ui.screens.artist
 
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.isExplicitSong
+import com.mikasa.music.ui.component.isExplicitTrackBlocked
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,8 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import com.mikasa.music.ui.utils.IrideMotion
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -55,14 +57,16 @@ import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageLayout
 import com.mikasa.music.ui.component.LibrarySortRow
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
-import com.mikasa.music.ui.component.IrideFolio
+import com.mikasa.music.ui.component.MikasaFolio
 import com.mikasa.music.ui.component.YouTubeGridItem
 import com.mikasa.music.ui.component.YouTubeListItem
 import com.mikasa.music.ui.component.shimmer.GridItemPlaceHolder
 import com.mikasa.music.ui.component.shimmer.ListItemPlaceHolder
 import com.mikasa.music.ui.component.shimmer.ShimmerHost
-import com.mikasa.music.ui.menu.YouTubeAlbumMenu
+import com.mikasa.music.db.entities.toAlbumEntity
+import com.mikasa.music.ui.menu.AlbumMenu
 import com.mikasa.music.ui.menu.YouTubeArtistMenu
 import com.mikasa.music.ui.menu.YouTubePlaylistMenu
 import com.mikasa.music.ui.menu.YouTubeSongMenu
@@ -141,7 +145,7 @@ fun ArtistItemsScreen(
         Modifier.fillMaxSize()
     ) {
         if (itemsPage == null) {
-            ShimmerHost(modifier = Modifier) {
+            ShimmerHost(modifier = Modifier, shimmerEnabled = false) {
                 repeat(8) {
                     ListItemPlaceHolder()
                 }
@@ -184,15 +188,16 @@ fun ArtistItemsScreen(
                     if (videoItem) {
                         YouTubeGridItem(
                             item = item,
-                            thumbnailRatio = IrideFolio.VideoThumbnailRatio,
+                            thumbnailRatio = MikasaFolio.VideoThumbnailRatio,
                             forceThumbnailRatio = true,
-                            thumbnailCornerRadius = IrideFolio.VideoThumbnailRadius,
+                            thumbnailCornerRadius = MikasaFolio.VideoThumbnailRadius,
                             thumbnailUrlOverride = com.mikasa.music.playback.youtubeVideoThumbnail(item.id, item.thumbnail),
                             fillMaxWidth = true,
                             isActive = mediaMetadata?.id == item.id,
                             isPlaying = isPlaying,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                                .irideFolioCombinedClickable(
+                                .mikasaFolioCombinedClickable(
+                                    explicitTrack = item.isExplicitSong(),
                                     onClick = {
                                         playerConnection.videoPlayback.playVideo(item.toMediaMetadata())
                                     },
@@ -228,8 +233,9 @@ fun ArtistItemsScreen(
                                             }
 
                                             is AlbumItem -> {
-                                                YouTubeAlbumMenu(
-                                                    albumItem = item,
+                                                AlbumMenu(
+                                                    originalAlbum = item.toAlbumEntity(),
+                                                    loadOnlineTracks = true,
                                                     navController = navController,
                                                     onDismiss = menuState::dismiss,
                                                 )
@@ -269,14 +275,11 @@ fun ArtistItemsScreen(
                                     }
                                 }
                             ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = null,
-                                )
+                                TrackOverflowIcon()
                             }
                         },
                         modifier =
-                            Modifier.clickable {
+                            Modifier.clickable(enabled = !isExplicitTrackBlocked(item.isExplicitSong())) {
                                 when (item) {
                                     is SongItem -> {
                                         if (item.id == mediaMetadata?.id) {
@@ -293,19 +296,19 @@ fun ArtistItemsScreen(
                                     }
 
                                     is AlbumItem -> {
-                                        navController.navigate("album/${item.id}")
+                                        navController.navigate(AppRoutes.album(item.id))
                                     }
 
                                     is ArtistItem -> {
-                                        navController.navigate("artist/${item.id}")
+                                        navController.navigate(AppRoutes.artist(item.id))
                                     }
 
                                     is PlaylistItem -> {
-                                        navController.navigate("online_playlist/${item.id}")
+                                        navController.navigate(AppRoutes.onlinePlaylist(item.id))
                                     }
 
                                     is PodcastItem -> {
-                                        navController.navigate("online_podcast/${item.id}")
+                                        navController.navigate(AppRoutes.onlinePodcast(item.id))
                                     }
 
                                     is EpisodeItem -> {
@@ -367,7 +370,8 @@ fun ArtistItemsScreen(
                         fillMaxWidth = true,
                         coroutineScope = coroutineScope,
                         modifier =
-                            Modifier.irideFolioCombinedClickable(
+                            Modifier.mikasaFolioCombinedClickable(
+                                    explicitTrack = item.isExplicitSong(),
                                     onClick = {
                                         when (item) {
                                             is SongItem -> {
@@ -385,19 +389,19 @@ fun ArtistItemsScreen(
                                             }
 
                                             is AlbumItem -> {
-                                                navController.navigate("album/${item.id}")
+                                                navController.navigate(AppRoutes.album(item.id))
                                             }
 
                                             is ArtistItem -> {
-                                                navController.navigate("artist/${item.id}")
+                                                navController.navigate(AppRoutes.artist(item.id))
                                             }
 
                                             is PlaylistItem -> {
-                                                navController.navigate("online_playlist/${item.id}")
+                                                navController.navigate(AppRoutes.onlinePlaylist(item.id))
                                             }
 
                                             is PodcastItem -> {
-                                                navController.navigate("online_podcast/${item.id}")
+                                                navController.navigate(AppRoutes.onlinePodcast(item.id))
                                             }
 
                                             is EpisodeItem -> {
@@ -425,8 +429,9 @@ fun ArtistItemsScreen(
                                                 }
 
                                                 is AlbumItem -> {
-                                                    YouTubeAlbumMenu(
-                                                        albumItem = item,
+                                                    AlbumMenu(
+                                                        originalAlbum = item.toAlbumEntity(),
+                                                        loadOnlineTracks = true,
                                                         navController = navController,
                                                         onDismiss = menuState::dismiss,
                                                     )
@@ -466,13 +471,13 @@ fun ArtistItemsScreen(
                                         }
                                     },
                                 )
-                                .animateItem(),
+                                .animateItem(fadeInSpec = null, placementSpec = IrideMotion.PlacementSpec),
                     )
                 }
 
                 if (itemsPage?.continuation != null) {
                     item(key = "loading") {
-                        ShimmerHost(Modifier.animateItem()) {
+                        ShimmerHost(Modifier.animateItem(), shimmerEnabled = false) {
                             GridItemPlaceHolder(fillMaxWidth = true)
                         }
                     }

@@ -1,0 +1,217 @@
+package com.mikasa.music.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mikasa.music.LocalSyncUtils
+import com.mikasa.music.R
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.constants.InnerTubeCookieKey
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioTertiaryButton
+import com.mikasa.music.ui.utils.rememberReducedMotion
+import com.mikasa.music.ui.screens.onboarding.SharedOnboardingAccountChoicesPage
+import com.mikasa.music.ui.screens.onboarding.SharedOnboardingSpotifySignInPage
+import com.mikasa.music.ui.screens.onboarding.SharedOnboardingYouTubeSignInPage
+import com.mikasa.music.utils.rememberPreference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal enum class AccountService { SPOTIFY, YOUTUBE_MUSIC }
+
+internal const val ACCOUNT_SIGN_IN_ROUTE = AppRoutes.AccountSignIn
+
+private enum class AccountPanel { Choices, Spotify, YouTube }
+
+@Composable
+internal fun OnboardingAccountPage(
+    onContinue: (Boolean) -> Unit,
+    enabled: Boolean,
+    saveFailed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val sync = LocalSyncUtils.current
+    val spotify by sync.accountFavorites.status.collectAsStateWithLifecycle()
+    val cookie by rememberPreference(InnerTubeCookieKey, "")
+    val youtubeConnected = cookie.split(';').any { it.trimStart().startsWith("SAPISID=") }
+    val reducedMotion = rememberReducedMotion()
+    val scope = rememberCoroutineScope()
+    var panel by remember { mutableStateOf(AccountPanel.Choices) }
+    var email by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var codeLength by remember { mutableIntStateOf(0) }
+    var codeRequest by remember { mutableStateOf<CompletableDeferred<String>?>(null) }
+    var login by remember { mutableStateOf<Job?>(null) }
+    var loginFailed by remember { mutableStateOf(false) }
+    var youtubeAttempt by remember { mutableIntStateOf(0) }
+    val needsCode = codeRequest != null
+    val spotifyBusy = login != null && !needsCode
+
+    fun cancel() {
+        login?.cancel()
+        login = null
+        codeRequest?.cancel()
+        codeRequest = null
+        code = ""
+        loginFailed = false
+        panel = AccountPanel.Choices
+    }
+
+    fun signInSpotify() {
+        if (login != null) return
+        loginFailed = false
+        login = scope.launch {
+            try {
+                sync.accountFavorites.signIn(email.trim()) { length ->
+                    withContext(Dispatchers.Main.immediate) {
+                        val challenge = CompletableDeferred<String>()
+                        code = ""
+                        codeLength = length
+                        codeRequest = challenge
+                        try {
+                            challenge.await()
+                        } finally {
+                            if (codeRequest === challenge) codeRequest = null
+                            code = ""
+                        }
+                    }
+                }
+                email = ""
+                panel = AccountPanel.Choices
+                sync.refreshSpotifyFavorites()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                loginFailed = true
+            } finally {
+                login = null
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        sync.accountFavorites.restoreSpotifySignIn()
+        sync.refreshSpotifyFavorites(force = false)
+        if (youtubeConnected) sync.primeYouTubeLibrary()
+    }
+    BackHandler(enabled = panel != AccountPanel.Choices) { cancel() }
+
+    val pageModifier = Modifier.fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        .then(modifier)
+    if (panel == AccountPanel.YouTube) {
+        Box(pageModifier, contentAlignment = Alignment.Center) {
+            SharedOnboardingYouTubeSignInPage(
+                title = stringResource(R.string.onboarding_sign_in_youtube_music),
+                errorMessage = if (loginFailed) stringResource(R.string.onboarding_youtube_sign_in_error) else null,
+                loginPanel = {
+                    key(youtubeAttempt) {
+                        YouTubeLoginPanel(
+                            Modifier.fillMaxWidth().weight(1f),
+                            onSignedIn = {
+                                panel = AccountPanel.Choices
+                                sync.primeYouTubeLibrary()
+                            },
+                            onFailure = { loginFailed = true },
+                        )
+                    }
+                },
+                actions = {
+                    if (loginFailed) {
+                        ExperienceButton(stringResource(R.string.onboarding_retry_youtube_music), {
+                            loginFailed = false
+                            youtubeAttempt++
+                        }, secondary = true)
+                    }
+                    MikasaFolioTertiaryButton(stringResource(R.string.onboarding_accounts_cancel), ::cancel)
+                },
+            )
+        }
+        return
+    }
+
+    Box(pageModifier.imePadding()) {
+        if (panel == AccountPanel.Choices) {
+            SharedOnboardingAccountChoicesPage(
+                title = stringResource(R.string.onboarding_accounts_title),
+                spotifyConnected = spotify.connected,
+                youtubeConnected = youtubeConnected,
+                enabled = enabled,
+                reducedMotion = reducedMotion,
+                connectedDescription = stringResource(R.string.onboarding_accounts_connected),
+                continueLabel = stringResource(
+                    if (spotify.connected || youtubeConnected) R.string.onboarding_accounts_continue
+                    else R.string.onboarding_continue_without_account,
+                ),
+                saveFailedMessage = if (saveFailed) stringResource(R.string.experience_save_failed) else null,
+                illustration = { NavigationMotionIllustration(NavigationDemo.Account) },
+                onSpotifyClick = {
+                    if (spotify.connected) sync.refreshSpotifyFavorites(force = false)
+                    else panel = AccountPanel.Spotify
+                },
+                onYouTubeClick = {
+                    if (youtubeConnected) sync.primeYouTubeLibrary()
+                    else panel = AccountPanel.YouTube
+                },
+                onContinue = { onContinue(spotify.connected || youtubeConnected) },
+                accountButton = { click, buttonModifier, buttonEnabled, content ->
+                    MikasaFolioSecondaryButton(click, buttonModifier, buttonEnabled, content = content)
+                },
+                connectedIcon = { iconModifier, tint ->
+                    Icon(painterResource(R.drawable.check), null, iconModifier, tint = tint)
+                },
+                continueButton = { label, buttonEnabled, click ->
+                    ExperienceButton(label, click, enabled = buttonEnabled)
+                },
+            )
+        } else {
+            val canSubmit = if (needsCode) code.length == codeLength
+                else !spotifyBusy && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+            val submit = {
+                if (canSubmit) {
+                    if (needsCode) {
+                        codeRequest?.complete(code)
+                        codeRequest = null
+                    } else signInSpotify()
+                }
+            }
+            SharedOnboardingSpotifySignInPage(
+                title = stringResource(R.string.onboarding_sign_in_spotify),
+                description = stringResource(R.string.spotify_import_desc),
+                codeSentMessage = if (needsCode) stringResource(R.string.onboarding_spotify_code_sent, email) else null,
+                value = if (needsCode) code else email,
+                onValueChange = if (needsCode) {
+                    { code = it.filter { char -> char in '0'..'9' }.take(codeLength) }
+                } else {
+                    { email = it }
+                },
+                fieldLabel = stringResource(if (needsCode) R.string.onboarding_spotify_code else R.string.onboarding_spotify_email),
+                keyboardType = if (needsCode) KeyboardType.Number else KeyboardType.Email,
+                fieldEnabled = needsCode || !spotifyBusy,
+                onSubmit = submit,
+                errorMessage = if (loginFailed) stringResource(R.string.onboarding_spotify_sign_in_error) else null,
+                actions = {
+                    ExperienceButton(
+                        stringResource(if (needsCode) R.string.onboarding_spotify_verify_code else R.string.onboarding_spotify_send_code),
+                        submit, secondary = true, enabled = canSubmit,
+                    )
+                    MikasaFolioTertiaryButton(stringResource(R.string.onboarding_accounts_cancel), ::cancel)
+                },
+            )
+        }
+    }
+}

@@ -6,7 +6,6 @@ import android.content.Intent
 import timber.log.Timber
 import android.text.Layout
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -25,8 +24,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import androidx.compose.foundation.rememberOverscrollEffect
+import com.mikasa.music.ui.utils.rememberReducedMotion
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +72,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -176,6 +179,7 @@ import com.mikasa.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -201,6 +205,7 @@ fun OriginalLyrics(
     singleLineOnly: Boolean = false,
     compactPresentation: Boolean = false,
     fullness: () -> Float = { 0f },
+    rubberBandScroll: Boolean = false,
 ) {
     val currentSliderPositionProvider by rememberUpdatedState(sliderPositionProvider)
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -218,6 +223,8 @@ fun OriginalLyrics(
     val lyricsTextPosition = preferredLyricsTextPosition
     val changeLyrics by rememberPreference(LyricsClickKey, true)
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
+    val advancedLyricsEffects by rememberPreference(AdvancedLyricsEffectsKey, true)
+    val simplifiedMotion = rememberReducedMotion()
     val romanizeLyricsList = rememberPreference(LyricsRomanizeList, "")
     val romanizeAsMain by rememberPreference(LyricsRomanizeAsMainKey, false)
     val romanizeCyrillicByLine by rememberPreference(LyricsRomanizeCyrillicByLineKey, false)
@@ -225,7 +232,7 @@ fun OriginalLyrics(
     val lyricsGlowEffect by rememberPreference(LyricsGlowEffectKey, false)
     val lyricsAnimationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.APPLE)
     val preferredTextSize by rememberPreference(LyricsTextSizeKey, 24f)
-    val lyricsTextSize = preferredTextSize * textScale
+    val lyricsTextSize = preferredTextSize * textScale * 1.2f
     val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.05f)
 
     val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
@@ -453,6 +460,7 @@ fun OriginalLyrics(
     var currentLineIndex by remember {
         mutableIntStateOf(-1)
     }
+    var positionSampled by remember(mediaMetadata?.id, lyrics, lines) { mutableStateOf(false) }
     var currentPlaybackPosition by remember {
         mutableLongStateOf(0L)
     }
@@ -502,6 +510,14 @@ fun OriginalLyrics(
     val isLyricsProviderShown = lyricsEntity?.provider != null && lyricsEntity?.provider != "Unknown" && lyricsEntity?.provider != "Manual" && !isSelectionModeActive
 
     val lazyListState = rememberLazyListState()
+    val entrance = remember(showLyrics) { Animatable(if (showLyrics) 0f else 1f) }
+
+    LaunchedEffect(showLyrics, isSynced, initialScrollDone, lines.isNotEmpty(), simplifiedMotion) {
+        if (showLyrics && lines.isNotEmpty() && (!isSynced || initialScrollDone) && entrance.value < 1f) {
+            if (simplifiedMotion) entrance.snapTo(1f)
+            else entrance.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
+        }
+    }
 
     // Professional animation states for smooth Mikasa-style transitions
     var isAnimating by remember { mutableStateOf(false) }
@@ -594,19 +610,21 @@ fun OriginalLyrics(
         selectedIndices.clear()
     }
 
-    LaunchedEffect(lyrics) {
+    LaunchedEffect(mediaMetadata?.id, lyrics, lines) {
         if (lyrics.isNullOrEmpty() || !lyrics.startsWith("[")) {
             currentLineIndex = -1
             return@LaunchedEffect
         }
         while (isActive) {
-            delay(8) // Faster update for word-by-word animation
             val sliderPosition = currentSliderPositionProvider()
             isSeeking = sliderPosition != null
-            val position = sliderPosition ?: playerConnection.player.currentPosition
+            val cast = playerConnection.service.castConnectionHandler?.takeIf { it.isCasting.value }
+            val position = sliderPosition ?: cast?.castPosition?.value ?: playerConnection.player.currentPosition
             currentPlaybackPosition = position
             val lyricsOffset = currentSong?.song?.effectiveLyricsOffset ?: LYRICS_OFFSET_BIAS_MS
             currentLineIndex = findCurrentLineIndex(lines, position + lyricsOffset)
+            positionSampled = true
+            delay(8L)
         }
     }
 
@@ -618,26 +636,29 @@ fun OriginalLyrics(
      */
     suspend fun performSmoothPageScroll(
         targetIndex: Int,
-        duration: Int = 800,
+        duration: Int = 430,
     ) {
         if (isAnimating) return
         isAnimating = true
         try {
             val lookUpIndex = if (isLyricsProviderShown) targetIndex + 1 else targetIndex
-            val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lookUpIndex }
-            if (itemInfo != null) {
-                val viewportHeight = lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.viewportStartOffset
-                val center = lazyListState.layoutInfo.viewportStartOffset + (viewportHeight / 2)
-                val itemCenter = itemInfo.offset + itemInfo.size / 2
-                val offset = itemCenter - center
+            val layout = lazyListState.layoutInfo
+            val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            val immediate = simplifiedMotion || duration == 0
+            if (layout.visibleItemsInfo.none { it.index == lookUpIndex }) {
+                if (immediate) lazyListState.scrollToItem(lookUpIndex, -center)
+                else lazyListState.animateScrollToItem(lookUpIndex, -center)
+            }
+            val item = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lookUpIndex }
+            if (item != null) {
+                val offset = item.offset + item.size / 2 - center
                 if (kotlin.math.abs(offset) > 10) {
-                    lazyListState.animateScrollBy(
+                    if (immediate) lazyListState.scrollBy(offset.toFloat())
+                    else lazyListState.animateScrollBy(
                         value = offset.toFloat(),
                         animationSpec = tween(durationMillis = duration, easing = FastOutSlowInEasing),
                     )
                 }
-            } else {
-                lazyListState.scrollToItem(targetIndex)
             }
         } finally {
             isAnimating = false
@@ -660,8 +681,8 @@ fun OriginalLyrics(
         }
     }
 
-    LaunchedEffect(currentLineIndex, lastPreviewTime, initialScrollDone, isAutoScrollEnabled) {
-        if (!isSynced) return@LaunchedEffect
+    LaunchedEffect(currentLineIndex, lastPreviewTime, initialScrollDone, isAutoScrollEnabled, positionSampled) {
+        if (!isSynced || !positionSampled || lines.isEmpty()) return@LaunchedEffect
         if (!isAutoScrollEnabled && !isSelectionModeActive && currentLineIndex != previousLineIndex &&
             currentLineIndex >= 0 && scrollPause.canResume()
         ) {
@@ -671,9 +692,8 @@ fun OriginalLyrics(
         if (isAutoScrollEnabled) {
             if ((currentLineIndex == 0 && shouldScrollToFirstLine) || !initialScrollDone) {
                 shouldScrollToFirstLine = false
-                // Initial scroll to center the first line with medium animation (600ms)
-                val initialCenterIndex = kotlin.math.max(0, currentLineIndex)
-                performSmoothPageScroll(initialCenterIndex, 800) // Initial scroll duration
+                snapshotFlow { lazyListState.layoutInfo.totalItemsCount }.first { it > 0 }
+                performSmoothPageScroll(currentLineIndex.coerceAtLeast(0), duration = if (initialScrollDone) 430 else 0)
                 if (!isAppMinimized) {
                     initialScrollDone = true
                 }
@@ -688,7 +708,7 @@ fun OriginalLyrics(
                     if (currentLineIndex != previousLineIndex) {
                         // Calculate which line should be at the top to center the active group
                         val centerTargetIndex = currentLineIndex
-                        performSmoothPageScroll(centerTargetIndex, 800)
+                        performSmoothPageScroll(centerTargetIndex)
                     }
                 }
             }
@@ -875,6 +895,7 @@ fun OriginalLyrics(
             } else {
             LazyColumn(
                 state = lazyListState,
+                overscrollEffect = if (rubberBandScroll) null else rememberOverscrollEffect(),
                 contentPadding =
                     WindowInsets.systemBars
                         .only(WindowInsetsSides.Top)
@@ -883,7 +904,12 @@ fun OriginalLyrics(
                 modifier =
                     Modifier
                         .fadingEdge(vertical = 64.dp)
+                        .graphicsLayer {
+                            alpha = entrance.value
+                            translationY = 36.dp.toPx() * (1f - entrance.value)
+                        }
                         .trackLyricsTouch(scrollPause)
+                        .then(if (rubberBandScroll) Modifier.mikasaFolioGestures(lazyListState) else Modifier)
                         .nestedScroll(
                             remember {
                                 object : NestedScrollConnection {
@@ -921,7 +947,7 @@ fun OriginalLyrics(
                 if (isLyricsProviderShown) {
                     item {
                         Text(
-                            text = "Lyrics from ${lyricsEntity?.provider}",
+                            text = stringResource(R.string.lyrics_from_provider, lyricsEntity?.provider.orEmpty()),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                             fontWeight = FontWeight.Medium,
@@ -946,7 +972,7 @@ fun OriginalLyrics(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(FolioShape(8.dp)) // Clip for background
-                                .irideFolioCombinedClickable(
+                                .mikasaFolioCombinedClickable(
                                     enabled = true,
                                     onClick = {
                                         if (isSelectionModeActive) {
@@ -968,31 +994,8 @@ fun OriginalLyrics(
                                             // Professional seek action with smooth animation
                                             val lyricsOffset = currentSong?.song?.effectiveLyricsOffset ?: LYRICS_OFFSET_BIAS_MS
                                             playerConnection.seekTo((item.time - lyricsOffset).coerceAtLeast(0))
-                                            // Smooth slow scroll when clicking on lyrics (3 seconds)
-                                            scope.launch {
-                                                // First scroll to the clicked item without animation
-                                                lazyListState.scrollToItem(index = index)
-
-                                                // Then animate it to center position slowly
-                                                val itemInfo =
-                                                    lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-                                                if (itemInfo != null) {
-                                                    val viewportHeight =
-                                                        lazyListState.layoutInfo.viewportEndOffset -
-                                                            lazyListState.layoutInfo.viewportStartOffset
-                                                    val center =
-                                                        lazyListState.layoutInfo.viewportStartOffset + (viewportHeight / 2)
-                                                    val itemCenter = itemInfo.offset + itemInfo.size / 2
-                                                    val offset = itemCenter - center
-
-                                                    if (kotlin.math.abs(offset) > 10) {
-                                                        lazyListState.animateScrollBy(
-                                                            value = offset.toFloat(),
-                                                            animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                            isAutoScrollEnabled = true
+                                            scope.launch { performSmoothPageScroll(index) }
                                             lastPreviewTime = 0L
                                         }
                                     },
@@ -1037,7 +1040,7 @@ fun OriginalLyrics(
                                     isActiveByIndex || isActiveByTime -> 1f
                                     singleLineOnly -> 0f
                                     compactPresentation -> fullness()
-                                    else -> 0.35f
+                                    else -> 0.65f
                                 },
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
@@ -1053,7 +1056,7 @@ fun OriginalLyrics(
                         )
                         val blurRadius by animateDpAsState(
                             targetValue = when {
-                                !isSynced -> 0.dp
+                                !isSynced || (!advancedLyricsEffects && index > displayedCurrentLineIndex) -> 0.dp
                                 isActiveByIndex || isActiveByTime -> 0.dp
                                 displayedCurrentLineIndex < 0 -> 0.dp
                                 else -> when (abs(index - displayedCurrentLineIndex)) {
@@ -1160,7 +1163,7 @@ fun OriginalLyrics(
                                 if (isActiveLine) {
                                     if (item.isBackground) expressiveAccent.copy(alpha = 0.85f) else expressiveAccent
                                 } else {
-                                    expressiveAccent.copy(alpha = if (item.isBackground) 0.5f else 0.7f)
+                                    expressiveAccent.copy(alpha = if (item.isBackground) 0.7f else 0.85f)
                                 }
                             val alignment = agentTextAlign
 
@@ -1171,13 +1174,14 @@ fun OriginalLyrics(
                             val mainText = if (romanizeToggleEnabled && romanizeAsMain && isRomanizedAvailable) romanizedText else item.text
                             val subText = if (romanizeToggleEnabled && romanizeAsMain && isRomanizedAvailable) item.text else romanizedText
 
-                            val hasWordTimings = if (romanizeToggleEnabled && romanizeAsMain && isRomanizedAvailable) false else item.words?.isNotEmpty() == true
+                            val words = item.words.orEmpty()
+                            val hasWordTimings = if (romanizeToggleEnabled && romanizeAsMain && isRomanizedAvailable) false else words.isNotEmpty()
 
                             // Word-by-word animation styles
                             if (hasWordTimings && lyricsAnimationStyle == LyricsAnimationStyle.NONE) {
                                 val styledText =
                                     buildAnnotatedString {
-                                        item.words?.forEachIndexed { wordIndex, word ->
+                                        words.forEachIndexed { wordIndex, word ->
                                             val wordStartMs = (word.startTime * 1000).toLong()
                                             val wordEndMs = (word.endTime * 1000).toLong()
                                             val wordDuration = wordEndMs - wordStartMs
@@ -1228,7 +1232,7 @@ fun OriginalLyrics(
                                             withStyle(style = SpanStyle(color = wordColor, fontWeight = wordWeight)) {
                                                 append(word.text)
                                             }
-                                            if (wordIndex < item.words.size - 1) append(" ")
+                                            if (wordIndex < words.size - 1) append(" ")
                                         }
                                     }
                                 Text(
@@ -1242,7 +1246,7 @@ fun OriginalLyrics(
                             } else if (hasWordTimings && lyricsAnimationStyle == LyricsAnimationStyle.FADE) {
                                 val styledText =
                                     buildAnnotatedString {
-                                        item.words?.forEachIndexed { wordIndex, word ->
+                                        words.forEachIndexed { wordIndex, word ->
                                             val wordStartMs = (word.startTime * 1000).toLong()
                                             val wordEndMs = (word.endTime * 1000).toLong()
                                             val wordDuration = wordEndMs - wordStartMs
@@ -1306,7 +1310,7 @@ fun OriginalLyrics(
                                             withStyle(style = SpanStyle(color = wordColor, fontWeight = wordWeight, shadow = wordShadow)) {
                                                 append(word.text)
                                             }
-                                            if (wordIndex < item.words.size - 1) append(" ")
+                                            if (wordIndex < words.size - 1) append(" ")
                                         }
                                     }
                                 Text(
@@ -1320,7 +1324,7 @@ fun OriginalLyrics(
                             } else if (hasWordTimings && lyricsAnimationStyle == LyricsAnimationStyle.GLOW) {
                                 val styledText =
                                     buildAnnotatedString {
-                                        item.words?.forEachIndexed { wordIndex, word ->
+                                        words.forEachIndexed { wordIndex, word ->
                                             val wordStartMs = (word.startTime * 1000).toLong()
                                             val wordEndMs = (word.endTime * 1000).toLong()
                                             val wordDuration = wordEndMs - wordStartMs
@@ -1380,7 +1384,7 @@ fun OriginalLyrics(
                                             withStyle(style = SpanStyle(color = wordColor, fontWeight = wordWeight, shadow = wordShadow)) {
                                                 append(word.text)
                                             }
-                                            if (wordIndex < item.words.size - 1) append(" ")
+                                            if (wordIndex < words.size - 1) append(" ")
                                         }
                                     }
                                 Text(
@@ -1394,7 +1398,7 @@ fun OriginalLyrics(
                             } else if (hasWordTimings && lyricsAnimationStyle == LyricsAnimationStyle.SLIDE) {
                                 val styledText =
                                     buildAnnotatedString {
-                                        item.words?.forEachIndexed { wordIndex, word ->
+                                        words.forEachIndexed { wordIndex, word ->
                                             val wordStartMs = (word.startTime * 1000).toLong()
                                             val wordEndMs = (word.endTime * 1000).toLong()
                                             val wordDuration = wordEndMs - wordStartMs
@@ -1466,7 +1470,7 @@ fun OriginalLyrics(
                                                     append(word.text)
                                                 }
                                             }
-                                            if (wordIndex < item.words.size - 1) append(" ")
+                                            if (wordIndex < words.size - 1) append(" ")
                                         }
                                     }
                                 Text(
@@ -1484,7 +1488,7 @@ fun OriginalLyrics(
                             } else if (hasWordTimings && lyricsAnimationStyle == LyricsAnimationStyle.KARAOKE) {
                                 val styledText =
                                     buildAnnotatedString {
-                                        item.words?.forEachIndexed { wordIndex, word ->
+                                        words.forEachIndexed { wordIndex, word ->
                                             val wordStartMs = (word.startTime * 1000).toLong()
                                             val wordEndMs = (word.endTime * 1000).toLong()
                                             val wordDuration = wordEndMs - wordStartMs
@@ -1558,7 +1562,7 @@ fun OriginalLyrics(
                                                     append(word.text)
                                                 }
                                             }
-                                            if (wordIndex < item.words.size - 1) append(" ")
+                                            if (wordIndex < words.size - 1) append(" ")
                                         }
                                     }
                                 Text(
@@ -1576,7 +1580,7 @@ fun OriginalLyrics(
                             } else if (hasWordTimings && lyricsAnimationStyle == LyricsAnimationStyle.APPLE) {
                                 val styledText =
                                     buildAnnotatedString {
-                                        item.words?.forEachIndexed { wordIndex, word ->
+                                        words.forEachIndexed { wordIndex, word ->
                                             val wordStartMs = (word.startTime * 1000).toLong()
                                             val wordEndMs = (word.endTime * 1000).toLong()
                                             val wordDuration = wordEndMs - wordStartMs
@@ -1644,7 +1648,7 @@ fun OriginalLyrics(
                                             withStyle(style = SpanStyle(color = wordColor, fontWeight = wordWeight, shadow = wordShadow)) {
                                                 append(word.text)
                                             }
-                                            if (wordIndex < item.words.size - 1) append(" ")
+                                            if (wordIndex < words.size - 1) append(" ")
                                         }
                                     }
                                 Text(
@@ -1834,7 +1838,7 @@ fun OriginalLyrics(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                IrideFolioPrimaryButton(onClick = {
+                MikasaFolioPrimaryButton(onClick = {
                     scope.launch {
                         performSmoothPageScroll(currentLineIndex, 800)
                     }
@@ -1859,7 +1863,7 @@ fun OriginalLyrics(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IrideFolioPrimaryButton(
+                    MikasaFolioPrimaryButton(
                         onClick = {
                             isSelectionModeActive = false
                             selectedIndices.clear()
@@ -1871,7 +1875,7 @@ fun OriginalLyrics(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    IrideFolioFrostedButton(
+                    MikasaFolioFrostedButton(
                         onClick = {
                             if (selectedIndices.isNotEmpty()) {
                                 val sortedIndices = selectedIndices.sorted()
@@ -1908,7 +1912,10 @@ fun OriginalLyrics(
         }
 
         if (showProgressDialog) {
-            IrideFolioDialog(onDismissRequest = { /* Don't dismiss */ }) {
+            MikasaFolioDialog(
+                onDismissRequest = { /* Don't dismiss */ },
+                backGestureEnabled = false,
+            ) {
                 Card( // Use Card for better styling
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1916,7 +1923,7 @@ fun OriginalLyrics(
                 ) {
                     Box(modifier = Modifier.padding(32.dp)) {
                         Text(
-                            text = "Generating image..." + "\n" + "Please wait",
+                            text = stringResource(R.string.generating_image_please_wait),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -1981,13 +1988,13 @@ fun OriginalLyrics(
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                            context.startActivity(Intent.createChooser(shareIntent, "Share lyrics"))
+                            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share_lyrics)))
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to share lyrics image")
                             Toast
                                 .makeText(
                                     context,
-                                    "Failed to create image: ${e.message}",
+                                    context.getString(R.string.failed_to_create_image, e.message.orEmpty()),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                         } finally {

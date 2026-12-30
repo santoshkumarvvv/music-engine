@@ -1,4 +1,3 @@
-/** Mikasa Design System Tokens */
 package com.mikasa.music.ui.theme
 
 import androidx.compose.animation.core.Spring

@@ -1,11 +1,10 @@
 package com.mikasa.music.ui.screens.settings.integrations
 
-import com.mikasa.music.ui.component.IrideFolioAlertDialog
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioAlertDialog
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
-import android.widget.Toast
-import androidx.compose.foundation.background
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,25 +48,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.iride.lastfm.LastFM
 import com.mikasa.music.BuildConfig
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.EnableLastFMScrobblingKey
 import com.mikasa.music.constants.LastFMSessionKey
 import com.mikasa.music.constants.LastFMUseNowPlaying
 import com.mikasa.music.constants.LastFMUseSendLikes
 import com.mikasa.music.constants.LastFMUsernameKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.constants.ScrobbleDelayPercentKey
 import com.mikasa.music.constants.ScrobbleDelaySecondsKey
 import com.mikasa.music.constants.ScrobbleMinSongDurationKey
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
@@ -76,14 +69,11 @@ import com.mikasa.music.ui.component.IrideSlider
 import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.utils.makeTimeString
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.utils.reportException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -144,7 +134,7 @@ fun LastFMSettings(navController: NavController) {
         var tempUsername by rememberSaveable { mutableStateOf("") }
         var tempPassword by rememberSaveable { mutableStateOf("") }
 
-        IrideFolioAlertDialog(
+        MikasaFolioAlertDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false),
             onDismissRequest = {
                 if (!isLoggingIn) {
@@ -207,11 +197,11 @@ fun LastFMSettings(navController: NavController) {
                 }
             },
             confirmButton = {
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         if (tempUsername.isBlank() || tempPassword.isBlank()) {
-                            loginError = "Please enter both username and password"
-                            return@IrideFolioPrimaryButton
+                            loginError = context.getString(R.string.lastfm_login_fields_required)
+                            return@MikasaFolioPrimaryButton
                         }
 
                         isLoggingIn = true
@@ -238,19 +228,19 @@ fun LastFMSettings(navController: NavController) {
                                                 when (exception) {
                                                     is LastFM.LastFmException -> {
                                                         when (exception.code) {
-                                                            4 -> "Invalid username or password"
-                                                            6 -> "Invalid parameters"
-                                                            9 -> "Invalid session key"
-                                                            10 -> "Invalid API key"
-                                                            13 -> "Invalid method signature"
-                                                            14 -> "Unauthorized token"
-                                                            15 -> "Service temporarily unavailable"
+                                                            4 -> context.getString(R.string.lastfm_login_invalid_credentials)
+                                                            6 -> context.getString(R.string.lastfm_invalid_parameters)
+                                                            9 -> context.getString(R.string.lastfm_invalid_session)
+                                                            10 -> context.getString(R.string.lastfm_invalid_api_key)
+                                                            13 -> context.getString(R.string.lastfm_invalid_signature)
+                                                            14 -> context.getString(R.string.lastfm_unauthorized_token)
+                                                            15 -> context.getString(R.string.lastfm_service_unavailable)
                                                             else ->
-                                                                "Login failed: ${exception.message}"
+                                                                context.getString(R.string.lastfm_login_failed_details, exception.message.orEmpty())
                                                         }
                                                     }
                                                     else ->
-                                                        "Network error. Please check your connection."
+                                                        context.getString(R.string.lastfm_connection_error)
                                                 }
                                         }
                                         reportException(exception)
@@ -258,7 +248,7 @@ fun LastFMSettings(navController: NavController) {
                             } catch (e: Exception) {
                                 coroutineScope.launch(Dispatchers.Main) {
                                     isLoggingIn = false
-                                    loginError = "Unexpected error occurred"
+                                    loginError = context.getString(R.string.error_unknown)
                                 }
                                 reportException(e)
                             }
@@ -270,7 +260,7 @@ fun LastFMSettings(navController: NavController) {
                 }
             },
             dismissButton = {
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = {
                         if (!isLoggingIn) {
                             showLoginDialog = false
@@ -286,34 +276,12 @@ fun LastFMSettings(navController: NavController) {
     }
 
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.lastfm_integration),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -337,7 +305,7 @@ fun LastFMSettings(navController: NavController) {
                                 },
                                 trailingContent = {
                                     if (isLoggedIn) {
-                                        IrideFolioSecondaryButton(
+                                        MikasaFolioSecondaryButton(
                                             onClick = {
                                                 lastfmSession = ""
                                                 lastfmUsername = ""
@@ -346,7 +314,7 @@ fun LastFMSettings(navController: NavController) {
                                             Text(stringResource(R.string.action_logout))
                                         }
                                     } else {
-                                        IrideFolioSecondaryButton(
+                                        MikasaFolioSecondaryButton(
                                             onClick = {
                                                 if (BuildConfig.LASTFM_API_KEY.isBlank()) {
                                                     Toast.makeText(
@@ -450,7 +418,7 @@ fun LastFMSettings(navController: NavController) {
                                     )
                                 },
                                 enabled = isLoggedIn,
-                                icon = painterResource(androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
+                                icon = painterResource(androidx.media3.session.androidx.media3.session.R.drawable.media3_icon_thumb_up_unfilled),
                             ),
                         ),
                 )
@@ -466,7 +434,7 @@ fun LastFMSettings(navController: NavController) {
                             showMinTrackDurationDialog = false
                         },
                         buttons = {
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = {
                                     tempMinTrackDuration = LastFM.DEFAULT_SCROBBLE_MIN_SONG_DURATION
                                 }
@@ -476,7 +444,7 @@ fun LastFMSettings(navController: NavController) {
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = {
                                     tempMinTrackDuration = minTrackDuration
                                     showMinTrackDurationDialog = false
@@ -484,7 +452,7 @@ fun LastFMSettings(navController: NavController) {
                             ) {
                                 Text(stringResource(android.R.string.cancel))
                             }
-                            IrideFolioPrimaryButton(
+                            MikasaFolioPrimaryButton(
                                 onClick = {
                                     onMinTrackDurationChange(tempMinTrackDuration)
                                     showMinTrackDurationDialog = false
@@ -533,7 +501,7 @@ fun LastFMSettings(navController: NavController) {
                             showScrobbleDelayPercentDialog = false
                         },
                         buttons = {
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = {
                                     tempScrobbleDelayPercent = LastFM.DEFAULT_SCROBBLE_DELAY_PERCENT
                                 }
@@ -543,7 +511,7 @@ fun LastFMSettings(navController: NavController) {
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = {
                                     tempScrobbleDelayPercent = scrobbleDelayPercent
                                     showScrobbleDelayPercentDialog = false
@@ -551,7 +519,7 @@ fun LastFMSettings(navController: NavController) {
                             ) {
                                 Text(stringResource(android.R.string.cancel))
                             }
-                            IrideFolioPrimaryButton(
+                            MikasaFolioPrimaryButton(
                                 onClick = {
                                     onScrobbleDelayPercentChange(tempScrobbleDelayPercent)
                                     showScrobbleDelayPercentDialog = false
@@ -604,7 +572,7 @@ fun LastFMSettings(navController: NavController) {
                             showScrobbleDelaySecondsDialog = false
                         },
                         buttons = {
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = {
                                     tempScrobbleDelaySeconds = LastFM.DEFAULT_SCROBBLE_DELAY_SECONDS
                                 }
@@ -614,7 +582,7 @@ fun LastFMSettings(navController: NavController) {
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = {
                                     tempScrobbleDelaySeconds = scrobbleDelaySeconds
                                     showScrobbleDelaySecondsDialog = false
@@ -622,7 +590,7 @@ fun LastFMSettings(navController: NavController) {
                             ) {
                                 Text(stringResource(android.R.string.cancel))
                             }
-                            IrideFolioPrimaryButton(
+                            MikasaFolioPrimaryButton(
                                 onClick = {
                                     onScrobbleDelaySecondsChange(tempScrobbleDelaySeconds)
                                     showScrobbleDelaySecondsDialog = false

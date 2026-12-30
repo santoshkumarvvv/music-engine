@@ -83,6 +83,61 @@ class MusicDatabase(
             }
         }
 
+
+    val speedDialRepository by lazy {
+        com.mikasa.music.shared.logic.SpeedDialRepository(delegate.speedDialDao)
+    }
+
+    val searchHistoryRepository by lazy {
+        com.mikasa.music.shared.logic.SearchHistoryRepository(delegate.dao)
+    }
+
+    suspend fun createDraftPlaylist(
+        playlist: PlaylistEntity,
+        tracks: List<com.mikasa.music.repository.TrackWriteInput>,
+    ) = withTransaction {
+        insert(playlist)
+        tracks.distinctBy { it.song.id }.forEachIndexed { index, track ->
+            if (getSongByIdBlocking(track.song.id) == null) {
+                insert(track.song)
+            }
+            track.artists.forEachIndexed { aIndex, artist ->
+                if (getArtistById(artist.id) == null) {
+                    insert(ArtistEntity(id = artist.id, name = artist.name))
+                }
+                insert(com.mikasa.music.db.entities.SongArtistMap(songId = track.song.id, artistId = artist.id, position = aIndex))
+            }
+            insert(PlaylistSongMap(playlistId = playlist.id, songId = track.song.id, position = index))
+        }
+    }
+
+    suspend fun appendDraftPlaylist(
+        playlist: PlaylistEntity,
+        tracks: List<com.mikasa.music.repository.TrackWriteInput>,
+    ): List<String> = withTransaction {
+        val existingMaps = playlistSongMaps(playlist.id, 0)
+        val existingIds = existingMaps.mapTo(mutableSetOf()) { it.songId }
+        var position = (existingMaps.maxOfOrNull { it.position } ?: -1) + 1
+        val pending = tracks.distinctBy { it.song.id }.filterNot { it.song.id in existingIds }
+        pending.forEach { track ->
+            if (getSongByIdBlocking(track.song.id) == null) {
+                insert(track.song)
+            }
+            track.artists.forEachIndexed { aIndex, artist ->
+                if (getArtistById(artist.id) == null) {
+                    insert(ArtistEntity(id = artist.id, name = artist.name))
+                }
+                insert(com.mikasa.music.db.entities.SongArtistMap(songId = track.song.id, artistId = artist.id, position = aIndex))
+            }
+            insert(PlaylistSongMap(playlistId = playlist.id, songId = track.song.id, position = position++))
+        }
+        if (pending.isNotEmpty()) {
+            updatePlaylistLastUpdated(playlist.id)
+            if (playlist.browseId != null) pausePlaylistAutoSync(playlist.id)
+        }
+        pending.map { it.song.id }
+    }
+
     fun close() = delegate.close()
 }
 

@@ -1,7 +1,7 @@
-/** Mikasa Design System Shapes */
 package com.mikasa.music.ui.theme
 
 import androidx.compose.material3.Shapes
+import com.mikasa.music.ui.theme.IrideDesignTokens
 
 object IrideShapes {
     val Controls = FolioShape(IrideDesignTokens.ControlsCornerRadius)

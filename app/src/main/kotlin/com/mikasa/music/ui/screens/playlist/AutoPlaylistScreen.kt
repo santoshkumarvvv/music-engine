@@ -1,19 +1,22 @@
 package com.mikasa.music.ui.screens.playlist
 
+import com.mikasa.music.navigation.AppRoutes
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.LibrarySyncMessage
+import com.mikasa.music.ui.component.TrackAssociationPlaceholder
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import android.net.Uri
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import androidx.compose.foundation.clickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -33,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
@@ -54,20 +56,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachReversed
-import androidx.compose.ui.util.fastSumBy
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
@@ -79,118 +74,102 @@ import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalListenTogetherManager
 import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.LocalPlayerConnection
+import com.mikasa.music.LocalSyncUtils
 import com.mikasa.music.R
 import com.mikasa.music.ui.component.gestureNavigationEnabled
-import com.mikasa.music.constants.AlbumTopGradientKey
 import com.mikasa.music.constants.AutoPlaylistSongSortDescendingKey
 import com.mikasa.music.constants.AutoPlaylistSongSortType
 import com.mikasa.music.constants.AutoPlaylistSongSortTypeKey
 import com.mikasa.music.constants.HideExplicitKey
-import com.mikasa.music.constants.LibraryViewType
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
+import com.mikasa.music.constants.CONTENT_TYPE_SONG
 import com.mikasa.music.constants.YtmSyncKey
 import com.mikasa.music.db.entities.Song
 import com.mikasa.music.extensions.toMediaItem
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.playback.ExoDownloadService
 import com.mikasa.music.playback.queues.ListQueue
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.EmptyPlaceholder
-import com.mikasa.music.ui.component.GenrePillsRow
-import com.mikasa.music.ui.component.GenreSongInfo
-import com.mikasa.music.ui.component.IrideGeneratedPlaylistHeader
+import com.mikasa.music.ui.component.GlassPlaylistCover
+import com.mikasa.music.ui.component.playlistExpansionTarget
+import com.mikasa.music.ui.theme.CollectionArtworkShape
 import com.mikasa.music.ui.component.IconButton
-import com.mikasa.music.ui.component.IrideCollectionTitle
-import com.mikasa.music.ui.component.IrideFolioMenuAction
-import com.mikasa.music.ui.component.IrideCollectionPageLayout
-import com.mikasa.music.ui.component.IridePlaylistControlPanel
-import com.mikasa.music.ui.component.IrideFolioCollectionSearchBox
-import com.mikasa.music.ui.component.LibrarySortRow
+import com.mikasa.music.ui.component.MikasaFolioMenuAction
+import com.mikasa.music.ui.component.LibraryFooterCount
+import com.mikasa.music.ui.component.PlaylistPageCapabilities
+import com.mikasa.music.ui.component.playlistPageSections
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.SelectionIndicator
 import com.mikasa.music.ui.component.SongListItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.ui.component.rememberGenreFilter
 import com.mikasa.music.ui.menu.AutoPlaylistMenu
 import com.mikasa.music.ui.menu.SelectionSongMenu
 import com.mikasa.music.ui.menu.SongMenu
-import com.mikasa.music.ui.theme.strokeCard
-import com.mikasa.music.ui.utils.IrideMotion
 import com.mikasa.music.ui.utils.backToMain
-import com.mikasa.music.ui.utils.irideEnterScale
 import com.mikasa.music.ui.utils.isScrollingUp
 import com.mikasa.music.ui.utils.prefetchThumbnails
-import com.mikasa.music.ui.utils.rememberEnterProgress
-import com.mikasa.music.utils.makeTimeString
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.AutoPlaylistViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.Collator
+import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AutoPlaylistScreen(
     navController: NavController,
+    isOffline: Boolean = false,
     viewModel: AutoPlaylistViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val listenTogetherManager = LocalListenTogetherManager.current
+    val syncUtils = LocalSyncUtils.current
+    val accountFavorites = syncUtils.accountFavorites
+    val youtubeSync by syncUtils.syncState.collectAsState()
     val isListenTogetherGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
     val uploadUnsupportedFormatStr = stringResource(R.string.upload_unsupported_format)
-    val uploadFileTooLargeStr = stringResource(R.string.upload_file_too_large)
+    val uploadFileTooLargeStr = stringResource(R.string.storage_upload_limit)
     val uploadFailedStr = stringResource(R.string.upload_failed)
     val uploadCompleteStr = stringResource(R.string.upload_complete)
-    val focusManager = LocalFocusManager.current
-    val playerConnection = LocalPlayerConnection.current ?: return
-    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
-    val queueTitle by playerConnection.queueTitle.collectAsState()
+    val playerConnection = LocalPlayerConnection.current
+    val isPlaying = playerConnection?.isEffectivelyPlaying?.collectAsState()?.value == true
+    val mediaMetadata = playerConnection?.mediaMetadata?.collectAsState()?.value
+    val queueTitle = playerConnection?.queueTitle?.collectAsState()?.value
     val playlist =
         when (viewModel.playlist) {
+            "all_tracks" -> stringResource(if (isOffline) R.string.downloaded_songs else R.string.all_tracks)
+            "local_songs" -> stringResource(R.string.local_songs)
             "liked" -> stringResource(R.string.starred)
+            "downloaded" -> stringResource(R.string.downloaded_songs)
             "uploaded" -> stringResource(R.string.uploaded_playlist)
             "starred" -> stringResource(R.string.starred)
             else -> stringResource(R.string.offline)
         }
 
     val songs by viewModel.likedSongs.collectAsState(null)
-    val albumTopGradientEnabled by rememberPreference(AlbumTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playlistGradientMediaMetadata =
-        remember(viewModel.playlist, songs?.firstOrNull()?.song?.thumbnailUrl) {
-            songs?.firstOrNull()?.let {
-                MediaMetadata(
-                    id = viewModel.playlist,
-                    title = it.song.title,
-                    artists = emptyList(),
-                    duration = 0,
-                    thumbnailUrl = it.song.thumbnailUrl,
-                )
-            }
-        }
+    val unmatchedSpotify by viewModel.unmatchedSpotifyLikes.collectAsState(emptyList())
+    val accountSyncStatus by viewModel.accountSyncStatus.collectAsState()
+    val online by viewModel.online.collectAsState()
+    val favoritesSyncing = viewModel.playlist in setOf("liked", "starred") &&
+        (accountSyncStatus.syncing || youtubeSync.likedSongs == com.mikasa.music.utils.SyncStatus.Syncing)
 
-    var isSearching by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf(TextFieldValue()) }
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
+    val playlistSongCount by viewModel.playlistSongCount.collectAsState()
+    val favoriteCoverThumbnails by viewModel.favoriteCoverThumbnails.collectAsState()
+    val search = rememberPlaylistSearch()
+    val isSearching = search.active
+    val query = search.query
+    val createPlaylist = rememberCreatePlaylistAction(navController)
 
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
 
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
-    val likeLength =
-        remember(songs) {
-            songs?.fastSumBy { it.song.duration } ?: 0
-        }
+    val likeLength by viewModel.playlistDuration.collectAsState()
 
     val playlistId = viewModel.playlist
     val playlistType =
@@ -222,10 +201,7 @@ fun AutoPlaylistScreen(
 
     if (isSearching) {
         BackHandler {
-            isSearching = false
-            query = TextFieldValue()
-            focusManager.clearFocus()
-            keyboardController?.hide()
+            search.close()
         }
     } else if (inSelectMode) {
         BackHandler(onBack = onExitSelectionMode)
@@ -245,6 +221,7 @@ fun AutoPlaylistScreen(
     }
 
     val scope = rememberCoroutineScope()
+    var isPlaylistPlaybackPending by remember(playlistId) { mutableStateOf(false) }
 
     var showUploadDialog by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableFloatStateOf(0f) }
@@ -397,11 +374,11 @@ fun AutoPlaylistScreen(
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showRemoveDownloadDialog = false
                         songs!!.forEach { song ->
@@ -437,7 +414,7 @@ fun AutoPlaylistScreen(
             },
             title = { Text(stringResource(R.string.uploading)) },
             buttons = {
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = {
                         if (isUploading) {
                             uploadJob?.cancel()
@@ -468,28 +445,67 @@ fun AutoPlaylistScreen(
         }
     }
 
-    val genreFilter =
-        rememberGenreFilter(
-            remember(songs) {
-                songs?.map { GenreSongInfo(it.id, it.song.title, it.artists.firstOrNull()?.name) }
-                    ?: emptyList()
-            },
-            cacheKey = "auto_${viewModel.playlist}",
-        )
-
-    val filteredSongs =
-        remember(songs, query, genreFilter.selectedGenre, genreFilter.genreBySongId) {
-            val base =
-                if (query.text.isEmpty()) {
-                    songs ?: emptyList()
-                } else {
-                    songs?.filter { song ->
-                        song.song.title.contains(query.text, true) ||
-                            song.artists.any { it.name.contains(query.text, true) }
-                    } ?: emptyList()
+    val favoriteGroups = if (unmatchedSpotify.isNotEmpty()) {
+        accountFavorites.favoriteGroups.collectAsState(emptyList()).value
+    } else emptyList()
+    var filteredSongs by remember(playlistId) { mutableStateOf(emptyList<Song>()) }
+    LaunchedEffect(songs, query.text) {
+        val sourceSongs = songs.orEmpty()
+        val queryText = query.text
+        filteredSongs = withContext(Dispatchers.Default) {
+            sourceSongs.asSequence()
+                .filter { song ->
+                    queryText.isEmpty() || song.song.title.contains(queryText, true) ||
+                        song.artists.any { it.name.contains(queryText, true) }
                 }
-            base.filter { genreFilter.matches(it.id) }
+                .toList()
         }
+    }
+
+    val unmatchedByUri = remember(unmatchedSpotify, query.text) {
+        unmatchedSpotify.filter {
+            query.text.isBlank() || it.title.orEmpty().contains(query.text, ignoreCase = true) ||
+                it.artist.orEmpty().contains(query.text, ignoreCase = true)
+        }.associateBy { it.uri }
+    }
+    val songIndexes = remember(filteredSongs, unmatchedByUri.isEmpty()) {
+        if (unmatchedByUri.isEmpty()) emptyMap()
+        else filteredSongs.indices.associateBy { filteredSongs[it].id }
+    }
+    val rowKeys = remember(filteredSongs, unmatchedByUri, favoriteGroups, sortType, sortDescending) {
+        if (unmatchedByUri.isEmpty() || favoriteGroups.isEmpty()) {
+            filteredSongs.map { it.id } + unmatchedByUri.keys
+        } else {
+            val songsById = filteredSongs.associateBy(Song::id)
+            val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+            val direction = if (sortDescending) -1 else 1
+            val visible = favoriteGroups.flatten()
+                .filter { it in songsById || it in unmatchedByUri }
+                .distinct()
+            when (sortType) {
+                AutoPlaylistSongSortType.CREATE_DATE -> if (sortDescending) visible else visible.asReversed()
+                AutoPlaylistSongSortType.NAME -> visible.sortedWith { left, right ->
+                    direction * collator.compare(
+                        songsById[left]?.song?.title ?: unmatchedByUri[left]?.title.orEmpty(),
+                        songsById[right]?.song?.title ?: unmatchedByUri[right]?.title.orEmpty(),
+                    )
+                }
+                AutoPlaylistSongSortType.ARTIST -> visible.sortedWith { left, right ->
+                    direction * collator.compare(
+                        songsById[left]?.orderedArtists?.joinToString("") { it.name }
+                            ?: unmatchedByUri[left]?.artist.orEmpty(),
+                        songsById[right]?.orderedArtists?.joinToString("") { it.name }
+                            ?: unmatchedByUri[right]?.artist.orEmpty(),
+                    )
+                }
+                AutoPlaylistSongSortType.PLAY_TIME -> visible.sortedWith { left, right ->
+                    val leftTime = songsById[left]?.song?.totalPlayTime ?: 0L
+                    val rightTime = songsById[right]?.song?.totalPlayTime ?: 0L
+                    direction * leftTime.compareTo(rightTime)
+                }
+            }
+        }
+    }
 
     LaunchedEffect(filteredSongs) {
         selection.fastForEachReversed { songId ->
@@ -506,72 +522,58 @@ fun AutoPlaylistScreen(
     }
 
     LaunchedEffect(filteredSongs) {
-        prefetchThumbnails(context, filteredSongs.map { it.song.thumbnailUrl })
+        prefetchThumbnails(
+            context,
+            filteredSongs.asSequence().take(20).map { it.song.thumbnailUrl }.toList(),
+        )
     }
 
     val state = rememberLazyListState()
 
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val pullRefreshState = rememberPullToRefreshState()
-    val canRefresh = playlistType == PlaylistType.LIKE || playlistType == PlaylistType.UPLOADED
+    val canRefresh = playlistType == PlaylistType.LIKE || playlistType == PlaylistType.UPLOADED ||
+        (playlistType == PlaylistType.STARRED && !isOffline)
 
-    val onTopBarShuffleClick: () -> Unit = {
-        playerConnection.playQueue(
-            ListQueue(
-                sourceRoute = "auto_playlist/$playlistId",
-                title = playlist,
-                items = songs.orEmpty().shuffled().map { it.toMediaItem() },
+    fun queuePlaylist(shuffle: Boolean) {
+        if (playerConnection == null) return
+        fun playSongs(playlistSongs: List<Song>) {
+            if (playlistSongs.isEmpty()) return
+            playerConnection.playQueue(
+                ListQueue(
+                    sourceRoute = AppRoutes.autoPlaylist(playlistId, offline = isOffline),
+                    title = playlist,
+                    items = (if (shuffle) playlistSongs.shuffled() else playlistSongs)
+                        .map { it.toMediaItem() },
+                )
             )
-        )
+        }
+
+        val currentSongs = songs
+        if (currentSongs != null) {
+            playSongs(currentSongs)
+        } else if (!isPlaylistPlaybackPending) {
+            isPlaylistPlaybackPending = true
+            scope.launch {
+                try {
+                    playSongs(viewModel.likedSongs.first { it != null }.orEmpty())
+                } finally {
+                    isPlaylistPlaybackPending = false
+                }
+            }
+        }
     }
+
+    val onTopBarShuffleClick: () -> Unit = { queuePlaylist(shuffle = true) }
     val isThisPlaylistQueueLoaded = queueTitle == playlist
     val isThisPlaylistPlaying = isPlaying && isThisPlaylistQueueLoaded
     val onTopBarPlaylistPlayClick: () -> Unit = {
         if (isThisPlaylistQueueLoaded) {
-            playerConnection.togglePlayPause()
+            playerConnection?.togglePlayPause()
         } else {
-            playerConnection.playQueue(
-                ListQueue(
-                    sourceRoute = "auto_playlist/$playlistId",
-                    title = playlist,
-                    items = songs.orEmpty().map { it.toMediaItem() },
-                )
-            )
+            queuePlaylist(shuffle = false)
         }
     }
-    val onTopBarPlaylistDownloadClick: () -> Unit = {
-        when (downloadState) {
-            Download.STATE_COMPLETED -> showRemoveDownloadDialog = true
-            Download.STATE_DOWNLOADING,
-            Download.STATE_QUEUED -> {
-                songs?.forEach { song ->
-                    DownloadService.sendRemoveDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        song.song.id,
-                        false,
-                    )
-                }
-            }
-            else -> {
-                songs?.forEach { song ->
-                    val downloadRequest =
-                        DownloadRequest.Builder(song.song.id, song.song.id.toUri())
-                            .setCustomCacheKey(song.song.id)
-                            .setData(song.song.title.toByteArray())
-                            .build()
-                    DownloadService.sendAddDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        downloadRequest,
-                        false,
-                    )
-                }
-            }
-        }
-    }
-    val controlPanelProgress =
-        rememberEnterProgress(play = true, durationMillis = IrideMotion.Medium)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -595,10 +597,7 @@ fun AutoPlaylistScreen(
                     onClick = {
                         when {
                             isSearching -> {
-                                isSearching = false
-                                query = TextFieldValue()
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
+                                search.close()
                             }
 
                             inSelectMode -> {
@@ -651,14 +650,7 @@ fun AutoPlaylistScreen(
                 when (downloadState) {
                     Download.STATE_COMPLETED -> showRemoveDownloadDialog = true
                     Download.STATE_DOWNLOADING, Download.STATE_QUEUED -> {
-                        songs?.forEach { song ->
-                            DownloadService.sendRemoveDownload(
-                                context,
-                                ExoDownloadService::class.java,
-                                song.song.id,
-                                false,
-                            )
-                        }
+                        downloadUtil.cancelPendingDownloads(songs.orEmpty().map { it.song.id })
                     }
                     else -> {
                         songs?.forEach { song ->
@@ -677,21 +669,73 @@ fun AutoPlaylistScreen(
                     }
                 }
             }
+            val playlistSortOptions =
+                listOf(
+                    AutoPlaylistSongSortType.CREATE_DATE to stringResource(
+                        if (playlistId == "liked" || playlistId == "starred") R.string.sort_by_like_date
+                        else R.string.sort_by_create_date,
+                    ),
+                    AutoPlaylistSongSortType.NAME to stringResource(R.string.sort_by_name),
+                    AutoPlaylistSongSortType.ARTIST to stringResource(R.string.sort_by_artist),
+                    AutoPlaylistSongSortType.PLAY_TIME to stringResource(R.string.sort_by_play_time),
+                )
+            val playlistSortActions = playlistSortOptions.map { (type, label) ->
+                MikasaFolioMenuAction(
+                    label = label,
+                    selected = type == sortType,
+                    onClick = {
+                        onSortTypeChange(type)
+                        if (type == AutoPlaylistSongSortType.CREATE_DATE && (playlistId == "liked" || playlistId == "starred")) {
+                            onSortDescendingChange(true)
+                        }
+                    },
+                )
+            } + listOf(
+                MikasaFolioMenuAction(
+                    label = stringResource(R.string.sort_ascending),
+                    selected = !sortDescending,
+                    onClick = { onSortDescendingChange(false) },
+                ),
+                MikasaFolioMenuAction(
+                    label = stringResource(R.string.sort_descending),
+                    selected = sortDescending,
+                    onClick = { onSortDescendingChange(true) },
+                ),
+            )
+            val imageMenuActions = com.mikasa.music.ui.component.playlistImageHeaderActions(viewModel.playlist)
             val playlistMenuSections =
                 if (isSearching || inSelectMode) emptyList()
                 else {
-                    listOf(
+                    listOfNotNull(
                         listOfNotNull(
+                            createPlaylist,
                             if (isListenTogetherGuest) null
-                            else IrideFolioMenuAction(
+                            else MikasaFolioMenuAction(
                                 label = stringResource(R.string.add_to_queue),
                                 icon = R.drawable.queue_music,
                                 onClick = {
-                                    playerConnection.addToQueue(songs.orEmpty().map { it.toMediaItem() })
+                                    playerConnection?.addToQueue(songs.orEmpty().map { it.toMediaItem() })
                                 },
                             ),
                             if (songs.isNullOrEmpty()) null
-                            else IrideFolioMenuAction(
+                            else MikasaFolioMenuAction(
+                                label = stringResource(
+                                    when (downloadState) {
+                                        Download.STATE_COMPLETED -> R.string.remove_download
+                                        Download.STATE_DOWNLOADING,
+                                        Download.STATE_QUEUED -> R.string.folio_cancel_download
+                                        else -> R.string.action_download
+                                    },
+                                ),
+                                icon = if (downloadState == Download.STATE_COMPLETED) {
+                                    R.drawable.track_downloaded
+                                } else {
+                                    R.drawable.track_download
+                                },
+                                onClick = onDownloadPlaylist,
+                            ),
+                            if (songs.isNullOrEmpty()) null
+                            else MikasaFolioMenuAction(
                                 label = stringResource(R.string.export_playlist),
                                 icon = R.drawable.share,
                                 onClick = {
@@ -708,25 +752,28 @@ fun AutoPlaylistScreen(
                                     }
                                 },
                             ),
-                        ),
-                        emptyList(),
+                        ).takeIf { it.isNotEmpty() },
+                        playlistSortActions.takeIf { it.isNotEmpty() },
                     )
                 }
-            IrideCollectionPageLayout(
-                mediaMetadata = playlistGradientMediaMetadata,
-                playerBackground = playerBackgroundStyle,
-                gradientEnabled = albumTopGradientEnabled,
+            val coverThumbnails = remember(playlistId, favoriteCoverThumbnails, songs) {
+                if (playlistId == "liked" || playlistId == "starred") {
+                    favoriteCoverThumbnails.orEmpty().distinct().take(4)
+                } else {
+                    songs.orEmpty().asSequence().mapNotNull { it.song.thumbnailUrl }.distinct().take(4).toList()
+                }
+            }
+            PlaylistDetailLayout(
+                playlistId = playlistId,
+                thumbnails = coverThumbnails,
+                search = search,
                 title = playlist,
                 state = state,
-                showTopBar = true,
-                showPageTitle = false,
-                bottomPadding =
-                    LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
-                navigationIcon = if (gestureNavigationEnabled() && !(inSelectMode || isSearching)) null else topBarNavigationIcon,
+                navigationIcon = if (gestureNavigationEnabled() && !inSelectMode) null else topBarNavigationIcon,
                 actions = {
                     topBarActions()
                 },
-                menuSections = playlistMenuSections,
+                menuSections = if (isSearching || inSelectMode) playlistMenuSections else playlistMenuSections + listOf(imageMenuActions),
                 topBarContent =
                     if (inSelectMode)
                         ({
@@ -744,139 +791,175 @@ fun AutoPlaylistScreen(
                         })
                     else null,
             ) {
-                if (songs != null) {
-                    if (songs!!.isEmpty()) {
-                        item(key = "empty_playlist_title") {
-                            AutoPlaylistHeader(
-                                name = playlist,
-                                songs = songs.orEmpty(),
-                                likeLength = likeLength,
-                                playlistType = playlistType,
-                            )
-                        }
+                val playlistIsEmpty = songs?.isEmpty() == true && unmatchedSpotify.isEmpty()
+                playlistPageSections(
+                    capabilities = PlaylistPageCapabilities(
+                        showHeader = !isSearching,
+                        showPlaybackControls = isSearching || (songs != null && !playlistIsEmpty),
+                    ),
+                    header = {
+                        AutoPlaylistHeader(
+                            playlistId = playlistId,
+                            isOffline = isOffline,
+                            name = playlist,
+                            songCount = playlistSongCount ?: songs?.size,
+                            likeLength = likeLength,
+                            artworkThumbnails = coverThumbnails,
+                            ready = if (playlistId == "liked" || playlistId == "starred") favoriteCoverThumbnails != null else songs != null,
+                        )
+                    },
+                    playbackControls = {
+                        PlaylistControls(
+                            search = search,
+                            onShuffleClick = onTopBarShuffleClick,
+                            onPlayClick = onTopBarPlaylistPlayClick,
+                            isPlaying = isThisPlaylistPlaying,
+                        )
+                    },
+                )
 
-                        item(key = "search_bar") {
-                            IrideFolioCollectionSearchBox(
-                                query = query,
-                                onQueryChange = { query = it },
-                                placeholderText = stringResource(R.string.search_playlists),
-                                focusRequester = focusRequester,
-                                onFocusChanged = { if (it.isFocused) isSearching = true },
-                                onSearch = {},
-                                onClear = { query = TextFieldValue("") },
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            )
-                        }
-                        item(key = "empty_placeholder") {
-                            EmptyPlaceholder(
-                                icon = R.drawable.music_note,
-                                text = stringResource(R.string.playlist_is_empty),
-                            )
-                        }
-                    } else {
-                        if (!isSearching) {
-                            item(key = "playlist_header") {
-                                AutoPlaylistHeader(
-                                    name = playlist,
-                                    songs = songs!!,
-                                    likeLength = likeLength,
-                                    playlistType = playlistType,
+                if (favoritesSyncing && songs.isNullOrEmpty()) {
+                    item(key = "favorites_sync_progress") {
+                        LibrarySyncMessage(200.dp)
+                    }
+                } else if (songs == null) {
+                    item(key = "loading_song_rows") {
+                        Column {
+                            repeat(6) {
+                                TrackAssociationPlaceholder(
+                                    showFavoriteStar = playlistId == "liked" || playlistId == "starred",
                                 )
                             }
-                        }
-
-                        if (!isSearching) {
-                            item(key = "control_panel") {
-                                IridePlaylistControlPanel(
-                                    onShuffleClick = onTopBarShuffleClick,
-                                    onPlayClick = onTopBarPlaylistPlayClick,
-                                    onDownloadClick = onTopBarPlaylistDownloadClick,
-                                    downloadState = downloadState,
-                                    isPlaying = isThisPlaylistPlaying,
-                                    modifier =
-                                        Modifier.padding(bottom = 12.dp)
-                                            .irideEnterScale(controlPanelProgress),
-                                )
-                            }
-                        }
-
-                        item(key = "search_bar") {
-                            IrideFolioCollectionSearchBox(
-                                query = query,
-                                onQueryChange = { query = it },
-                                placeholderText = stringResource(R.string.search_playlists),
-                                focusRequester = focusRequester,
-                                onFocusChanged = { if (it.isFocused) isSearching = true },
-                                onSearch = {},
-                                onClear = { query = TextFieldValue("") },
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            )
-                        }
-
-                        item(key = "songs_header") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier =
-                                    Modifier.padding(
-                                        start = 12.dp,
-                                        end = 12.dp,
-                                    ),
-                            ) {
-                                LibrarySortRow(
-                                    sortOptions =
-                                        listOf(
-                                            AutoPlaylistSongSortType.CREATE_DATE to
-                                                stringResource(R.string.sort_by_create_date),
-                                            AutoPlaylistSongSortType.NAME to
-                                                stringResource(R.string.sort_by_name),
-                                            AutoPlaylistSongSortType.ARTIST to
-                                                stringResource(R.string.sort_by_artist),
-                                            AutoPlaylistSongSortType.PLAY_TIME to
-                                                stringResource(R.string.sort_by_play_time),
-                                        ),
-                                    currentSort = sortType,
-                                    onSortChange = onSortTypeChange,
-                                    sortDescending = sortDescending,
-                                    onSortDescendingChange = onSortDescendingChange,
-                                    availableViewTypes =
-                                        listOf(LibraryViewType.GRID, LibraryViewType.GRID_WIDE),
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        item(key = "genre_pills") {
-                            GenrePillsRow(state = genreFilter)
                         }
                     }
+                } else if (playlistIsEmpty) {
+                    item(key = "empty_placeholder") {
+                        EmptyPlaceholder(
+                            icon = R.drawable.music_note,
+                            text = stringResource(R.string.playlist_is_empty),
+                        )
+                    }
+                }
 
-                    if (filteredSongs.isNotEmpty()) {
-                        itemsIndexed(
-                            items = filteredSongs,
-                            key = { _, song -> song.id },
-                        ) { index, song ->
-                            val onCheckedChange: (Boolean) -> Unit = {
-                                if (it) {
-                                    selection.add(song.id)
-                                } else {
-                                    selection.remove(song.id)
+                if ((playlistId == "liked" || playlistId == "starred") && accountSyncStatus.writeFailed) {
+                    item(key = "spotify_like_sync_status") {
+                        Text(
+                            stringResource(R.string.spotify_like_sync_error),
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+
+                playlistSearchEmpty(search, rowKeys.isEmpty() && songs != null && !playlistIsEmpty)
+                if (rowKeys.isNotEmpty()) {
+                    itemsIndexed(
+                        items = rowKeys,
+                        key = { _, key -> key },
+                        contentType = { _, key -> if (key in unmatchedByUri) "unmatched" else CONTENT_TYPE_SONG },
+                    ) { rowIndex, key ->
+                        val track = unmatchedByUri[key]
+                        if (track != null) {
+                            LaunchedEffect(track, online, accountSyncStatus.connected) {
+                                if (online && accountSyncStatus.connected) {
+                                    accountFavorites.resolveUnmatchedSpotifyTrack(track.uri)
                                 }
                             }
+                            TrackAssociationPlaceholder(
+                                modifier = playlistRowMotion(),
+                                showFavoriteStar = true,
+                                title = track.title,
+                                artist = track.artist,
+                            )
+                            return@itemsIndexed
+                        }
+                        val index = songIndexes[key] ?: rowIndex
+                        val song = filteredSongs[index]
+                        val onCheckedChange: (Boolean) -> Unit = {
+                            if (it) {
+                                selection.add(song.id)
+                            } else {
+                                selection.remove(song.id)
+                            }
+                        }
 
-                            SongListItem(
-                                song = song,
-                                subtitleColor = Color.Unspecified,
-                                isActive = song.song.id == mediaMetadata?.id,
-                                isPlaying = isPlaying,
-                                trailingContent = {
-                                    if (inSelectMode) {
-                                        SelectionIndicator(
-                                            selected = song.id in selection,
-                                            onClick = { onCheckedChange(song.id !in selection) },
-                                        )
-                                    } else {
-                                        SongMenuIconButton(
-                                            onClick = {
+                        SongListItem(
+                            song = song,
+                            subtitleColor = Color.Unspecified,
+                            isActive = song.song.id == mediaMetadata?.id,
+                            isPlaying = isPlaying,
+                            trailingContent = {
+                                if (inSelectMode) {
+                                    SelectionIndicator(
+                                        selected = song.id in selection,
+                                        onClick = { onCheckedChange(song.id !in selection) },
+                                    )
+                                } else {
+                                    SongMenuIconButton(
+                                        onClick = {
+                                            menuState.show(anchored = true) {
+                                                SongMenu(
+                                                    originalSong = song,
+                                                    navController = navController,
+                                                    onDismiss = menuState::dismiss,
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        TrackOverflowIcon(contentDescription = stringResource(R.string.menu))
+                                    }
+                                }
+                            },
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .mikasaFolioCombinedClickable(
+                                        explicitTrack = !inSelectMode && song.song.explicit,
+                                        onClick = {
+                                            if (inSelectMode) {
+                                                onCheckedChange(song.id !in selection)
+                                            } else if (song.song.id == mediaMetadata?.id) {
+                                                playerConnection?.togglePlayPause()
+                                            } else {
+                                                playerConnection?.playQueue(
+                                                    ListQueue(
+                                                        sourceRoute = AppRoutes.autoPlaylist(playlistId, offline = isOffline),
+                                                        title = playlist,
+                                                        items =
+                                                            songs!!.map { it.toMediaItem() },
+                                                        startIndex =
+                                                            songs!!.indexOfFirst {
+                                                                it.id == song.id
+                                                            },
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (inSelectMode) {
+                                                val anchorIndex =
+                                                    selectionAnchorSongId?.let { anchorSongId ->
+                                                        filteredSongs.indexOfFirst {
+                                                            it.id == anchorSongId
+                                                        }
+                                                    } ?: -1
+
+                                                if (anchorIndex == -1) {
+                                                    onCheckedChange(true)
+                                                    selectionAnchorSongId = song.id
+                                                } else {
+                                                    val range =
+                                                        if (anchorIndex <= index)
+                                                            anchorIndex..index
+                                                        else index..anchorIndex
+                                                    for (rangeIndex in range) {
+                                                        val rangeSongId =
+                                                            filteredSongs[rangeIndex].id
+                                                        if (rangeSongId !in selection) {
+                                                            selection.add(rangeSongId)
+                                                        }
+                                                    }
+                                                }
+                                            } else {
                                                 menuState.show(anchored = true) {
                                                     SongMenu(
                                                         originalSong = song,
@@ -885,89 +968,17 @@ fun AutoPlaylistScreen(
                                                     )
                                                 }
                                             }
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.more_vert),
-                                                contentDescription = stringResource(R.string.menu),
-                                            )
-                                        }
-                                    }
-                                },
-                                modifier =
-                                    Modifier.fillMaxWidth()
-                                        .irideFolioCombinedClickable(
-                                            onClick = {
-                                                if (inSelectMode) {
-                                                    onCheckedChange(song.id !in selection)
-                                                } else if (song.song.id == mediaMetadata?.id) {
-                                                    playerConnection.togglePlayPause()
-                                                } else {
-                                                    playerConnection.playQueue(
-                                                        ListQueue(
-                                                            sourceRoute = "auto_playlist/$playlistId",
-                                                            title = playlist,
-                                                            items =
-                                                                songs!!.map { it.toMediaItem() },
-                                                            startIndex =
-                                                                songs!!.indexOfFirst {
-                                                                    it.id == song.id
-                                                                },
-                                                        )
-                                                    )
-                                                }
-                                            },
-                                            onLongClick = {
-                                                if (inSelectMode) {
-                                                    val anchorIndex =
-                                                        selectionAnchorSongId?.let { anchorSongId ->
-                                                            filteredSongs.indexOfFirst {
-                                                                it.id == anchorSongId
-                                                            }
-                                                        } ?: -1
-
-                                                    if (anchorIndex == -1) {
-                                                        onCheckedChange(true)
-                                                        selectionAnchorSongId = song.id
-                                                    } else {
-                                                        val range =
-                                                            if (anchorIndex <= index)
-                                                                anchorIndex..index
-                                                            else index..anchorIndex
-                                                        for (rangeIndex in range) {
-                                                            val rangeSongId =
-                                                                filteredSongs[rangeIndex].id
-                                                            if (rangeSongId !in selection) {
-                                                                selection.add(rangeSongId)
-                                                            }
-                                                        }
-                                                    }
-                                                } else {
-                                                    menuState.show(anchored = true) {
-                                                        SongMenu(
-                                                            originalSong = song,
-                                                            navController = navController,
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                        )
-                                        .animateItem(),
-                            )
-                        }
-                    }
-                } else {
-                    item(key = "search_bar") {
-                        IrideFolioCollectionSearchBox(
-                            query = query,
-                            onQueryChange = { query = it },
-                            placeholderText = stringResource(R.string.search_playlists),
-                            focusRequester = focusRequester,
-                            onFocusChanged = { if (it.isFocused) isSearching = true },
-                            onSearch = {},
-                            onClear = { query = TextFieldValue("") },
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                        },
+                                    )
+                                    .then(
+                                        if (playlistId == "all_tracks" && !isSearching) Modifier else playlistRowMotion(),
+                                    ),
                         )
+                    }
+                }
+                if (playlistId == "uploaded") {
+                    item(key = "playlist_source") {
+                        LibraryFooterCount(text = stringResource(R.string.playlist_data_from_youtube_music))
                     }
                 }
             }
@@ -1023,31 +1034,42 @@ fun AutoPlaylistScreen(
 
 @Composable
 private fun AutoPlaylistHeader(
+    playlistId: String,
+    isOffline: Boolean,
     name: String,
-    songs: List<Song>,
-    likeLength: Int,
-    playlistType: PlaylistType,
-    modifier: Modifier = Modifier,
+    songCount: Int?,
+    likeLength: Int?,
+    artworkThumbnails: List<String>,
+    ready: Boolean,
 ) {
-    val metadataLine = buildString {
-        append(pluralStringResource(R.plurals.n_song, songs.size, songs.size))
-        if (likeLength > 0) {
-            append(" \u2022 ")
-            append(makeTimeString(likeLength * 1000L))
-        }
+    val artworkIcon = when (playlistId) {
+        "liked", "starred" -> R.drawable.star
+        "all_tracks" -> if (isOffline) R.drawable.track_downloaded else R.drawable.music_note
+        "downloaded" -> R.drawable.track_downloaded
+        "uploaded" -> R.drawable.upload
+        "local_songs" -> R.drawable.library_music_outlined
+        else -> null
     }
-    IrideGeneratedPlaylistHeader(
+    PlaylistDetailHeader(
+        personal = playlistId == "starred" || playlistId == "liked",
+        playlistId = playlistId,
         title = name,
-        thumbnails = remember(songs) { songs.mapNotNull { it.song.thumbnailUrl } },
-        metadataLine = metadataLine,
-        badgeIcon = when (playlistType) {
-            PlaylistType.LIKE -> R.drawable.star
-            PlaylistType.STARRED -> R.drawable.bookmark_filled
-            PlaylistType.DOWNLOAD -> R.drawable.offline
-            PlaylistType.UPLOADED -> R.drawable.backup
-            else -> null
+        count = songCount,
+        totalDuration = likeLength,
+        thumbnails = artworkThumbnails,
+        artwork = if (artworkIcon != null) {
+            { coverModifier ->
+                GlassPlaylistCover(
+                    thumbnails = artworkThumbnails,
+                    icon = artworkIcon,
+                    size = com.mikasa.music.ui.component.albumCoverSize(),
+                    shape = CollectionArtworkShape,
+                    modifier = coverModifier.playlistExpansionTarget(ready = ready),
+                )
+            }
+        } else {
+            null
         },
-        modifier = modifier,
     )
 }
 

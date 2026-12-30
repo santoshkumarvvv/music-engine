@@ -1,5 +1,7 @@
 package com.mikasa.music.ui.screens.settings
 
+import com.mikasa.music.ui.utils.formatFileSize
+import com.mikasa.music.utils.OfflineArtwork
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -51,42 +52,42 @@ import androidx.compose.ui.unit.sp
 import coil3.imageLoader
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
-import com.mikasa.music.navigation.AppRoutes
-import com.mikasa.music.ui.component.IrideFolio
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.WelcomeStepMs
 import com.mikasa.music.ui.component.irideSurfaceGrain
+import com.mikasa.music.ui.component.rememberMikasaFolioPressIndication
+import com.mikasa.music.ui.component.tabItemEntrance
 import com.mikasa.music.ui.theme.FolioShape
 import com.mikasa.music.ui.theme.SatoshiFontFamily
 import com.mikasa.music.ui.theme.fillSubtle
 import com.mikasa.music.ui.theme.textPrimary
 import com.mikasa.music.ui.theme.textSecondary
-import com.mikasa.music.ui.utils.formatFileSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val TileGap = 12.dp
+private val Gap = 12.dp
 
 @Composable
 internal fun Modifier.settingsCardSurface(): Modifier {
     val shape = remember { FolioShape(18.dp) }
     return clip(shape)
         .background(MaterialTheme.colorScheme.fillSubtle)
-        .irideSurfaceGrain(IrideFolio.BackgroundGrainOpacity)
+        .irideSurfaceGrain(MikasaFolio.BackgroundGrainOpacity)
 }
 
-private enum class SettingsTileCategory(
+private enum class Category(
     val route: String,
     @StringRes val title: Int,
     @DrawableRes val symbol: Int,
     val accent: Color,
 ) {
-    Playback(AppRoutes.SETTINGS_PLAYER, R.string.playback, R.drawable.play, Color(0xFF388AFF)),
-    Interface(AppRoutes.SETTINGS_INTERFACE, R.string.interface_settings, R.drawable.palette, Color(0xFFFFAB20)),
-    Content(AppRoutes.SETTINGS_CONTENT, R.string.content, R.drawable.library_music, Color(0xFF15D58A)),
-    Storage(AppRoutes.SETTINGS_STORAGE, R.string.storage_heading, R.drawable.hard_drive, Color(0xFFAB67FF)),
+    Playback("settings/player", R.string.playback, R.drawable.play, Color(0xFF388AFF)),
+    Interface(INTERFACE_SETTINGS_ROUTE, R.string.interface_settings, R.drawable.palette, Color(0xFFFFAB20)),
+    Content("settings/content", R.string.content, R.drawable.library_music, Color(0xFF15D58A)),
+    Storage("settings/storage", R.string.storage_heading, R.drawable.hard_drive, Color(0xFFAB67FF)),
 }
 
-internal fun String?.isSettingsTileRoute(): Boolean =
-    SettingsTileCategory.entries.any { it.route == this }
+internal fun String?.isSettingsTileRoute(): Boolean = Category.entries.any { it.route == this }
 
 @Composable
 internal fun SettingsMosaic(
@@ -94,39 +95,31 @@ internal fun SettingsMosaic(
     navigate: (String) -> Unit,
 ) {
     @Composable
-    fun Tile(category: SettingsTileCategory, modifier: Modifier = Modifier) {
+    fun Tile(category: Category, modifier: Modifier = Modifier) {
         SettingsTile(category, modifier, reducedMotion) { navigate(category.route) }
     }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Keep the reading order when accessible text would leave too little room for two columns.
         val singleColumn = maxWidth < 280.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        Column(verticalArrangement = Arrangement.spacedBy(TileGap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
             if (singleColumn) {
-                SettingsTileCategory.entries.forEach { Tile(it) }
+                Category.entries.forEach { Tile(it) }
             } else {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(TileGap),
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(Gap),
                 ) {
-                    Tile(
-                        SettingsTileCategory.Playback,
-                        Modifier
-                            .weight(1.05f)
-                            .fillMaxHeight(),
-                    )
+                    Tile(Category.Playback, Modifier.weight(1.05f).fillMaxHeight())
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(TileGap),
+                        Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(Gap),
                     ) {
-                        Tile(SettingsTileCategory.Interface, Modifier.weight(1f))
-                        Tile(SettingsTileCategory.Content, Modifier.weight(1f))
+                        Tile(Category.Interface, Modifier.weight(1f))
+                        Tile(Category.Content, Modifier.weight(1f))
                     }
                 }
-                Tile(SettingsTileCategory.Storage)
+                Tile(Category.Storage)
             }
         }
     }
@@ -134,18 +127,18 @@ internal fun SettingsMosaic(
 
 @Composable
 private fun SettingsTile(
-    category: SettingsTileCategory,
+    category: Category,
     modifier: Modifier,
     reducedMotion: Boolean,
     onClick: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val isPlayer = category == SettingsTileCategory.Playback
+    val isPlayer = category == Category.Playback
     val heading = tileSharedBounds(category.route, reducedMotion, title = true)
-    val symbolScale by animateFloatAsState(
+    val symbolScale = animateFloatAsState(
         targetValue = if (pressed && !reducedMotion) 0.92f else 1f,
-        animationSpec = tween(durationMillis = if (pressed) 100 else 220),
+        animationSpec = tween(if (pressed) 100 else 220),
         label = "settingsSymbolPress",
     )
 
@@ -154,33 +147,31 @@ private fun SettingsTile(
             .fillMaxWidth()
             .heightIn(
                 min = when (category) {
-                    SettingsTileCategory.Playback -> 172.dp
-                    SettingsTileCategory.Storage -> 124.dp
-                    SettingsTileCategory.Interface, SettingsTileCategory.Content -> 94.dp
+                    Category.Playback -> 172.dp
+                    Category.Storage -> 124.dp
+                    Category.Interface, Category.Content -> 94.dp
                 },
             )
+            .tabItemEntrance(2 * WelcomeStepMs, cardIndex = category.ordinal)
             .then(tileSharedBounds(category.route, reducedMotion))
             .clickable(
                 interactionSource = interactions,
-                indication = ripple(),
+                indication = rememberMikasaFolioPressIndication(),
                 role = Role.Button,
                 onClick = onClick,
             )
             .settingsCardSurface(),
     ) {
+        val title = stringResource(category.title)
         val symbolMotion = Modifier.graphicsLayer {
-            scaleX = symbolScale
-            scaleY = symbolScale
+            scaleX = symbolScale.value
+            scaleY = scaleX
         }
-        if (category == SettingsTileCategory.Storage) {
+        if (category == Category.Storage) {
             StorageContent(heading, symbolMotion)
             return@Box
         }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .then(symbolMotion),
-        ) {
+        Box(Modifier.matchParentSize().then(symbolMotion)) {
             Icon(
                 painter = painterResource(category.symbol),
                 contentDescription = null,
@@ -193,21 +184,14 @@ private fun SettingsTile(
                         y = if (isPlayer) (-58).dp else (-12).dp,
                     )
                     .size(if (isPlayer) 236.dp else 80.dp)
-                    .graphicsLayer {
-                        rotationZ = if (category == SettingsTileCategory.Interface) 12f else -12f
-                    },
+                    .graphicsLayer { rotationZ = if (category == Category.Interface) 12f else -12f },
             )
         }
         Text(
-            text = stringResource(category.title),
+            text = title,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(
-                    start = 16.dp,
-                    end = 12.dp,
-                    top = if (isPlayer) 132.dp else 56.dp,
-                    bottom = 15.dp,
-                )
+                .padding(start = 16.dp, end = 12.dp, top = if (isPlayer) 132.dp else 56.dp, bottom = 15.dp)
                 .then(heading),
             style = settingsTitleStyle(),
             color = MaterialTheme.colorScheme.textPrimary,
@@ -228,21 +212,22 @@ internal fun settingsTitleStyle() = MaterialTheme.typography.titleMedium.copy(
 private fun BoxScope.StorageContent(heading: Modifier, symbolMotion: Modifier) {
     val service = LocalPlayerConnection.current?.service
     val context = LocalContext.current
-    // Snapshot playerCache, downloadCache and Coil diskCache off the main thread.
-    val used by produceState<Long?>(initialValue = null, service, context) {
+    // Snapshot the same three stores as StorageSettings, without polling or opening caches on the UI thread.
+    val used by produceState<Long?>(null, service, context) {
+        if (service == null) {
+            value = null
+            return@produceState
+        }
         value = withContext(Dispatchers.IO) {
-            val imageBytes = runCatching { context.imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L)
-            val playerBytes = if (service != null) {
-                runCatching { service.playerCache.cacheSpace }.getOrDefault(0L)
-            } else {
-                0L
+            try {
+                service.playerCache.cacheSpace + service.downloadCache.cacheSpace +
+                    (context.imageLoader.diskCache?.size ?: 0L) +
+                    OfflineArtwork.downloadedFiles(context).sumOf { it.length() }
+            } catch (_: IllegalStateException) {
+                null // The player service may already have released its caches.
+            } catch (_: UninitializedPropertyAccessException) {
+                null
             }
-            val downloadBytes = if (service != null) {
-                runCatching { service.downloadCache.cacheSpace }.getOrDefault(0L)
-            } else {
-                0L
-            }
-            if (service == null && imageBytes == 0L) null else imageBytes + playerBytes + downloadBytes
         }
     }
     val amount = used?.let(::formatFileSize)
@@ -251,25 +236,19 @@ private fun BoxScope.StorageContent(heading: Modifier, symbolMotion: Modifier) {
     if (unit.isNotEmpty()) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
-        val watermarkStyle = settingsTitleStyle().copy(
+        val style = settingsTitleStyle().copy(
             fontSize = with(density) { 100.dp.toSp() },
             lineHeight = 1.04.em,
             letterSpacing = (-0.07).em,
         )
-        val measuredWidth = remember(unit, watermarkStyle) {
-            measurer.measure(unit, watermarkStyle, softWrap = false).size.width
-        }
-        BoxWithConstraints(
-            modifier = Modifier
-                .matchParentSize()
-                .then(symbolMotion)
-                .clearAndSetSemantics {},
-        ) {
-            val scale = constraints.maxWidth * 0.56f / measuredWidth.coerceAtLeast(1)
+        val width = measurer.measure(unit, style, softWrap = false).size.width
+        BoxWithConstraints(Modifier.matchParentSize().then(symbolMotion).clearAndSetSemantics {}) {
+            // Keep the decorative unit on the trailing half, including for longer localized units.
+            val scale = constraints.maxWidth * 0.56f / width.coerceAtLeast(1)
             val typeSize = minOf(136.dp, maxWidth * 0.4f, 100.dp * scale)
             Text(
                 text = unit,
-                style = watermarkStyle.copy(fontSize = with(density) { typeSize.toSp() }),
+                style = style.copy(fontSize = with(density) { typeSize.toSp() }),
                 color = colors.fillSubtle,
                 maxLines = 1,
                 softWrap = false,
@@ -281,9 +260,7 @@ private fun BoxScope.StorageContent(heading: Modifier, symbolMotion: Modifier) {
         }
     }
     Column(
-        modifier = Modifier
-            .align(Alignment.CenterStart)
-            .padding(horizontal = 19.dp, vertical = 16.dp),
+        modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 19.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -291,23 +268,23 @@ private fun BoxScope.StorageContent(heading: Modifier, symbolMotion: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Icon(
-                painter = painterResource(SettingsTileCategory.Storage.symbol),
+                painterResource(Category.Storage.symbol),
                 contentDescription = null,
-                tint = SettingsTileCategory.Storage.accent,
+                tint = Category.Storage.accent,
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = stringResource(SettingsTileCategory.Storage.title),
+                text = stringResource(Category.Storage.title),
                 modifier = heading,
                 style = settingsTitleStyle().copy(fontSize = 16.sp, letterSpacing = (-0.3).sp),
                 color = colors.textSecondary,
             )
         }
-        val usageDescription = amount?.let { stringResource(R.string.storage_space_used, it) }
+        val usage = amount?.let { stringResource(R.string.storage_space_used, it) }
         Text(
-            text = amount ?: "—",
+            text = amount ?: "\u2014",
             modifier = Modifier.clearAndSetSemantics {
-                if (usageDescription != null) contentDescription = usageDescription
+                if (usage != null) contentDescription = usage
             },
             style = settingsTitleStyle().copy(
                 fontSize = 44.sp,

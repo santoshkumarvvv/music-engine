@@ -1,14 +1,12 @@
 package com.mikasa.music.ui.player
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
-import com.mikasa.music.ui.component.IrideFolioAlertDialog
 import com.mikasa.music.ui.component.LocalFloatingPanelAppearance
-import com.mikasa.music.ui.component.irideBottomDockEdgeInset
+import com.mikasa.music.ui.component.irideBottomDockHorizontalInset
 import com.mikasa.music.ui.component.iridePlayerExpansionPhase
-import com.mikasa.music.ui.component.rememberDeviceMatchedBottomPanelShape
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.iridePlayerPanelCornerRadius
 
 import android.app.Activity
 import android.content.ClipData
@@ -17,7 +15,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.view.WindowManager
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
+import com.mikasa.music.ui.component.iridePunchScale
+import com.mikasa.music.ui.component.rememberIridePunchAnimation
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -32,7 +33,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -53,10 +53,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -69,6 +69,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
@@ -78,8 +79,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -96,6 +101,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import com.mikasa.music.ui.component.IrideArtworkPlaceholderColor
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -105,23 +111,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment as UiAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -129,39 +131,34 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.datastore.preferences.core.edit
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import java.net.URLEncoder
 import androidx.navigation.NavController
 import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalListenTogetherManager
@@ -180,18 +177,18 @@ import com.mikasa.music.constants.PlayerButtonsStyleKey
 import com.mikasa.music.constants.CurtainCornerRevealHeight
 import com.mikasa.music.constants.MiniPlayerHeight
 import com.mikasa.music.constants.PlayerHorizontalPadding
-import com.mikasa.music.constants.SleepTimerDefaultKey
-import com.mikasa.music.constants.SleepTimerFadeOutKey
-import com.mikasa.music.constants.SleepTimerStopAfterCurrentSongKey
 import com.mikasa.music.constants.SliderStyle
 import com.mikasa.music.constants.SliderStyleKey
 import com.mikasa.music.constants.SquigglySliderKey
 import com.mikasa.music.constants.ThumbnailCarouselModeKey
+import com.mikasa.music.constants.irideArtworkBorderWidth
 import com.mikasa.music.extensions.togglePlayPause
 import com.mikasa.music.extensions.toggleRepeatMode
+import com.mikasa.music.extensions.metadata
 import com.mikasa.music.listentogether.RoomRole
 import com.mikasa.music.lyrics.LyricsDebugLog
 import com.mikasa.music.models.MediaMetadata
+import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.PlayerConnection
 import com.mikasa.music.ui.component.AnimatedAlbumGradientBackground
 import com.mikasa.music.ui.component.BetterAnimatedGradientBackground
@@ -200,15 +197,14 @@ import com.mikasa.music.ui.component.BottomSheet
 import com.mikasa.music.ui.component.BottomSheetState
 import com.mikasa.music.ui.component.LocalBottomSheetPageState
 import com.mikasa.music.ui.component.LocalMenuState
+import com.mikasa.music.ui.component.observeSongMenuAnchor
 import com.mikasa.music.ui.component.Lyrics
 import com.mikasa.music.ui.component.LyricsPillController
 import com.mikasa.music.ui.component.PillPlayerRow
 import com.mikasa.music.ui.component.PillProgressState
-import com.mikasa.music.ui.component.PlaceholderMediaMetadata
+import com.mikasa.music.ui.component.placeholderMediaMetadata
 import com.mikasa.music.ui.component.IrideMiniPlayerPreview
-import com.mikasa.music.ui.component.FloatingBottomNavigationHeight
 import com.mikasa.music.ui.component.IrideMiniPlayerHeight
-import com.mikasa.music.ui.component.irideBottomDockEdgeInset
 import com.mikasa.music.utils.MiniPlayerSnapshotStore
 import com.mikasa.music.ui.component.PlayerSliderTrack
 import com.mikasa.music.ui.component.SquigglySlider
@@ -218,28 +214,28 @@ import com.mikasa.music.ui.screens.settings.DarkMode
 import com.mikasa.music.ui.theme.InterFontFamily
 import com.mikasa.music.ui.theme.PlayerColorExtractor
 import com.mikasa.music.ui.theme.PlayerSliderColors
+import com.mikasa.music.ui.theme.strokeOverArtwork
 import com.mikasa.music.ui.utils.ShowMediaInfo
 import com.mikasa.music.ui.utils.ShowOffsetDialog
+import com.mikasa.music.ui.utils.irideArtworkOverlayBorder
 import com.mikasa.music.ui.utils.backToMain
-import com.mikasa.music.utils.dataStore
 import com.mikasa.music.utils.makeTimeString
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.LyricsViewModel
+import com.mikasa.music.viewmodels.CommentsViewModel
+import com.mikasa.music.viewmodels.CommentsStatus
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import androidx.media3.common.Player.STATE_ENDED
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.roundToInt
-import com.mikasa.music.ui.component.Icon as MIcon
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun BottomSheetPlayer(
     state: BottomSheetState,
@@ -252,12 +248,14 @@ fun BottomSheetPlayer(
     // the expanded IrideMp3PlayerContent instead of cross-fading duplicates. Null outside curtain mode.
     bridgeState: IrideBridgeState? = null,
     expandedTopInset: Dp = 0.dp,
+    minimalPlayer: Boolean = true,
+    dockNavigationClearance: Dp? = null,
+    dockNavigationAlpha: Float? = null,
 ) {
     val context = LocalContext.current
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val menuState = LocalMenuState.current
     val database = LocalDatabase.current
-    val sleepTimerDefaultSetTemplate = stringResource(R.string.sleep_timer_default_set)
     val copiedTitleStr = stringResource(R.string.copied_title)
     val copiedArtistStr = stringResource(R.string.copied_artist)
     val bottomSheetPageState = LocalBottomSheetPageState.current
@@ -286,6 +284,24 @@ fun BottomSheetPlayer(
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
     // The Iride player panel is drawn over the app; its collapsed content is the Mini Player.
     val curtainMode = !showPeekContent
+    val mp3DisplayState = remember { IrideMp3DisplayState() }
+    val mp3Fullscreen = mp3DisplayState.fullscreenActive
+    DisposableEffect(mp3Fullscreen, context) {
+        val window = (context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val previousBehavior = controller?.systemBarsBehavior
+        if (mp3Fullscreen && controller != null) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            if (mp3Fullscreen && controller != null) {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                previousBehavior?.let { controller.systemBarsBehavior = it }
+            }
+        }
+    }
 
     var showInlineLyrics by rememberSaveable {
         mutableStateOf(false)
@@ -381,7 +397,7 @@ fun BottomSheetPlayer(
             if (isFullScreen && hideStatusBarOnFullscreen) {
                 insetsController.hide(WindowInsetsCompat.Type.statusBars())
                 insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
+            } else if (!mp3DisplayState.fullscreenActive) {
                 insetsController.show(WindowInsetsCompat.Type.statusBars())
             }
 
@@ -396,7 +412,9 @@ fun BottomSheetPlayer(
             if (window != null) {
                 val insetsController = WindowCompat.getInsetsController(window, window.decorView)
                 insetsController.isAppearanceLightStatusBars = !useDarkTheme
-                insetsController.show(WindowInsetsCompat.Type.statusBars())
+                if (!mp3DisplayState.fullscreenActive) {
+                    insetsController.show(WindowInsetsCompat.Type.statusBars())
+                }
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
@@ -411,22 +429,89 @@ fun BottomSheetPlayer(
     }
 
     val playbackState by playerConnection.playbackState.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playbackMetadata by playerConnection.mediaMetadata.collectAsState()
+    val currentSong by playerConnection.currentSong.collectAsState(initial = null)
+    val mediaMetadata = remember(playbackMetadata, currentSong) {
+        playbackMetadata?.let { metadata ->
+            val stored = currentSong?.takeIf { it.id == metadata.id }
+            if (metadata.artists.none { it.name.isNotBlank() } && stored != null) {
+                metadata.copy(artists = stored.toMediaMetadata().artists)
+            } else {
+                metadata
+            }
+        }
+    }
+    val queueWindows by playerConnection.queueWindows.collectAsState()
+    val currentQueueIndex by playerConnection.currentWindowIndex.collectAsState()
+    val upcomingQueueArtwork = remember(queueWindows, currentQueueIndex) {
+        queueWindows
+            .drop((currentQueueIndex + 1).coerceIn(0, queueWindows.size))
+            .mapNotNull { window ->
+                window.mediaItem.metadata?.thumbnailUrl
+                    ?.takeIf(String::isNotBlank)
+                    ?: window.mediaItem.mediaMetadata.artworkUri?.toString()
+            }
+            .take(2)
+    }
     val videoOpenRequest by playerConnection.videoPlayback.openPlayerRequests.collectAsState()
     val videoPlaybackState by playerConnection.videoPlayback.state.collectAsState()
+    val miniPlayerMetadata = if (videoPlaybackState.isVideo) {
+        videoPlaybackState.audioMetadata ?: mediaMetadata
+    } else {
+        mediaMetadata
+    }
     var consumedVideoOpenRequest by rememberSaveable { mutableStateOf(0L) }
+    var minimalPage by remember(minimalPlayer) { mutableStateOf(IrideMp3Page.NowPlaying) }
+    LaunchedEffect(
+        state,
+        minimalPlayer,
+        videoPlaybackState.isVideo,
+        videoPlaybackState.audioMetadata?.isVideoSong,
+    ) {
+        if (minimalPlayer) {
+            snapshotFlow { state.isCollapsed || state.isDismissed }.collect { closed ->
+                val keepNativeVideo = videoPlaybackState.isVideo &&
+                    videoPlaybackState.audioMetadata?.isVideoSong != false
+                if (closed && !keepNativeVideo) minimalPage = IrideMp3Page.NowPlaying
+            }
+        }
+    }
+    var expandedPageName by rememberSaveable {
+        mutableStateOf(IrideMp3Page.NowPlaying.name)
+    }
+    val expandedPage = IrideMp3Page.entries.firstOrNull { it.name == expandedPageName }
+        ?: IrideMp3Page.NowPlaying
     LaunchedEffect(videoOpenRequest, videoPlaybackState.isVideo, videoPlaybackState.mediaId, mediaMetadata?.id) {
         if (videoOpenRequest > consumedVideoOpenRequest &&
             mediaMetadata?.id?.let(playerConnection.videoPlayback::isOpenPlayerReady) == true
         ) {
             consumedVideoOpenRequest = videoOpenRequest
             state.expandSoft()
+            if (minimalPlayer) {
+                snapshotFlow { state.value > state.collapsedBound }.first { it }
+                minimalPage = IrideMp3Page.Video
+            }
         }
     }
-    val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val favoriteSong by playerConnection.favoriteSong.collectAsState(initial = null)
-    val isFavoriteState by playerConnection.isFavorite.collectAsState()
+    val isEpisodeFavorite = if (currentSong?.song?.isEpisode == true) {
+        favoriteSong?.song?.inLibrary != null
+    } else {
+        favoriteSong?.song?.liked == true
+    }
+    var optimisticFavorite by remember(favoriteSong?.song?.id) { mutableStateOf<Boolean?>(null) }
+    val isFavorite = optimisticFavorite ?: isEpisodeFavorite
+    LaunchedEffect(favoriteSong?.song?.id, isEpisodeFavorite, optimisticFavorite) {
+        if (optimisticFavorite == isEpisodeFavorite) optimisticFavorite = null
+    }
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
+
+    val commentsViewModel: CommentsViewModel = hiltViewModel()
+    val commentsStatus by commentsViewModel.status.collectAsState()
+    val comments by commentsViewModel.comments.collectAsState()
+    LaunchedEffect(mediaMetadata?.id, minimalPlayer) {
+        if (!minimalPlayer) mediaMetadata?.id?.let(commentsViewModel::loadComments)
+    }
 
     val lyricsViewModel: LyricsViewModel = hiltViewModel()
     LaunchedEffect(mediaMetadata?.id) {
@@ -439,6 +524,7 @@ fun BottomSheetPlayer(
         )
     }
     val repeatMode by playerConnection.repeatMode.collectAsState()
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
     val isMuted by playerConnection.isMuted.collectAsState()
@@ -495,81 +581,26 @@ fun BottomSheetPlayer(
     var sliderPosition by remember {
         mutableStateOf<Long?>(null)
     }
+    val sliderInteractionSource = remember { MutableInteractionSource() }
+    val isSliderPressed by sliderInteractionSource.collectIsPressedAsState()
     // Track when we last manually set position to avoid Cast overwriting it
     var lastManualSeekTime by remember { mutableLongStateOf(0L) }
-
-    var gradientColors by remember {
-        mutableStateOf<List<Color>>(emptyList())
+    var pendingMinimalSeek by remember(playerConnection, mediaMetadata?.id, isCasting) {
+        mutableStateOf<Long?>(null)
     }
-    val gradientColorsCache = remember { android.util.LruCache<String, List<Color>>(32) }
 
-    val colorScheme = MaterialTheme.colorScheme
-    val defaultGradientColors = remember(colorScheme) {
-        listOf(colorScheme.surface, colorScheme.surfaceVariant)
-    }
-    val fallbackColor = MaterialTheme.colorScheme.surface.toArgb()
-
-    LaunchedEffect(mediaMetadata?.id, playerBackground) {
-        if (playerBackground == PlayerBackgroundStyle.GRADIENT) {
-            val currentMetadata = mediaMetadata
-            if (currentMetadata != null && currentMetadata.thumbnailUrl != null) {
-                val cachedColors = gradientColorsCache.get(currentMetadata.id)
-                if (cachedColors != null) {
-                    gradientColors = cachedColors
-                    return@LaunchedEffect
-                }
-                withContext(Dispatchers.IO) {
-                    val request =
-                        ImageRequest
-                            .Builder(context)
-                            .data(currentMetadata.thumbnailUrl)
-                            .size(100, 100)
-                            .allowHardware(false)
-                            .memoryCacheKey("gradient_${currentMetadata.id}")
-                            .build()
-
-                    val result = runCatching { context.imageLoader.execute(request) }.getOrNull()
-                    if (result != null) {
-                        val bitmap = result.image?.toBitmap()
-                        if (bitmap != null) {
-                            val palette =
-                                withContext(Dispatchers.Default) {
-                                    Palette
-                                        .from(bitmap)
-                                        .maximumColorCount(8)
-                                        .resizeBitmapArea(100 * 100)
-                                        .generate()
-                                }
-                            val extractedColors =
-                                PlayerColorExtractor.extractGradientColors(
-                                    palette = palette,
-                                    fallbackColor = fallbackColor,
-                                )
-                            gradientColorsCache.put(currentMetadata.id, extractedColors)
-                            withContext(Dispatchers.Main) { gradientColors = extractedColors }
-                        }
-                    }
-                }
-            }
-        } else {
-            gradientColors = emptyList()
+    LaunchedEffect(pendingMinimalSeek) {
+        val target = pendingMinimalSeek ?: return@LaunchedEffect
+        // A faded local seek and a Cast seek can both report the old position after release.
+        withTimeoutOrNull(1_500L) {
+            snapshotFlow { effectivePosition }.first { abs(it - target) <= 150L }
         }
+        pendingMinimalSeek = null
     }
 
-    // When the song changes, close lyrics view unless lyrics are already cached
+    // Keep lyrics mode open while the next song's lyrics load.
     LaunchedEffect(mediaMetadata?.id) {
         isFullScreen = false
-        if (showInlineLyrics && mediaMetadata != null) {
-            // Wait up to 3 seconds for lyrics to arrive from DB/network before deciding to close
-            val arrived = withTimeoutOrNull(3000L) {
-                playerConnection.currentLyrics.first { it != null }
-            }
-            if (arrived == null) {
-                // No lyrics found within timeout: close the view
-                showInlineLyrics = false
-            }
-            // If arrived != null, lyrics loaded successfully: keep showInlineLyrics = true as-is
-        }
     }
 
     val TextBackgroundColor by animateColorAsState(
@@ -705,145 +736,6 @@ fun BottomSheetPlayer(
         .getDownload(mediaMetadata?.id ?: "")
         .collectAsState(initial = null)
 
-    val sleepTimerEnabled =
-        remember(
-            playerConnection.service.sleepTimer.triggerTime,
-            playerConnection.service.sleepTimer.pauseWhenSongEnd,
-        ) {
-            playerConnection.service.sleepTimer.isActive
-        }
-
-    var sleepTimerTimeLeft by remember {
-        mutableLongStateOf(0L)
-    }
-
-    LaunchedEffect(sleepTimerEnabled) {
-        if (sleepTimerEnabled) {
-            while (isActive) {
-                sleepTimerTimeLeft =
-                    if (playerConnection.service.sleepTimer.pauseWhenSongEnd) {
-                        playerConnection.player.duration - playerConnection.player.currentPosition
-                    } else {
-                        playerConnection.service.sleepTimer.triggerTime - System.currentTimeMillis()
-                    }
-                delay(1000L)
-            }
-        }
-    }
-
-    val scope = rememberCoroutineScope()
-    var showSleepTimerDialog by remember {
-        mutableStateOf(false)
-    }
-
-    val sleepTimerDefault by rememberPreference(SleepTimerDefaultKey, 30f)
-    var sleepTimerValue by remember {
-        mutableFloatStateOf(sleepTimerDefault)
-    }
-    val isAtDefault by remember {
-        derivedStateOf { sleepTimerValue.roundToInt() == sleepTimerDefault.roundToInt() }
-    }
-    val sleepTimerStopAfterCurrentSong by rememberPreference(SleepTimerStopAfterCurrentSongKey, false)
-    val sleepTimerFadeOut by rememberPreference(SleepTimerFadeOutKey, false)
-
-    if (showSleepTimerDialog) {
-        IrideFolioAlertDialog(
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            onDismissRequest = { showSleepTimerDialog = false },
-            icon = {
-                Icon(
-                    painter = painterResource(R.drawable.bedtime),
-                    contentDescription = null,
-                )
-            },
-            title = { Text(stringResource(R.string.sleep_timer)) },
-            confirmButton = {
-                IrideFolioPrimaryButton(
-                    onClick = {
-                        showSleepTimerDialog = false
-                        playerConnection.service.sleepTimer.start(
-                            minute = sleepTimerValue.roundToInt(),
-                            stopAfterCurrentSong = sleepTimerStopAfterCurrentSong,
-                            fadeOut = sleepTimerFadeOut,
-                        )
-                    },
-                ) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                IrideFolioSecondaryButton(
-                    onClick = { showSleepTimerDialog = false },
-                ) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text =
-                            pluralStringResource(
-                                R.plurals.minute,
-                                sleepTimerValue.roundToInt(),
-                                sleepTimerValue.roundToInt(),
-                            ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-
-                    Slider(
-                        value = sleepTimerValue,
-                        onValueChange = { sleepTimerValue = it },
-                        valueRange = 5f..120f,
-                        steps = (120 - 5) / 5 - 1,
-                    )
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val setDefaultClick = {
-                            scope.launch {
-                                context.dataStore.edit { settings ->
-                                    settings[SleepTimerDefaultKey] = sleepTimerValue
-                                }
-                            }
-                            Toast.makeText(
-                                context,
-                                String.format(sleepTimerDefaultSetTemplate, sleepTimerValue.roundToInt()),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                        if (isAtDefault) {
-                            IrideFolioPrimaryButton(
-                                onClick = setDefaultClick,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.set_as_default))
-                            }
-                        } else {
-                            IrideFolioSecondaryButton(
-                                onClick = setDefaultClick,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.set_as_default))
-                            }
-                        }
-
-                        IrideFolioSecondaryButton(
-                            onClick = {
-                                showSleepTimerDialog = false
-                                playerConnection.service.sleepTimer.start(minute = -1)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.end_of_song))
-                        }
-                    }
-                }
-            },
-        )
-    }
-
     var showChoosePlaylistDialog by rememberSaveable {
         mutableStateOf(false)
     }
@@ -896,6 +788,21 @@ fun BottomSheetPlayer(
         }
     }
 
+    val preparedArtwork by playerConnection.playbackArtwork.covers.collectAsState()
+    val playerCover = mediaMetadata?.let { track ->
+        preparedArtwork[track.id]?.takeIf { it.source == track.thumbnailUrl }?.url ?: track.thumbnailUrl
+    }
+    val minimalVideoAudio = videoPlaybackState.audioMetadata?.takeIf {
+        minimalPlayer && minimalPage == IrideMp3Page.Video && videoPlaybackState.isVideo &&
+            videoPlaybackState.mediaId == mediaMetadata?.id
+    }
+    val minimalCover = if (minimalVideoAudio == null) playerCover else
+        preparedArtwork[minimalVideoAudio.id]?.takeIf { it.source == minimalVideoAudio.thumbnailUrl }?.url
+            ?: minimalVideoAudio.thumbnailUrl
+    val minimalTint = if (minimalPlayer) {
+        rememberIrideMinimalPlayerTint(minimalCover, (minimalVideoAudio ?: mediaMetadata)?.thumbnailUrl)
+    } else IrideMp3BackgroundColor
+
     // The new MP3 (Iride) player owns its own dark background end-to-end; never let the
     // lighter Material surfaceContainer peek through around its edges/insets.
     val bottomSheetBackgroundColor = IrideMp3BackgroundColor
@@ -911,7 +818,7 @@ fun BottomSheetPlayer(
             null
         }
 
-    com.mikasa.music.ui.component.IrideFolioDragPanel(
+    com.mikasa.music.ui.component.MikasaFolioDragPanel(
         state = state,
         modifier = modifier,
         clickableHeight = if (curtainMode) state.collapsedBound else MiniPlayerHeight,
@@ -923,16 +830,25 @@ fun BottomSheetPlayer(
         isExpandable = if (curtainMode) mediaMetadata != null else true,
         // The expanded panel leaves a glimpse of the app above its rounded top edge.
         expandedTopInset = expandedTopInset,
+        fullscreen = mp3Fullscreen,
+        // Minimal player shares one moving shell with the navigation dock; its own mask follows
+        // that shell, so the sheet must not clip at the dock's fading divider.
+        dockNavigationClearance = if (minimalPlayer) null else dockNavigationClearance,
+        minimalPlayer = minimalPlayer,
+        simplifyBackInLowPowerMode = false,
         contentRevealStart = if (curtainMode) 0f else 0.15f,
         contentRevealEnd = if (curtainMode) 0.16f else 0.4f,
         collapsedFadeStart = if (curtainMode) 0.42f else 0f,
         collapsedFadeEnd = if (curtainMode) 0.6f else 0.15f,
-        collapsedAlpha = if (curtainMode && bridgeState != null) {
-            { if (state.isCollapsed) 1f else bridgeState.miniPlayerAlpha }
-        } else null,
+        collapsedAlpha = when {
+            !curtainMode -> null
+            minimalPlayer && dockNavigationAlpha != null -> { { dockNavigationAlpha } }
+            bridgeState != null -> { { if (state.isCollapsed) 1f else bridgeState.miniPlayerAlpha } }
+            else -> null
+        },
         background = background@{
             // The expanded MP3 content owns its artwork gradient.
-            if (curtainMode) {
+            if (curtainMode || minimalPlayer) {
                 return@background
             }
             Box(
@@ -943,10 +859,25 @@ fun BottomSheetPlayer(
             ) {
                 when (playerBackground) {
                     PlayerBackgroundStyle.GRADIENT -> {
+                        val source = miniPlayerMetadata?.thumbnailUrl
+                        val resolved = if (miniPlayerMetadata?.id == mediaMetadata?.id) playerCover else source
+                        val artwork = rememberPlayerGradientArtwork(resolved, source).displayed
+                        val surface = MaterialTheme.colorScheme.surface
+                        val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+                        var gradientColors by remember { mutableStateOf<List<Color>?>(null) }
+                        LaunchedEffect(artwork, surface) {
+                            val bitmap = artwork ?: return@LaunchedEffect
+                            gradientColors = withContext(Dispatchers.Default) {
+                                PlayerColorExtractor.extractGradientColors(
+                                    palette = Palette.from(bitmap).maximumColorCount(8).resizeBitmapArea(100 * 100).generate(),
+                                    fallbackColor = surface.toArgb(),
+                                )
+                            }
+                        }
                         AnimatedContent(
-                            targetState = gradientColors,
+                            targetState = gradientColors ?: listOf(surface, surfaceVariant),
                             transitionSpec = {
-                                fadeIn(tween(800)).togetherWith(fadeOut(tween(800)))
+                                fadeIn(tween(400)).togetherWith(fadeOut(tween(400)))
                             },
                             label = "gradientBackground",
                         ) { colors ->
@@ -978,63 +909,24 @@ fun BottomSheetPlayer(
                     }
 
                     PlayerBackgroundStyle.ANIMATED_GRADIENT -> {
-                        var currentBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-                        LaunchedEffect(mediaMetadata?.id, mediaMetadata?.thumbnailUrl) {
-                            if (mediaMetadata?.thumbnailUrl != null) {
-                                val request = ImageRequest.Builder(context)
-                                    .data(mediaMetadata?.thumbnailUrl)
-                                    .size(100, 100)
-                                    .allowHardware(false)
-                                    .memoryCacheKey("gradient_${mediaMetadata?.id}")
-                                    .build()
-                                val result = context.imageLoader.execute(request)
-                                currentBitmap = result.image?.toBitmap()
-                            } else {
-                                currentBitmap = null
-                            }
-                        }
-
+                        val artwork = rememberPlayerGradientArtwork(playerCover, mediaMetadata?.thumbnailUrl)
                         AnimatedAlbumGradientBackground(
-                            thumbnail = currentBitmap,
+                            thumbnail = artwork.displayed,
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }
                         )
                     }
 
                     PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT -> {
                         val smoothTransition by rememberPreference(BetterGradientSmoothTransitionKey, true)
-                        var displayedBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-                        var incomingBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-                        val crossfadeProgress = remember { Animatable(0f) }
-                        LaunchedEffect(mediaMetadata?.id, mediaMetadata?.thumbnailUrl) {
-                            if (mediaMetadata?.thumbnailUrl != null) {
-                                val request = ImageRequest.Builder(context)
-                                    .data(mediaMetadata?.thumbnailUrl)
-                                    .size(100, 100)
-                                    .allowHardware(false)
-                                    .memoryCacheKey("gradient_${mediaMetadata?.id}")
-                                    .build()
-                                val result = context.imageLoader.execute(request)
-                                val newBitmap = result.image?.toBitmap()
-                                if (smoothTransition && displayedBitmap != null && newBitmap != null) {
-                                    crossfadeProgress.snapTo(0f)
-                                    incomingBitmap = newBitmap
-                                    crossfadeProgress.animateTo(1f, tween(700))
-                                    displayedBitmap = newBitmap
-                                    incomingBitmap = null
-                                    crossfadeProgress.snapTo(0f)
-                                } else {
-                                    displayedBitmap = newBitmap
-                                }
-                            } else {
-                                displayedBitmap = null
-                                incomingBitmap = null
-                            }
-                        }
-
+                        val artwork = rememberPlayerGradientArtwork(
+                            playerCover,
+                            fallbackUrl = mediaMetadata?.thumbnailUrl,
+                            transitionMillis = if (smoothTransition) 400 else 0,
+                        )
                         BetterAnimatedGradientBackground(
-                            thumbnail = displayedBitmap,
-                            incomingThumbnail = incomingBitmap,
-                            crossfadeProgress = crossfadeProgress.value,
+                            thumbnail = artwork.displayed,
+                            incomingThumbnail = artwork.incoming,
+                            crossfadeProgress = artwork.progress,
                             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }
                         )
                     }
@@ -1047,12 +939,14 @@ fun BottomSheetPlayer(
         collapsedContent = {
             val currentMetadata = mediaMetadata
             if (curtainMode) {
-                val displayMetadata = currentMetadata ?: PlaceholderMediaMetadata
+                val rowColor = miniPlayerContentColor
+                val displayMetadata = currentMetadata ?: placeholderMediaMetadata()
                 val pillProgressState = remember(positionState, durationState) {
                     PillProgressState(positionState, durationState)
                 }
                 val hasPendingQueueRestore by playerConnection.service.hasPendingQueueRestoreFlow.collectAsState()
                 val cachedMetadata by MiniPlayerSnapshotStore.metadata.collectAsState()
+                val dockExpansionProgress = if (minimalPlayer) state.progress else 0f
                 Box(
                     modifier = Modifier
                         .fillMaxSize(),
@@ -1062,24 +956,20 @@ fun BottomSheetPlayer(
                         modifier = Modifier
                             .fillMaxSize()
                             .align(Alignment.BottomStart)
-                            .padding(
-                                bottom = maxOf(
-                                    (state.collapsedBound - IrideMiniPlayerHeight).coerceAtLeast(0.dp),
-                                    irideBottomDockEdgeInset() + FloatingBottomNavigationHeight,
-                                ),
-                            ),
+                            .padding(bottom = (state.collapsedBound - IrideMiniPlayerHeight).coerceAtLeast(0.dp)),
                         verticalArrangement = Arrangement.Bottom,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (hasPendingQueueRestore || (currentMetadata == null && cachedMetadata != null)) {
-                            IrideMiniPlayerPreview(cachedMetadata, miniPlayerContentColor)
+                            IrideMiniPlayerPreview(cachedMetadata, rowColor, dockExpansionProgress)
                         } else {
                         // The handle is drawn by MainActivity above this row and follows the sheet's position.
                         PillPlayerRow(
+                            gesturesEnabled = state.isCollapsed && currentMetadata != null,
                             isIrideStyle = true,
                             progressState = pillProgressState,
                             displayMetadata = displayMetadata,
-                            favoriteSongId = favoriteSong?.id ?: currentMetadata?.id,
+                            favoriteSongId = currentMetadata?.id,
                             playbackState = playbackState,
                             canSkipNext = canSkipNext,
                             isCasting = isCasting,
@@ -1087,10 +977,10 @@ fun BottomSheetPlayer(
                             playerConnection = playerConnection,
                             listenTogetherManager = listenTogetherManager,
                             // The collapsed row follows the page ink; the expanded player stays dark.
-                            primaryColor = miniPlayerContentColor,
-                            outlineColor = miniPlayerContentColor,
-                            onSurfaceColor = miniPlayerContentColor,
-                            errorColor = if (miniPlayerContentColor == Color.Black) {
+                            primaryColor = rowColor,
+                            outlineColor = rowColor,
+                            onSurfaceColor = rowColor,
+                            errorColor = if (rowColor == Color.Black) {
                                 Color(0xFFB3261E)
                             } else {
                                 Color(0xFFFF6B6B)
@@ -1099,6 +989,7 @@ fun BottomSheetPlayer(
                             // isExpandable — guard here too, or a placeholder tap would still open
                             // onto IrideMp3PlayerContent's blank (mediaMetadata == null) body.
                             onExpandClick = { if (currentMetadata != null) state.expandSoft() },
+                            expansionProgress = dockExpansionProgress,
                         )
                         }
                     }
@@ -1112,6 +1003,91 @@ fun BottomSheetPlayer(
             }
         },
     ) {
+        if (minimalPlayer) {
+            mediaMetadata?.let { track ->
+                val seekDuration = if (isCasting && castDuration > 0) castDuration else duration
+                val dockShapeFraction = if (curtainMode) {
+                    1f - iridePlayerExpansionPhase(state.progress)
+                } else 0f
+                val corner = if (curtainMode) {
+                    iridePlayerPanelCornerRadius(state.progress)
+                } else 0.dp
+                val panelShape = FolioShape(topStart = corner, topEnd = corner)
+                IrideMinimalPlayer(
+                    track = track,
+                    videoAudioTrack = minimalVideoAudio,
+                    page = minimalPage,
+                    onPageChange = { minimalPage = it },
+                    cover = minimalCover,
+                    backgroundTint = minimalTint,
+                    sheetProgress = state.progress,
+                    position = { pendingMinimalSeek ?: effectivePosition },
+                    duration = seekDuration,
+                    isPlaying = effectiveIsPlaying,
+                    isFavorite = isFavorite,
+                    isGuest = isListenTogetherGuest,
+                    isMuted = isMuted,
+                    isShuffleActive = shuffleModeEnabled,
+                    repeatMode = repeatMode,
+                    onPlayPause = {
+                        if (isListenTogetherGuest) playerConnection.toggleMute()
+                        else if (isCasting) {
+                            if (castIsPlaying) castHandler?.pause() else castHandler?.play()
+                        } else playerConnection.togglePlayPause()
+                    },
+                    onPrevious = playerConnection::seekToPrevious,
+                    onNext = playerConnection::seekToNext,
+                    onFavorite = {
+                        optimisticFavorite = !isFavorite
+                        playerConnection.service.toggleLike()
+                    },
+                    onRadio = { playerConnection.toggleRadio(minimalVideoAudio ?: track) },
+                    onShuffle = {
+                        if (!isListenTogetherGuest) {
+                            playerConnection.player.shuffleModeEnabled = !playerConnection.player.shuffleModeEnabled
+                        }
+                    },
+                    onRepeat = {
+                        if (!isListenTogetherGuest) {
+                            val player = playerConnection.player
+                            player.repeatMode = if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+                                Player.REPEAT_MODE_OFF
+                            } else {
+                                Player.REPEAT_MODE_ONE
+                            }
+                        }
+                    },
+                    onArtistClick = { artistId ->
+                        navController.navigate(AppRoutes.artist(artistId))
+                        state.collapseSoft()
+                    },
+                    onArtistSearch = { artistName ->
+                        navController.navigate(AppRoutes.search(artistName))
+                        state.collapseSoft()
+                    },
+                    onSeek = { fraction ->
+                        val seekPosition = (seekDuration * fraction).toLong()
+                        pendingMinimalSeek = seekPosition
+                        lastManualSeekTime = System.currentTimeMillis()
+                        playerConnection.seekTo(seekPosition)
+                        if (!isCasting && !effectiveIsPlaying) position = seekPosition
+                    },
+                    onClose = state::collapseSoft,
+                    playerBottomSheetState = state,
+                    navController = navController,
+                    onDismiss = onSheetDismiss,
+                    dockMorphEnabled = curtainMode,
+                    modifier = if (curtainMode) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .padding(horizontal = irideBottomDockHorizontalInset() * dockShapeFraction)
+                            .clip(panelShape)
+                    },
+                )
+            }
+            return@MikasaFolioDragPanel
+        }
         val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->
             val playPauseRoundness by animateDpAsState(
                 targetValue = if (effectiveIsPlaying) 24.dp else 36.dp,
@@ -1135,7 +1111,7 @@ fun BottomSheetPlayer(
                 label = "durationRowTopSpacing",
             )
             val durationFontSize by animateFloatAsState(
-                targetValue = if (isFullScreen) 10f else 11f,
+                targetValue = (if (isFullScreen) 10f else 11f) + if (isSliderPressed) 2f else 0f,
                 animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
                 label = "durationFontSize",
             )
@@ -1180,13 +1156,35 @@ fun BottomSheetPlayer(
                     val show = panelState != "none"
                     if (show) {
                         Row {
-                            if (hidePlayerThumbnail) {
+                            val thumbnailShape = SquircleShape(radius = 8.dp, cornerSmoothing = 0.6f)
+                            if (panelState == "queue") {
+                                QueueArtworkStack(
+                                    artworkUrls = if (hidePlayerThumbnail) emptyList() else upcomingQueueArtwork,
+                                    tint = textButtonColor,
+                                    borderColor = MaterialTheme.colorScheme.strokeOverArtwork,
+                                    onClick = {
+                                        if (isFullScreen) {
+                                            isFullScreen = false
+                                            showInlineLyrics = false
+                                            showQueue = false
+                                        } else {
+                                            showInlineLyrics = false
+                                            showQueue = false
+                                        }
+                                    },
+                                )
+                            } else if (hidePlayerThumbnail) {
                                 Box(
                                     modifier =
                                         Modifier
                                             .size(56.dp)
-                                            .clip(SquircleShape(radius = 8.dp, cornerSmoothing = 0.6f))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .irideArtworkOverlayBorder(
+                                                width = irideArtworkBorderWidth(56.dp),
+                                                color = MaterialTheme.colorScheme.strokeOverArtwork,
+                                                shape = thumbnailShape,
+                                            )
+                                            .clip(thumbnailShape)
+                                            .background(IrideArtworkPlaceholderColor)
                                             .clickable { if (isFullScreen) { isFullScreen = false; showInlineLyrics = false; showQueue = false } else { showInlineLyrics = false; showQueue = false } },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1207,7 +1205,12 @@ fun BottomSheetPlayer(
                                     modifier =
                                         Modifier
                                             .size(56.dp)
-                                            .clip(SquircleShape(radius = 8.dp, cornerSmoothing = 0.6f))
+                                                .irideArtworkOverlayBorder(
+                                                    width = irideArtworkBorderWidth(56.dp),
+                                                    color = MaterialTheme.colorScheme.strokeOverArtwork,
+                                                    shape = thumbnailShape,
+                                                )
+                                                .clip(thumbnailShape)
                                             .clickable { if (isFullScreen) { isFullScreen = false; showInlineLyrics = false; showQueue = false } else { showInlineLyrics = false; showQueue = false } },
                                 )
                             }
@@ -1225,17 +1228,18 @@ fun BottomSheetPlayer(
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "",
                     ) { title ->
-                        Text(
-                            text = title,
+                        ExplicitBadgeText(
+                            title = title,
+                            explicit = mediaMetadata.explicit,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Clip,
+                            overflow = TextOverflow.Ellipsis,
                             color = TextBackgroundColor,
                             modifier =
                                 Modifier
-                                    .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp)
-                                    .irideFolioCombinedClickable(
+                                    .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp)
+                                    .mikasaFolioCombinedClickable(
                                         enabled = true,
                                         indication = null,
                                         interactionSource = remember { MutableInteractionSource() },
@@ -1248,7 +1252,7 @@ fun BottomSheetPlayer(
                                                     ?: currentSong?.album?.id
                                                     ?: currentSong?.song?.albumId
                                                 if (albumId != null) {
-                                                    navController.navigate("album/$albumId")
+                                                    navController.navigate(AppRoutes.album(albumId))
                                                     state.collapseSoft()
                                                 }
                                             }
@@ -1268,18 +1272,37 @@ fun BottomSheetPlayer(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (mediaMetadata.explicit) MIcon.Explicit()
-
                         if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
                             val annotatedString =
                                 buildAnnotatedString {
                                     mediaMetadata.artists.forEachIndexed { index, artist ->
-                                        val tag = "artist_${artist.id.orEmpty()}"
-                                        pushStringAnnotation(tag = tag, annotation = artist.id.orEmpty())
-                                        withStyle(SpanStyle(color = TextBackgroundColor, fontSize = 16.sp)) {
+                                        val artistId = artist.id.orEmpty()
+                                        if (artistId.isNotBlank()) {
+                                            val artistLink =
+                                                LinkAnnotation.Clickable(
+                                                    tag = "artist_$artistId",
+                                                    styles =
+                                                        TextLinkStyles(
+                                                            style =
+                                                                SpanStyle(
+                                                                    color = TextBackgroundColor,
+                                                                    fontSize = 16.sp,
+                                                                ),
+                                                            pressedStyle =
+                                                                SpanStyle(
+                                                                    textDecoration = TextDecoration.Underline,
+                                                                ),
+                                                        ),
+                                                ) {
+                                                    navController.navigate(AppRoutes.artist(artistId))
+                                                    state.collapseSoft()
+                                                }
+                                            withLink(artistLink) {
+                                                append(artist.name)
+                                            }
+                                        } else {
                                             append(artist.name)
                                         }
-                                        pop()
                                         if (index != mediaMetadata.artists.lastIndex) append(", ")
                                     }
                                 }
@@ -1288,65 +1311,34 @@ fun BottomSheetPlayer(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp)
-                                        .padding(end = 12.dp),
+                                        .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp)
+                                        .padding(end = 12.dp)
+                                        .mikasaFolioCombinedClickable(
+                                            enabled = true,
+                                            indication = null,
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            onClick = {},
+                                            onLongClick = {
+                                                val clip =
+                                                    ClipData.newPlainText(
+                                                        copiedArtistStr,
+                                                        annotatedString,
+                                                    )
+                                                clipboardManager.setPrimaryClip(clip)
+                                                Toast
+                                                    .makeText(
+                                                        context,
+                                                        copiedArtistStr,
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                            },
+                                        ),
                             ) {
-                                var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-                                var clickOffset by remember { mutableStateOf<Offset?>(null) }
                                 Text(
                                     text = annotatedString,
                                     style = MaterialTheme.typography.titleMedium.copy(color = TextBackgroundColor),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    onTextLayout = { layoutResult = it },
-                                    modifier =
-                                        Modifier
-                                            .pointerInput(Unit) {
-                                                awaitPointerEventScope {
-                                                    while (true) {
-                                                        val event = awaitPointerEvent()
-                                                        val tapPosition = event.changes.firstOrNull()?.position
-                                                        if (tapPosition != null) {
-                                                            clickOffset = tapPosition
-                                                        }
-                                                    }
-                                                }
-                                            }.irideFolioCombinedClickable(
-                                                enabled = true,
-                                                indication = null,
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                onClick = {
-                                                    val tapPosition = clickOffset
-                                                    val layout = layoutResult
-                                                    if (tapPosition != null && layout != null) {
-                                                        val offset = layout.getOffsetForPosition(tapPosition)
-                                                        annotatedString
-                                                            .getStringAnnotations(offset, offset)
-                                                            .firstOrNull()
-                                                            ?.let { ann ->
-                                                                val artistId = ann.item
-                                                                if (artistId.isNotBlank()) {
-                                                                    navController.navigate("artist/$artistId")
-                                                                    state.collapseSoft()
-                                                                }
-                                                            }
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    val clip =
-                                                        ClipData.newPlainText(
-                                                            copiedArtistStr,
-                                                            annotatedString,
-                                                        )
-                                                    clipboardManager.setPrimaryClip(clip)
-                                                    Toast
-                                                        .makeText(
-                                                            context,
-                                                            copiedArtistStr,
-                                                            Toast.LENGTH_SHORT,
-                                                        ).show()
-                                                },
-                                            ),
                                 )
                             }
                         }
@@ -1391,15 +1383,14 @@ fun BottomSheetPlayer(
                     ) { panelState ->
                         val show = panelState != "none"
                         if (!show) {
-                            var moreAnchorBounds by remember { mutableStateOf<Rect?>(null) }
                             FilledIconButton(
                                 onClick = {
-                                    menuState.pointerAnchor = moreAnchorBounds
-                                    menuState.show(anchored = true) {
+                                    menuState.toggle(anchored = true) {
                                         PlayerMenu(
                                             mediaMetadata = mediaMetadata,
                                             navController = navController,
                                             playerBottomSheetState = state,
+                                            showDissolve = true,
                                             onShowDetailsDialog = {
                                                 mediaMetadata.id.let {
                                                     bottomSheetPageState.show {
@@ -1408,11 +1399,13 @@ fun BottomSheetPlayer(
                                                 }
                                             },
                                             onDismiss = menuState::dismiss,
-                                            onShowComments = {
-                                                showQueue = false
-                                                showInlineLyrics = false
-                                                showComments = true
-                                            },
+                                            onShowComments = if (commentsStatus == CommentsStatus.Loaded && comments.isNotEmpty()) {
+                                                {
+                                                    showQueue = false
+                                                    showInlineLyrics = false
+                                                    showComments = true
+                                                }
+                                            } else null,
                                         )
                                     }
                                 },
@@ -1422,10 +1415,10 @@ fun BottomSheetPlayer(
                                         containerColor = textButtonColor,
                                         contentColor = iconButtonColor,
                                     ),
-                                modifier = Modifier.size(42.dp).onGloballyPositioned { moreAnchorBounds = it.boundsInWindow() },
+                                modifier = Modifier.size(42.dp).observeSongMenuAnchor(menuState),
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.more_horiz),
+                                    painter = painterResource(R.drawable.more_vert),
                                     contentDescription = null,
                                     modifier = Modifier.size(24.dp),
                                 )
@@ -1459,6 +1452,7 @@ fun BottomSheetPlayer(
                                 if (isLyricsOrQueue) {
                                     isFullScreen = !isFullScreen
                                 } else {
+                                    optimisticFavorite = !isFavorite
                                     playerConnection.toggleLike()
                                 }
                             },
@@ -1477,7 +1471,6 @@ fun BottomSheetPlayer(
                                     modifier = Modifier.size(24.dp),
                                 )
                             } else {
-                                val isFavorite = isFavoriteState
                                 Icon(
                                     painter = painterResource(if (isFavorite) R.drawable.favorite else R.drawable.favorite_border),
                                     contentDescription = null,
@@ -1509,7 +1502,7 @@ fun BottomSheetPlayer(
                                         castHandler?.seekTo(it)
                                         lastManualSeekTime = System.currentTimeMillis()
                                     } else {
-                                        playerConnection.player.seekTo(it)
+                                        playerConnection.seekToLocal(it)
                                     }
                                     position = it
                                 }
@@ -1517,6 +1510,7 @@ fun BottomSheetPlayer(
                             }
                         },
                         enabled = !isListenTogetherGuest,
+                        interactionSource = sliderInteractionSource,
                         colors = PlayerSliderColors.getSliderColors(textButtonColor, playerBackground, useDarkTheme),
                         modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
                     )
@@ -1536,7 +1530,7 @@ fun BottomSheetPlayer(
                                         castHandler?.seekTo(it)
                                         lastManualSeekTime = System.currentTimeMillis()
                                     } else {
-                                        playerConnection.player.seekTo(it)
+                                        playerConnection.seekToLocal(it)
                                     }
                                     position = it
                                 }
@@ -1559,7 +1553,7 @@ fun BottomSheetPlayer(
                                         castHandler?.seekTo(it)
                                         lastManualSeekTime = System.currentTimeMillis()
                                     } else {
-                                        playerConnection.player.seekTo(it)
+                                        playerConnection.seekToLocal(it)
                                     }
                                     position = it
                                 }
@@ -1588,7 +1582,7 @@ fun BottomSheetPlayer(
                                         castHandler?.seekTo(it)
                                         lastManualSeekTime = System.currentTimeMillis()
                                     } else {
-                                        playerConnection.player.seekTo(it)
+                                        playerConnection.seekToLocal(it)
                                     }
                                     position = it
                                 }
@@ -1596,6 +1590,7 @@ fun BottomSheetPlayer(
                             }
                         },
                         enabled = !isListenTogetherGuest,
+                        interactionSource = sliderInteractionSource,
                         thumb = { Spacer(modifier = Modifier.size(0.dp)) },
                         track = { sliderState ->
                             PlayerSliderTrack(
@@ -1616,7 +1611,7 @@ fun BottomSheetPlayer(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = PlayerHorizontalPadding + 4.dp),
+                        .padding(horizontal = PlayerHorizontalPadding),
             ) {
                 Text(
                     text = makeTimeString(sliderPosition ?: effectivePosition),
@@ -1665,7 +1660,7 @@ fun BottomSheetPlayer(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.fast_forward),
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.mp3_previous),
                                     modifier = Modifier.size(72.dp).graphicsLayer { scaleX = -1f },
                                 )
                             }
@@ -1675,8 +1670,10 @@ fun BottomSheetPlayer(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val playPausePunch = rememberIridePunchAnimation()
                             IconButton(
                                 onClick = {
+                                    playPausePunch.play()
                                     if (isListenTogetherGuest) {
                                         playerConnection.toggleMute()
                                         return@IconButton
@@ -1687,9 +1684,6 @@ fun BottomSheetPlayer(
                                         } else {
                                             castHandler?.play()
                                         }
-                                    } else if (playbackState == STATE_ENDED) {
-                                        playerConnection.player.seekTo(0, 0)
-                                        playerConnection.player.playWhenReady = true
                                     } else {
                                         playerConnection.togglePlayPause()
                                     }
@@ -1715,7 +1709,11 @@ fun BottomSheetPlayer(
                                         } else {
                                             if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
                                         },
-                                    modifier = Modifier.size(60.dp),
+                                    modifier = Modifier.size(60.dp).iridePunchScale(playPausePunch).graphicsLayer {
+                                        if (!isListenTogetherGuest && !effectiveIsPlaying) {
+                                            translationX = size.width * 0.04f
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -1735,7 +1733,7 @@ fun BottomSheetPlayer(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.fast_forward),
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.mp3_next),
                                     modifier = Modifier.size(72.dp),
                                 )
                             }
@@ -1781,7 +1779,7 @@ fun BottomSheetPlayer(
                             val snapshot = mediaMetadata
                             val lyricsAlpha by animateFloatAsState(
                                 targetValue = if (showInlineLyrics) 1f else 0f,
-                                animationSpec = tween(380, easing = FastOutSlowInEasing),
+                                animationSpec = tween(650, easing = FastOutSlowInEasing),
                                 label = "lyricsAlpha",
                             )
                             if (snapshot != null) {
@@ -1794,11 +1792,11 @@ fun BottomSheetPlayer(
                                     InlineLyricsView(
                                         mediaMetadata = snapshot,
                                         showLyrics = showInlineLyrics,
-                                        positionProvider = { effectivePosition },
+                                        positionProvider = sliderPositionProvider,
                                         isFullScreen = isFullScreen,
                                         onExitFullScreen = { isFullScreen = false },
                                         onShowOptionsMenu = {
-                                            menuState.show(anchored = true) {
+                                            menuState.toggle(anchored = true) {
                                                 com.mikasa.music.ui.menu.LyricsMenu(
                                                     lyricsProvider = { currentLyrics },
                                                     songProvider = { currentSong?.song },
@@ -1857,6 +1855,7 @@ fun BottomSheetPlayer(
                                                 onClose = { showComments = false },
                                                 textButtonColor = textButtonColor,
                                                 iconButtonColor = iconButtonColor,
+                                                commentsViewModel = commentsViewModel,
                                             )
                                         else ->
                                             if (thumbnailCarouselMode) {
@@ -1902,11 +1901,19 @@ fun BottomSheetPlayer(
             }
 
             else -> {
-                val isFavorite = isFavoriteState
-
                 mediaMetadata?.let {
+                    val horizontalPadding = irideBottomDockHorizontalInset() * (1f - iridePlayerExpansionPhase(state.progress))
+                    val panelShape = FolioShape(
+                        topStart = 32.dp,
+                        topEnd = 32.dp,
+                        bottomStart = 50.dp,
+                        bottomEnd = 50.dp,
+                    )
                     IrideMp3PlayerContent(
                         mediaMetadata = it,
+                        currentPage = expandedPage,
+                        onPageChange = { expandedPageName = it.name },
+                        artworkUrl = playerCover,
                         position = sliderPosition ?: effectivePosition,
                         duration = duration,
                         isPlaying = effectiveIsPlaying,
@@ -1916,9 +1923,6 @@ fun BottomSheetPlayer(
                                 playerConnection.toggleMute()
                             } else if (isCasting) {
                                 if (castIsPlaying) castHandler?.pause() else castHandler?.play()
-                            } else if (playbackState == STATE_ENDED) {
-                                playerConnection.player.seekTo(0, 0)
-                                playerConnection.player.playWhenReady = true
                             } else {
                                 playerConnection.togglePlayPause()
                             }
@@ -1933,9 +1937,12 @@ fun BottomSheetPlayer(
                                 playerConnection.seekToNext()
                             }
                         },
-                        onFavoriteClick = { playerConnection.toggleLike() },
+                        onFavoriteClick = {
+                            optimisticFavorite = !isFavorite
+                            playerConnection.service.toggleLike()
+                        },
                         onLyricsOptions = {
-                            menuState.show(anchored = true) {
+                            menuState.toggle(anchored = true) {
                                 com.mikasa.music.ui.menu.LyricsMenu(
                                     lyricsProvider = { currentLyrics },
                                     songProvider = { currentSong?.song },
@@ -1949,26 +1956,32 @@ fun BottomSheetPlayer(
                                 )
                             }
                         },
-                        isShuffleActive = playerConnection.service.isAutoMixQueueActive.collectAsState().value &&
-                            !playerConnection.service.isAutomaticRecommendations.collectAsState().value,
+                        isShuffleActive = shuffleModeEnabled,
+                        repeatMode = repeatMode,
+                        onRadioClick = {
+                            playerConnection.startRadioSeamlessly()
+                        },
                         onShuffleClick = {
                             if (!isListenTogetherGuest) {
-                                playerConnection.toggleRadio(it)
+                                playerConnection.player.shuffleModeEnabled = !playerConnection.player.shuffleModeEnabled
                             }
+                        },
+                        onRepeatClick = {
+                            if (!isListenTogetherGuest) playerConnection.player.toggleRepeatMode()
                         },
                         isListenTogetherGuest = isListenTogetherGuest,
                         isMuted = isMuted,
                         onSeek = { fraction ->
                             if (!isListenTogetherGuest && duration > 0) {
                                 val seekPosition = (duration * fraction).toLong()
-                                playerConnection.player.seekTo(seekPosition)
+                                playerConnection.seekToLocal(seekPosition)
                                 position = seekPosition
                                 lastManualSeekTime = System.currentTimeMillis()
                             }
                         },
                         onArtistClick = { artistId ->
                             if (artistId.isNotBlank()) {
-                                navController.navigate("artist/$artistId")
+                                navController.navigate(AppRoutes.artist(artistId))
                                 state.collapseSoft()
                             }
                         },
@@ -1982,19 +1995,23 @@ fun BottomSheetPlayer(
                         // actually open. That left a dead gap at the true bottom of the screen —
                         // exactly MiniPlayerHeight-ish tall — that only the collapsed peek content
                         // ever used.
-                        playerBackground = playerBackground,
-                        bottomInset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding(),
+                        displayState = mp3DisplayState,
+                        inlineTopInset = if (mp3Fullscreen) expandedTopInset else 0.dp,
+                        shellHorizontalPadding = horizontalPadding,
+                        bottomInset = WindowInsets.safeDrawing
+                            .union(WindowInsets.navigationBarsIgnoringVisibility)
+                            .asPaddingValues().calculateBottomPadding(),
                         bridgeState = bridgeState,
+                        dockNavigationClearance = dockNavigationClearance,
+                        onDismiss = onSheetDismiss,
                         modifier = Modifier
-                            .padding(horizontal = irideBottomDockEdgeInset() * (1f - iridePlayerExpansionPhase(state.progress)))
-                            .clip(rememberDeviceMatchedBottomPanelShape(
-                                horizontalPadding = irideBottomDockEdgeInset() * (1f - iridePlayerExpansionPhase(state.progress)),
-                                additionalBottomSpacing = 0.dp,
-                                topRadius = 32.dp,
-                                bottomSpacing = 0.dp,
-                                simpleOutline = true,
-                            ))
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                            .padding(horizontal = horizontalPadding)
+                            .clip(panelShape)
+                            .windowInsetsPadding(
+                                WindowInsets.navigationBarsIgnoringVisibility
+                                    .union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.Horizontal)
+                            ),
                     )
                 }
             }
@@ -2007,7 +2024,7 @@ fun BottomSheetPlayer(
 fun InlineLyricsView(
     mediaMetadata: MediaMetadata?,
     showLyrics: Boolean,
-    positionProvider: () -> Long,
+    positionProvider: () -> Long?,
     onShowOptionsMenu: () -> Unit = {},
     isFullScreen: Boolean = false,
     onExitFullScreen: () -> Unit = {},
@@ -2026,7 +2043,7 @@ fun InlineLyricsView(
                 isActive = false,
                 textButtonColor = textButtonColor,
                 iconButtonColor = iconButtonColor,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).observeSongMenuAnchor(LocalMenuState.current),
                 onClick = onShowOptionsMenu,
             )
             PlayerPill(
@@ -2112,6 +2129,68 @@ internal fun PlayerPill(
 }
 
 @Composable
+private fun QueueArtworkStack(
+    artworkUrls: List<String>,
+    tint: Color,
+    borderColor: Color,
+    onClick: () -> Unit,
+) {
+    val artworkShape = SquircleShape(radius = 8.dp, cornerSmoothing = 0.6f)
+    val offsets = listOf((-6).dp to (-3).dp, 6.dp to 4.dp)
+    val rotations = listOf(-11f, 9f)
+
+    Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+        artworkUrls.take(2).forEachIndexed { index, artworkUrl ->
+            Crossfade(
+                targetState = artworkUrl,
+                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                label = "queueArtwork$index",
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = offsets[index].first, y = offsets[index].second)
+                    .size(44.dp)
+                    .graphicsLayer { rotationZ = rotations[index] }
+                    .irideArtworkOverlayBorder(
+                        width = irideArtworkBorderWidth(44.dp),
+                        color = borderColor,
+                        shape = artworkShape,
+                    )
+                    .clip(artworkShape),
+            ) { visibleArtwork ->
+                AsyncImage(
+                    model = visibleArtwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(56.dp)
+                .irideArtworkOverlayBorder(
+                    width = irideArtworkBorderWidth(56.dp),
+                    color = borderColor,
+                    shape = artworkShape,
+                )
+                .clip(artworkShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.queue_music),
+                contentDescription = stringResource(R.string.queue),
+                tint = tint,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun InlinePlayerPageFrame(
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false,
@@ -2122,7 +2201,7 @@ internal fun InlinePlayerPageFrame(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = PlayerHorizontalPadding)
             .padding(top = 20.dp, bottom = 16.dp),
     ) {
         AnimatedVisibility(
@@ -2134,7 +2213,7 @@ internal fun InlinePlayerPageFrame(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp, horizontal = 12.dp),
+                    .padding(vertical = 8.dp),
                 content = pills,
             )
         }

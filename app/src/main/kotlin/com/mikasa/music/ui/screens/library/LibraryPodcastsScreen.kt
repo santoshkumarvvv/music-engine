@@ -1,5 +1,7 @@
 package com.mikasa.music.ui.screens.library
 
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.isExplicitTrackBlocked
 import androidx.compose.foundation.shape.CircleShape
 
 import com.mikasa.music.ui.utils.rememberReducedMotion
@@ -75,6 +77,7 @@ import com.mikasa.music.constants.CONTENT_TYPE_HEADER
 import com.mikasa.music.constants.CONTENT_TYPE_SONG
 import com.mikasa.music.constants.PodcastFilter
 import com.mikasa.music.constants.PodcastFilterKey
+import com.mikasa.music.constants.RecentPlaybackOrderKey
 import com.mikasa.music.constants.SongSortDescendingKey
 import com.mikasa.music.constants.SongSortType
 import com.mikasa.music.constants.SongSortTypeKey
@@ -94,6 +97,7 @@ import com.mikasa.music.ui.component.IrideSearchBox
 import com.mikasa.music.ui.component.HideOnScrollFAB
 import com.mikasa.music.ui.component.LibrarySearchEmptyPlaceholder
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.Material3MenuGroup
 import com.mikasa.music.ui.component.Material3MenuItemData
@@ -104,6 +108,7 @@ import com.mikasa.music.utils.joinByBullet
 import com.mikasa.music.utils.makeTimeString
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
+import com.mikasa.music.utils.RecentPlaybackOrder
 import com.mikasa.music.viewmodels.LibraryPodcastsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,9 +124,9 @@ fun LibraryPodcastsScreen(
     val database = LocalDatabase.current
     val menuState = LocalMenuState.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val playerConnection = LocalPlayerConnection.current ?: return
-    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playerConnection = LocalPlayerConnection.current
+    val isPlaying = playerConnection?.isEffectivelyPlaying?.collectAsState()?.value == true
+    val mediaMetadata = playerConnection?.mediaMetadata?.collectAsState()?.value
 
     var podcastFilter by rememberEnumPreference(PodcastFilterKey, PodcastFilter.EPISODES)
 
@@ -131,6 +136,7 @@ fun LibraryPodcastsScreen(
             SongSortType.CREATE_DATE,
         )
     val (sortDescending, onSortDescendingChange) = rememberPreference(SongSortDescendingKey, true)
+    val (recentPlaybackOrder) = rememberPreference(RecentPlaybackOrderKey, "")
 
     val subscribedChannels by viewModel.subscribedChannels.collectAsState()
     val downloadedEpisodes by viewModel.downloadedEpisodes.collectAsState()
@@ -169,8 +175,8 @@ fun LibraryPodcastsScreen(
     val matchingPodcastChannels = remember(podcastChannels, normalizedSearch) {
         podcastChannels.filter { matchesNormalizedQuery(normalizedSearch, it.title) }
     }
-    val matchingDownloadedEpisodes = remember(downloadedEpisodes, normalizedSearch) {
-        downloadedEpisodes.filter { episode ->
+    val matchingDownloadedEpisodes = remember(downloadedEpisodes, normalizedSearch, sortType, sortDescending, recentPlaybackOrder) {
+        val matching = downloadedEpisodes.filter { episode ->
             matchesNormalizedQuery(
                 normalizedSearch,
                 episode.song.title,
@@ -178,6 +184,9 @@ fun LibraryPodcastsScreen(
                 *episode.artists.map { it.name }.toTypedArray(),
             )
         }
+        if (sortType == SongSortType.RECENTLY_PLAYED) {
+            RecentPlaybackOrder.sort(matching, recentPlaybackOrder, sortDescending) { "song:${it.id}" }
+        } else matching
     }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -283,7 +292,7 @@ fun LibraryPodcastsScreen(
                             title = stringResource(R.string.new_episodes),
                             thumbnailUrl = rdpnPlaylist?.thumbnail,
                             episodeCount = rdpnPlaylist?.songCountText,
-                            onClick = { navController.navigate("online_playlist/RDPN") },
+                            onClick = { navController.navigate(AppRoutes.onlinePlaylist("RDPN")) },
                         )
                     }
 
@@ -297,7 +306,7 @@ fun LibraryPodcastsScreen(
                                 } else {
                                     null
                                 },
-                            onClick = { navController.navigate("online_playlist/SE") },
+                            onClick = { navController.navigate(AppRoutes.onlinePlaylist("SE")) },
                         )
                     }
 
@@ -308,9 +317,9 @@ fun LibraryPodcastsScreen(
                     ) { _, podcast ->
                         PodcastEpisodePlaylistItem(
                             podcast = podcast,
-                            onClick = { navController.navigate("online_podcast/${podcast.id}") },
+                            onClick = { navController.navigate(AppRoutes.onlinePodcast(podcast.id)) },
                             onMenuClick = {
-                                menuState.show {
+                                menuState.toggle {
                                     PodcastEpisodePlaylistMenu(
                                         podcast = podcast,
                                         database = database,
@@ -380,7 +389,7 @@ fun LibraryPodcastsScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        navController.navigate("artist/${channel.id}")
+                                        navController.navigate(AppRoutes.artist(channel.id))
                                     }.animateItem(),
                         )
                     }
@@ -437,6 +446,7 @@ fun LibraryPodcastsScreen(
                                         SongSortType.NAME -> R.string.sort_by_name
                                         SongSortType.ARTIST -> R.string.sort_by_artist
                                         SongSortType.PLAY_TIME -> R.string.sort_by_play_time
+                                        SongSortType.RECENTLY_PLAYED -> R.string.sort_by_recently_played
                                     }
                                 },
                             )
@@ -487,20 +497,17 @@ fun LibraryPodcastsScreen(
                                         }
                                     },
                                 ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = stringResource(R.string.more_options),
-                                )
+                                TrackOverflowIcon()
                                 }
                             },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .clickable {
+                                    .clickable(enabled = !isExplicitTrackBlocked(episode.song.explicit)) {
                                         if (episode.id == mediaMetadata?.id) {
-                                            playerConnection.togglePlayPause()
+                                            playerConnection?.togglePlayPause()
                                         } else {
-                                            playerConnection.playQueue(
+                                            playerConnection?.playQueue(
                                                 ListQueue(
                                                     title = downloadedEpisodesStr,
                                                     items = downloadedEpisodes.map { it.toMediaItem() },
@@ -536,8 +543,9 @@ fun LibraryPodcastsScreen(
                     visible = downloadedEpisodes.isNotEmpty(),
                     lazyListState = lazyListState,
                     icon = R.drawable.shuffle,
+                    useIrideStyle = true,
                     onClick = {
-                        playerConnection.playQueue(
+                        playerConnection?.playQueue(
                             ListQueue(
                                 title = downloadedEpisodesStr,
                                 items = downloadedEpisodes.shuffled().map { it.toMediaItem() },
@@ -685,9 +693,10 @@ private fun PodcastEpisodePlaylistItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!podcast.author.isNullOrBlank()) {
+            val author = podcast.author
+            if (!author.isNullOrBlank()) {
                 Text(
-                    text = podcast.author,
+                    text = author,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -715,7 +724,8 @@ private fun PodcastEpisodePlaylistMenu(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val syncUtils = LocalSyncUtils.current
-    val isPinned by database.speedDialDao.isPinned(podcast.id).collectAsState(initial = false)
+    val speedDialRepository = remember(database) { database.speedDialRepository }
+    val isPinned by speedDialRepository.observePinned(podcast.id).collectAsState(initial = false)
 
     val playlistId = podcast.id.removePrefix("MPSP")
     val shareUrl = "https://music.youtube.com/playlist?list=$playlistId"
@@ -725,7 +735,7 @@ private fun PodcastEpisodePlaylistMenu(
         items =
             listOf(
                 Material3MenuItemData(
-                    title = { Text(text = stringResource(R.string.iride_remove_star)) },
+                    title = { Text(text = stringResource(R.string.mikasa_star)) },
                     icon = {
                         Icon(
                             painter = painterResource(R.drawable.delete),
@@ -786,9 +796,9 @@ private fun PodcastEpisodePlaylistMenu(
                     onClick = {
                         coroutineScope.launch(Dispatchers.IO) {
                             if (isPinned) {
-                                database.speedDialDao.delete(podcast.id)
+                                speedDialRepository.delete(podcast.id)
                             } else {
-                                database.speedDialDao.insert(
+                                speedDialRepository.insert(
                                     SpeedDialItem(
                                         id = podcast.id,
                                         title = podcast.title,

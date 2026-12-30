@@ -63,16 +63,17 @@ fun DefaultDialog(
     buttons: (@Composable RowScope.() -> Unit)? = null,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    visible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    IrideFolioDialog(onDismissRequest = onDismiss, properties = properties) {
+    MikasaFolioDialog(onDismissRequest = onDismiss, properties = properties, visible = visible) {
         Column(
             horizontalAlignment = horizontalAlignment,
-            modifier = modifier.padding(IrideFolio.DialogContentPadding),
+            modifier = modifier.padding(MikasaFolio.DialogContentPadding),
         ) {
             if (icon != null) {
                 Box(Modifier.align(Alignment.CenterHorizontally)) { icon() }
-                Spacer(Modifier.height(IrideFolio.DialogSectionSpacing))
+                Spacer(Modifier.height(MikasaFolio.DialogSectionSpacing))
             }
             if (title != null) {
                 ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
@@ -80,15 +81,18 @@ fun DefaultDialog(
                         title()
                     }
                 }
-                Spacer(Modifier.height(IrideFolio.DialogSectionSpacing))
+                Spacer(Modifier.height(MikasaFolio.DialogSectionSpacing))
             }
             content()
             if (buttons != null) {
-                Spacer(Modifier.height(IrideFolio.DialogActionsTopSpacing))
+                Spacer(Modifier.height(MikasaFolio.DialogActionsTopSpacing))
                 FlowRow(
-                    modifier = Modifier.align(Alignment.End),
-                    horizontalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
-                    verticalArrangement = Arrangement.spacedBy(IrideFolio.DialogActionSpacing),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        MikasaFolio.DialogActionSpacing,
+                        Alignment.CenterHorizontally,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(MikasaFolio.DialogActionSpacing),
                 ) { buttons() }
             }
         }
@@ -125,7 +129,7 @@ fun ActionPromptDialog(
         buttons = {
             if (onReset != null) {
                 Row(modifier = Modifier.weight(1f)) {
-                    IrideFolioSecondaryButton(
+                    MikasaFolioSecondaryButton(
                         onClick = { onReset() },
                     ) {
                         Text(stringResource(R.string.reset))
@@ -134,14 +138,14 @@ fun ActionPromptDialog(
             }
 
             if (onCancel != null) {
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = { onCancel() },
                 ) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }
 
-            IrideFolioPrimaryButton(
+            MikasaFolioPrimaryButton(
                 onClick = { onConfirm() },
             ) {
                 Text(stringResource(android.R.string.ok))
@@ -158,11 +162,11 @@ fun ListDialog(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    IrideFolioDialog(onDismissRequest = onDismiss) {
+    MikasaFolioDialog(onDismissRequest = onDismiss) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier
-                .padding(vertical = IrideFolio.DialogContentPadding)
+                .padding(vertical = MikasaFolio.DialogContentPadding)
                 .imePadding(),
         ) {
             LazyColumn(content = content)
@@ -238,7 +242,7 @@ fun TextFieldDialog(
         icon = icon,
         title = title,
         buttons = {
-            IrideFolioSecondaryButton(onClick = onDismiss) {
+            MikasaFolioSecondaryButton(onClick = onDismiss) {
                 Text(text = stringResource(android.R.string.cancel))
             }
 
@@ -246,7 +250,7 @@ fun TextFieldDialog(
                 textFields?.all { isInputValid(it.second.text) }
                     ?: isInputValid(legacyFieldState.value.text)
 
-            IrideFolioPrimaryButton(
+            MikasaFolioPrimaryButton(
                 enabled = isValid,
                 onClick = {
                     if (autoDismiss) onDismiss()

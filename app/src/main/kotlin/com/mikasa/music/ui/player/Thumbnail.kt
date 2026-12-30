@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.mikasa.music.ui.theme.FolioShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.mikasa.music.ui.component.IrideArtworkPlaceholderColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -90,6 +91,7 @@ import com.mikasa.music.ui.theme.strokeOverArtwork
 import com.mikasa.music.ui.utils.irideArtworkOverlayBorder
 import com.mikasa.music.listentogether.RoomRole
 import com.mikasa.music.ui.component.CastButton
+import com.mikasa.music.ui.component.SHOW_FOLIO_TOP_END_EXTRAS
 import com.mikasa.music.ui.utils.resize
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
@@ -242,7 +244,9 @@ fun Thumbnail(
 
     val textBackgroundColor = getTextColor(playerBackground)
     val artworkBorderColor = getArtworkBorderColor(playerBackground)
-    val mediaItemsData = remember(mediaMetadata, swipeThumbnail) {
+    val queueWindows by playerConnection.queueWindows.collectAsState()
+    val currentQueueIndex by playerConnection.currentWindowIndex.collectAsState()
+    val mediaItemsData = remember(mediaMetadata, swipeThumbnail, queueWindows, currentQueueIndex) {
         getMediaItems(playerConnection.player, swipeThumbnail)
     }
 
@@ -286,7 +290,7 @@ fun Thumbnail(
 
     var isFirstComposition by remember { mutableStateOf(true) }
     val currentTrackId = mediaMetadata?.id
-    LaunchedEffect(currentTrackId) {
+    LaunchedEffect(currentTrackId, mediaItemsData) {
         val index = mediaItemsData.currentIndex.coerceAtLeast(0)
         if (index >= 0 && index < mediaItems.size) {
             if (isFirstComposition) {
@@ -513,10 +517,10 @@ private fun ThumbnailItem(
                                 (layoutDirection == LayoutDirection.Rtl && offset.x > size.width / 2)
 
                         if (isLeftSide) {
-                            playerConnection.player.seekTo((currentPosition - skipAmount).coerceAtLeast(0))
+                            playerConnection.seekToLocal((currentPosition - skipAmount).coerceAtLeast(0))
                             onSeek(context.getString(R.string.seek_backward_dynamic, skipAmount / 1000), true)
                         } else {
-                            playerConnection.player.seekTo((currentPosition + skipAmount).coerceAtMost(duration))
+                            playerConnection.seekToLocal((currentPosition + skipAmount).coerceAtMost(duration))
                             onSeek(context.getString(R.string.seek_forward_dynamic, skipAmount / 1000), true)
                         }
                     }
@@ -548,12 +552,14 @@ private fun ThumbnailItem(
                     cropArtwork = cropAlbumArt
                 )
             }
-            CastButton(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                tintColor = textBackgroundColor
-            )
+            if (SHOW_FOLIO_TOP_END_EXTRAS) {
+                CastButton(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    tintColor = textBackgroundColor
+                )
+            }
         }
     }
 }
@@ -569,7 +575,7 @@ private fun HiddenThumbnailPlaceholder(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(IrideArtworkPlaceholderColor),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -596,7 +602,7 @@ private fun ThumbnailImage(
             .graphicsLayer {
                 compositingStrategy = CompositingStrategy.Offscreen
             }
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(IrideArtworkPlaceholderColor)
     ) {
         AsyncImage(
             model = ImageRequest.Builder(LocalContext.current)

@@ -1,5 +1,6 @@
 package com.mikasa.music.ui.component
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -13,9 +14,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import com.mikasa.music.ui.theme.FolioShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -69,11 +73,12 @@ fun NavigationTitle(
     prominentTitle: Boolean = false,
     titleMaxLines: Int = 1,
     trailingContent: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val displayHeading = LocalFolioDisplayHeadings.current?.shelf
     val headerInteractionSource = remember { MutableInteractionSource() }
     val hairlineColor = MaterialTheme.colorScheme.strokeHairline
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().detailItemEntrance(EntrancePart.Heading)) {
         if (useIrideStyle && showDivider) {
             Canvas(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp)) {
                 drawLine(
@@ -89,14 +94,23 @@ fun NavigationTitle(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier =
                 Modifier.fillMaxWidth()
-                    .pressScale(headerInteractionSource)
-                    .clickable(
-                        enabled = onClick != null,
-                        interactionSource = headerInteractionSource,
-                        indication = null,
-                    ) {
-                        onClick?.invoke()
-                    }
+                    .then(
+                        if (onLongClick != null || (onClick != null && LocalHomeEntrance.current != null)) {
+                            Modifier.mikasaFolioCombinedClickable(
+                                onClick = { onClick?.invoke() },
+                                onLongClick = onLongClick,
+                            )
+                        } else {
+                            Modifier.pressScale(headerInteractionSource)
+                                .clickable(
+                                    enabled = onClick != null,
+                                    interactionSource = headerInteractionSource,
+                                    indication = null,
+                                ) {
+                                    onClick?.invoke()
+                                }
+                        }
+                    )
                     .padding(
                         start = if (useIrideStyle) 20.dp else 12.dp,
                         end = if (useIrideStyle) 20.dp else 12.dp,
@@ -117,8 +131,8 @@ fun NavigationTitle(
                             if (useIrideStyle) {
                                 MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = folioTypewriterFontFamily(),
-                                    fontSize = IrideFolio.ShelfLabelFontSize,
-                                    lineHeight = IrideFolio.ShelfLabelFontSize * 1.4f,
+                                    fontSize = MikasaFolio.ShelfLabelFontSize,
+                                    lineHeight = MikasaFolio.ShelfLabelFontSize * 1.4f,
                                     letterSpacing = (-0.1).sp,
                                 )
                             } else {
@@ -147,8 +161,8 @@ fun NavigationTitle(
                             displayHeading
                                 ?: MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = folioTypewriterFontFamily(),
-                                    fontSize = IrideFolio.ShelfTitleFontSize,
-                                    lineHeight = IrideFolio.ShelfTitleFontSize * 1.35f,
+                                    fontSize = MikasaFolio.ShelfTitleFontSize,
+                                    lineHeight = MikasaFolio.ShelfTitleFontSize * 1.35f,
                                 )
                         } else if (useIrideStyle) {
                             MaterialTheme.typography.labelLarge.copy(
@@ -278,14 +292,34 @@ fun NavigationTitle(
                 )
             } else if (showNavigationArrow && onClick != null) {
                 Icon(
-                    painter = painterResource(R.drawable.arrow_forward),
+                    painter = painterResource(R.drawable.navigate_next),
                     contentDescription = null,
                     tint =
                         if (useIrideStyle) MaterialTheme.colorScheme.textSecondary
                         else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun IrideCategoryArrow(
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int = R.drawable.navigate_next,
+) {
+    Box(
+        modifier = modifier.size(24.dp)
+            .background(MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.08f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 

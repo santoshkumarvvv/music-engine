@@ -1,13 +1,13 @@
 package com.mikasa.music.ui.screens.settings.integrations
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,9 +83,6 @@ import com.mikasa.music.constants.DiscordTokenKey
 import com.mikasa.music.constants.DiscordUseDetailsKey
 import com.mikasa.music.constants.DiscordUsernameKey
 import com.mikasa.music.constants.EnableDiscordRPCKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.db.entities.Song
 import com.mikasa.music.ui.component.EnumDialog
 import com.mikasa.music.ui.component.InfoLabel
@@ -96,11 +93,9 @@ import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
 import com.mikasa.music.ui.component.TextFieldDialog
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.utils.DiscordRPC
 import com.mikasa.music.utils.SuperProperties
 import com.mikasa.music.utils.makeTimeString
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.my.kizzy.rpc.KizzyRPC
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +122,8 @@ fun DiscordSettings(
     navController: NavController,
     snackbarHostState: SnackbarHostState,
 ) {
+    val defaultYoutubeLabel = stringResource(R.string.discord_listen_on_youtube)
+    val defaultVisitLabel = stringResource(R.string.discord_visit_mikasa)
     val playerConnection = LocalPlayerConnection.current ?: return
     val song by playerConnection.currentSong.collectAsState(null)
     val playbackState by playerConnection.playbackState.collectAsState()
@@ -138,6 +135,7 @@ fun DiscordSettings(
 
     val coroutineScope = rememberCoroutineScope()
     val loginSuccessfulStr = stringResource(R.string.login_successful)
+    val invalidTokenLabel = stringResource(R.string.discord_invalid_token)
 
     var discordToken by rememberPreference(DiscordTokenKey, "")
     var discordUsername by rememberPreference(DiscordUsernameKey, "")
@@ -239,7 +237,7 @@ fun DiscordSettings(
                             snackbarHostState.showSnackbar(loginSuccessfulStr)
                         }
                         .onFailure {
-                            error = "Invalid token"
+                            error = invalidTokenLabel
                             isVerifying = false
                         }
                 }
@@ -366,29 +364,12 @@ fun DiscordSettings(
     }
 
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
     IridePageFrame(
         title = stringResource(R.string.discord_integration),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -533,7 +514,7 @@ fun DiscordSettings(
                         }
 
                         if (isLoggedIn) {
-                            IrideFolioSecondaryButton(
+                            MikasaFolioSecondaryButton(
                                 onClick = {
                                     discordName = ""
                                     discordToken = ""
@@ -553,12 +534,12 @@ fun DiscordSettings(
                                     .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            IrideFolioSecondaryButton(
-                                onClick = { navController.navigate("settings/discord/login") }
+                            MikasaFolioSecondaryButton(
+                                onClick = { navController.navigate(AppRoutes.SettingsDiscordLogin) }
                             ) {
                                 Text(stringResource(R.string.action_login))
                             }
-                            IrideFolioSecondaryButton(onClick = { showTokenDialog = true }) {
+                            MikasaFolioSecondaryButton(onClick = { showTokenDialog = true }) {
                                 Icon(
                                     painterResource(R.drawable.token),
                                     contentDescription = null,
@@ -754,7 +735,7 @@ fun DiscordSettings(
                                     Material3SettingsItem(
                                         title = { Text(stringResource(R.string.discord_button_1)) },
                                         description = {
-                                            Text(button1Text.ifEmpty { "Listen on YouTube Music" })
+                                            Text(button1Text.ifEmpty { defaultYoutubeLabel })
                                         },
                                         trailingContent = {
                                             IrideSwitch(
@@ -781,7 +762,7 @@ fun DiscordSettings(
                                     Material3SettingsItem(
                                         title = { Text(stringResource(R.string.discord_button_2)) },
                                         description = {
-                                            Text(button2Text.ifEmpty { "Visit Mikasa" })
+                                            Text(button2Text.ifEmpty { defaultVisitLabel })
                                         },
                                         trailingContent = {
                                             IrideSwitch(
@@ -876,6 +857,8 @@ fun RichPresence(
     button2Text: String = "",
     button2Visible: Boolean = true,
 ) {
+    val defaultYoutubeLabel = stringResource(R.string.discord_listen_on_youtube)
+    val defaultVisitLabel = stringResource(R.string.discord_visit_mikasa)
     val context = LocalContext.current
 
     val activityLabel =
@@ -950,7 +933,7 @@ fun RichPresence(
 
                 Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text(
-                        text = song?.song?.title ?: "Song Title",
+                        text = song?.song?.title ?: stringResource(R.string.song_title),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -991,13 +974,13 @@ fun RichPresence(
                 val resolvedButton1 =
                     if (song != null) {
                         DiscordRPC.resolveVariables(
-                            button1Text.ifEmpty { "Listen on YouTube Music" },
+                            button1Text.ifEmpty { defaultYoutubeLabel },
                             song,
                         )
                     } else {
-                        button1Text.ifEmpty { "Listen on YouTube Music" }
+                        button1Text.ifEmpty { defaultYoutubeLabel }
                     }
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     enabled = song != null,
                     onClick = {
                         val intent =
@@ -1017,13 +1000,13 @@ fun RichPresence(
                 val resolvedButton2 =
                     if (song != null) {
                         DiscordRPC.resolveVariables(
-                            button2Text.ifEmpty { "Visit Mikasa" },
+                            button2Text.ifEmpty { defaultVisitLabel },
                             song,
                         )
                     } else {
-                        button2Text.ifEmpty { "Visit Mikasa" }
+                        button2Text.ifEmpty { defaultVisitLabel }
                     }
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = {
                         val intent =
                             Intent(

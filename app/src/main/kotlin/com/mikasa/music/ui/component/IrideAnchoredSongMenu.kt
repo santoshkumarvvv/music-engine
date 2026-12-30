@@ -16,7 +16,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -62,11 +64,16 @@ internal fun SongMenuIconButton(
 ) {
     val state = LocalMenuState.current
     val anchor = remember { SongMenuAnchor() }
-    IrideFolioMenuButton(
-        expanded = state.isVisible && state.anchored && state.popupAnchor == anchor.bounds,
+    val expanded = state.isVisible && state.anchored && anchor.bounds != null && state.popupAnchor == anchor.bounds
+    MikasaFolioMenuButton(
+        expanded = expanded,
         onClick = {
-            state.pointerAnchor = anchor.bounds
-            onClick()
+            if (state.isVisible) {
+                state.dismiss()
+            } else {
+                state.pointerAnchor = anchor.bounds
+                onClick()
+            }
         },
         modifier = modifier.onGloballyPositioned { anchor.bounds = it.boundsInWindow() },
         enabled = enabled,
@@ -104,8 +111,8 @@ internal fun IrideAnchoredSongMenu(
     val direction = LocalLayoutDirection.current
     val windowSize = LocalWindowInfo.current.containerSize
     val insets = WindowInsets.safeDrawing
-    val margin = with(density) { IrideFolio.MenuViewportVerticalMargin.roundToPx() }
-    val gap = with(density) { IrideFolio.MenuOffset.y.roundToPx() }
+    val margin = with(density) { MikasaFolio.MenuViewportVerticalMargin.roundToPx() }
+    val gap = with(density) { MikasaFolio.MenuOffset.y.roundToPx() }
     val safeBounds = IntRect(
         left = insets.getLeft(density, direction),
         top = insets.getTop(density),
@@ -113,7 +120,7 @@ internal fun IrideAnchoredSongMenu(
         bottom = windowSize.height - insets.getBottom(density),
     )
     val controlsBottom = with(density) {
-        (iridePageStatusBarTopPadding() + IrideFolio.ControlsTopSpacing + IrideFolio.ControlsHeight).roundToPx()
+        (iridePageStatusBarTopPadding() + MikasaFolio.ControlsTopSpacing + MikasaFolio.ControlsHeight).roundToPx()
     }
     val pageFooter = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
     val footerHeight = with(density) { maxOf(LocalSongMenuFooterHeight.current, pageFooter).roundToPx() }
@@ -122,25 +129,28 @@ internal fun IrideAnchoredSongMenu(
         controlsBottom = controlsBottom,
         footerTop = windowSize.height - footerHeight,
         margin = margin,
-        horizontalMargin = with(density) { minOf(IrideFolio.HorizontalPadding, IrideFolio.SongRowHorizontalPadding).roundToPx() },
+        horizontalMargin = with(density) { MikasaFolio.HorizontalPadding.roundToPx() },
     )
     if (viewport.width <= 0 || viewport.height <= 0) return
     val anchor = anchorBounds?.let {
         IntRect(it.left.roundToInt(), it.top.roundToInt(), it.right.roundToInt(), it.bottom.roundToInt())
     }
     val menuAnchor = anchor ?: IntRect(viewport.right, viewport.bottom, viewport.right, viewport.bottom)
-    val menuWidth = with(density) { IrideFolio.MenuWidth.roundToPx() }.coerceAtMost(viewport.width)
+    val menuWidth = with(density) { MikasaFolio.MenuWidth.roundToPx() }.coerceAtMost(viewport.width)
     val placement = songMenuPlacement(menuAnchor, viewport, IntSize(menuWidth, contentHeight), gap, direction)
     val motion = state.popupMotion
-    val reducedMotion = rememberReducedMotion()
-    val blurRadius = with(density) { IrideFolioContextMotionSpec.PanelBlurRadius.toPx() }
+    val lightweightMode by rememberSimplifiedFolioEffect(FolioEffect.Menus)
+    val reducedMotion = rememberReducedMotion() || lightweightMode
+    val blurRadius = with(density) { MikasaFolioContextMotionSpec.PanelBlurRadius.toPx() }
     val blurEffects = remember(blurRadius) { ArtistPhotoBlurEffects(blurRadius, TileMode.Decal) }
     // Transparent space belongs to the filtered layer, so the silhouette can soften outward.
-    val blurBleed = IrideFolioContextMotionSpec.PanelBlurRadius * 3f
+    val skipBlur = reducedMotion || LocalPerformance.current.glass
+    val blurBleed = if (skipBlur) 0.dp else MikasaFolioContextMotionSpec.PanelBlurRadius * 3f
     val blurBleedPx = with(density) { blurBleed.roundToPx() }
     val origin = motion?.touchPoint ?: Offset(menuAnchor.center.x.toFloat(), menuAnchor.center.y.toFloat())
-    val maximumTravel = with(density) { IrideFolioContextMotionSpec.PanelMaximumTravel.toPx() }
+    val maximumTravel = with(density) { MikasaFolioContextMotionSpec.PanelMaximumTravel.toPx() }
     val popupBounds = remember(menuAnchor, viewport, gap) { mutableStateOf<IntRect?>(null) }
+    val dismiss by rememberUpdatedState(onDismissRequest)
     val positionProvider = remember(menuAnchor, viewport, gap, popupBounds, blurBleedPx) {
         object : PopupPositionProvider {
             override fun calculatePosition(
@@ -168,11 +178,30 @@ internal fun IrideAnchoredSongMenu(
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = focusable, clippingEnabled = false),
+        properties = PopupProperties(focusable = focusable),
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.textPrimary) {
             Box(
                 Modifier
+                    // The popup window includes transparent blur padding around its surface.
+                    .pointerInput(popupBounds, anchorBounds, blurBleedPx, state) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val surface = popupBounds.value ?: return@awaitEachGesture
+                            val point = Offset(
+                                surface.left - blurBleedPx + down.position.x,
+                                surface.top - blurBleedPx + down.position.y,
+                            )
+                            if (anchorBounds?.contains(point) == true ||
+                                down.position.x < blurBleedPx || down.position.y < blurBleedPx ||
+                                down.position.x >= blurBleedPx + surface.width ||
+                                down.position.y >= blurBleedPx + surface.height
+                            ) {
+                                down.consume()
+                                if (state.isVisible) dismiss()
+                            }
+                        }
+                    }
                     .graphicsLayer {
                         val bounds = popupBounds.value
                             ?: IntRect(placement.position, IntSize(menuWidth, placement.height))
@@ -185,7 +214,7 @@ internal fun IrideAnchoredSongMenu(
                         val travelX = (origin.x - left - width * pivotX).coerceIn(-maximumTravel, maximumTravel)
                         val travelY = (origin.y - top - height * pivotY).coerceIn(-maximumTravel, maximumTravel)
                         val reveal = motion?.frame?.value?.reveal ?: 1f
-                        val startScale = IrideFolioContextMotionSpec.PanelInitialScale
+                        val startScale = MikasaFolioContextMotionSpec.PanelInitialScale
                         val scale = if (reducedMotion) 1f else startScale + (1f - startScale) * reveal
                         scaleX = scale
                         scaleY = scale
@@ -193,11 +222,11 @@ internal fun IrideAnchoredSongMenu(
                         translationX = if (reducedMotion) 0f else travelX * (1f - reveal)
                         translationY = if (reducedMotion) 0f else travelY * (1f - reveal)
                         // Filter the already composited surface, including its border and silhouette.
-                        renderEffect = if (reducedMotion) null else blurEffects.at(
-                            IrideFolioContextMotionSpec.panelBlurProgress(reveal),
+                        renderEffect = if (skipBlur) null else blurEffects.at(
+                            MikasaFolioContextMotionSpec.panelBlurProgress(reveal),
                         )
                         clip = false
-                        alpha = IrideFolioContextMotionSpec.panelOpacity(reveal)
+                        alpha = if (lightweightMode) 1f else MikasaFolioContextMotionSpec.panelOpacity(reveal)
                     }
                     .pointerInput(state.isVisible, motion) {
                         if (motion != null && !state.isVisible) {
@@ -212,10 +241,10 @@ internal fun IrideAnchoredSongMenu(
             ) {
                 Column(
                     Modifier
-                        .width(with(density) { viewport.width.toDp() }.coerceAtMost(IrideFolio.MenuWidth))
+                        .width(with(density) { viewport.width.toDp() }.coerceAtMost(MikasaFolio.MenuWidth))
                         .heightIn(max = with(density) { placement.height.toDp() })
                         .onGloballyPositioned { if (it.size.width > 0 && it.size.height > 0) motion?.markPanelReady() }
-                        .irideFolioMenuSurface(),
+                        .mikasaFolioMenuSurface(),
                 ) { content(placement.constrained) }
             }
         }

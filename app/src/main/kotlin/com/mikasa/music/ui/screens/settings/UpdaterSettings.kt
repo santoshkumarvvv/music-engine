@@ -1,6 +1,5 @@
 package com.mikasa.music.ui.screens.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,83 +18,63 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.BuildConfig
-import com.mikasa.music.R
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
-import com.mikasa.music.constants.CheckForUpdatesKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.OptionalNotificationsEnabled
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
-import com.mikasa.music.constants.UpdateNotificationsEnabledKey
-import com.mikasa.music.models.MediaMetadata
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
+import com.mikasa.music.R
+import com.mikasa.music.ui.component.AvailableUpdateActions
+import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
-import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.ui.component.gestureNavigationEnabled
-import com.mikasa.music.utils.AppUpdateChecker
-import com.mikasa.music.utils.AppUpdateUiState
-import com.mikasa.music.utils.rememberEnumPreference
-import com.mikasa.music.utils.rememberPreference
-import com.mikasa.music.viewmodels.MainViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.mikasa.music.utils.Updater
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdaterScreen(navController: NavController) {
-    val mainViewModel: MainViewModel = hiltViewModel()
-    val (checkForUpdates, onCheckForUpdatesChange) =
-        rememberPreference(CheckForUpdatesKey, true)
-    val (updateNotifications, onUpdateNotificationsChange) =
-        rememberPreference(UpdateNotificationsEnabledKey, true)
+    var isChecking by remember { mutableStateOf(false) }
+    val availableUpdate by Updater.availableUpdate.collectAsStateWithLifecycle()
+    var checkedVersion by remember { mutableStateOf<String?>(null) }
+    val latestVersion = availableUpdate?.versionName ?: checkedVersion
+    var checkError by remember { mutableStateOf<String?>(null) }
+    val failedToCheckUpdatesTemplate = stringResource(R.string.failed_to_check_updates)
+    val unknownError = stringResource(R.string.error_unknown)
 
-    val isChecking by mainViewModel.isCheckingUpdates.collectAsStateWithLifecycle()
-    val latestVersion by mainViewModel.latestVersionName.collectAsStateWithLifecycle()
-    val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
-    val updateAvailable = AppUpdateChecker.isRemoteNewer(BuildConfig.VERSION_NAME, latestVersion)
+    val coroutineScope = rememberCoroutineScope()
+
+    fun performManualCheck() {
+        coroutineScope.launch {
+            isChecking = true
+            checkError = null
+            Updater.checkForAnyUpdate(forceRefresh = true)
+                .onSuccess { (releaseInfo, _) -> checkedVersion = releaseInfo?.versionName }
+                .onFailure {
+                    checkError = String.format(failedToCheckUpdatesTemplate, it.message ?: unknownError)
+                }
+            isChecking = false
+        }
+    }
 
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-            playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-        }.collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.updater),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -103,6 +82,7 @@ fun UpdaterScreen(navController: NavController) {
                     Modifier.fillMaxWidth()
                         .windowInsetsPadding(
                             LocalPlayerAwareWindowInsets.current
+                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                                 .only(WindowInsetsSides.Horizontal)
                         )
                         .padding(horizontal = 16.dp),
@@ -111,6 +91,7 @@ fun UpdaterScreen(navController: NavController) {
                 Spacer(
                     Modifier.windowInsetsPadding(
                         LocalPlayerAwareWindowInsets.current
+                            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                             .only(WindowInsetsSides.Top)
                     )
                 )
@@ -142,54 +123,6 @@ fun UpdaterScreen(navController: NavController) {
                 Spacer(Modifier.height(16.dp))
 
                 Material3SettingsGroup(
-                    title = stringResource(R.string.update_settings),
-                    items =
-                        listOf(
-                            Material3SettingsItem(
-                                title = {
-                                    Text(stringResource(R.string.check_for_updates_title))
-                                },
-                                icon = painterResource(R.drawable.refresh),
-                                trailingContent = {
-                                    IrideSwitch(
-                                        checked = checkForUpdates,
-                                        onCheckedChange = onCheckForUpdatesChange,
-                                    )
-                                },
-                                onClick = {
-                                    onCheckForUpdatesChange(!checkForUpdates)
-                                },
-                            )
-                        ),
-                )
-                Spacer(Modifier.height(16.dp))
-
-                if (OptionalNotificationsEnabled && checkForUpdates) {
-                    Material3SettingsGroup(
-                        title = stringResource(R.string.update_settings),
-                        items =
-                            listOf(
-                                Material3SettingsItem(
-                                    title = {
-                                        Text(stringResource(R.string.update_notifications))
-                                    },
-                                    icon = painterResource(R.drawable.notification),
-                                    trailingContent = {
-                                        IrideSwitch(
-                                            checked = updateNotifications,
-                                            onCheckedChange = onUpdateNotificationsChange,
-                                        )
-                                    },
-                                    onClick = {
-                                        onUpdateNotificationsChange(!updateNotifications)
-                                    },
-                                )
-                            ),
-                    )
-                    Spacer(Modifier.height(16.dp))
-                }
-
-                Material3SettingsGroup(
                     title = stringResource(R.string.check_for_updates_title),
                     items =
                         listOf(
@@ -198,13 +131,15 @@ fun UpdaterScreen(navController: NavController) {
                                 title = {
                                     if (isChecking) {
                                         Text(stringResource(R.string.checking_for_updates))
-                                    } else {
+                                    } else if (latestVersion != null) {
                                         Text(
                                             stringResource(
                                                 R.string.latest_version_format,
                                                 latestVersion,
                                             )
                                         )
+                                    } else {
+                                        Text(stringResource(R.string.check_for_updates_button))
                                     }
                                 },
                                 trailingContent = {
@@ -213,7 +148,7 @@ fun UpdaterScreen(navController: NavController) {
                                             modifier = Modifier.padding(end = 16.dp),
                                             strokeWidth = 2.dp,
                                         )
-                                    } else if (updateAvailable) {
+                                    } else if (availableUpdate != null) {
                                         Icon(
                                             painter = painterResource(R.drawable.download),
                                             contentDescription =
@@ -222,27 +157,24 @@ fun UpdaterScreen(navController: NavController) {
                                         )
                                     }
                                 },
-                                onClick = { if (!isChecking) mainViewModel.checkForUpdatesManually() },
+                                onClick = { if (!isChecking) performManualCheck() },
                             )
                         ),
                 )
 
-                if (updateState is AppUpdateUiState.ReadyToInstall) {
-                    Spacer(Modifier.height(16.dp))
-                    IrideFolioPrimaryButton(
-                        onClick = { mainViewModel.installUpdate() },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    ) {
-                        Text(stringResource(R.string.update_action_install))
-                    }
-                } else if (updateState is AppUpdateUiState.Available) {
-                    val rel = (updateState as AppUpdateUiState.Available).release
-                    Spacer(Modifier.height(16.dp))
-                    IrideFolioPrimaryButton(
-                        onClick = { mainViewModel.downloadUpdate(rel) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    ) {
-                        Text(stringResource(R.string.update_action_download))
+                checkError?.let {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                availableUpdate?.let { release ->
+                    key(release.tagName) {
+                        AvailableUpdateActions(release)
                     }
                 }
 

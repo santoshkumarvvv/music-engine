@@ -1,6 +1,6 @@
 package com.mikasa.music.ui.screens.settings.integrations
 
-import androidx.compose.foundation.background
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -10,66 +10,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.IntegrationCard
 import com.mikasa.music.ui.component.IntegrationCardItem
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.utils.rememberEnumPreference
-import com.mikasa.music.utils.rememberPreference
-import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IntegrationScreen(navController: NavController) {
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.integrations),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -88,21 +53,14 @@ fun IntegrationScreen(navController: NavController) {
                                 icon = painterResource(R.drawable.discord),
                                 title = { Text(stringResource(R.string.discord_integration)) },
                                 onClick = {
-                                    navController.navigate("settings/integrations/discord")
+                                    navController.navigate(AppRoutes.SettingsDiscord)
                                 },
                             ),
                             IntegrationCardItem(
                                 icon = painterResource(R.drawable.music_note),
                                 title = { Text(stringResource(R.string.lastfm_integration)) },
                                 onClick = {
-                                    navController.navigate("settings/integrations/lastfm")
-                                },
-                            ),
-                            IntegrationCardItem(
-                                icon = painterResource(R.drawable.group),
-                                title = { Text(stringResource(R.string.listen_together)) },
-                                onClick = {
-                                    navController.navigate("settings/integrations/listen_together")
+                                    navController.navigate(AppRoutes.SettingsLastFm)
                                 },
                             ),
                         ),

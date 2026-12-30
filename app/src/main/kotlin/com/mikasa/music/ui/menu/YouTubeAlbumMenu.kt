@@ -1,5 +1,6 @@
 package com.mikasa.music.ui.menu
 
+import com.mikasa.music.navigation.AppRoutes
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import androidx.compose.foundation.Image
@@ -44,6 +45,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
 import com.iride.innertube.YouTube
 import com.iride.innertube.models.AlbumItem
+import com.mikasa.music.LocalSyncUtils
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalListenTogetherManager
@@ -54,7 +56,7 @@ import com.mikasa.music.constants.ListThumbnailSize
 import com.mikasa.music.db.entities.Song
 import com.mikasa.music.extensions.toMediaItem
 import com.mikasa.music.playback.ExoDownloadService
-import com.mikasa.music.ui.component.IrideFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
 import com.mikasa.music.ui.component.ListDialog
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.SongListItem
@@ -74,6 +76,7 @@ import com.mikasa.music.ui.component.MenuActionReadiness
 fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val database = LocalDatabase.current
+    val accountFavorites = LocalSyncUtils.current.accountFavorites
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val listenTogetherManager = LocalListenTogetherManager.current
@@ -193,7 +196,7 @@ fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismi
                     modifier =
                         Modifier.height(ListItemHeight)
                             .clickable {
-                                navController.navigate("artist/${artist.id}")
+                                navController.navigate(AppRoutes.artist(artist.id))
                                 showSelectArtistDialog = false
                                 onDismiss()
                             }
@@ -207,7 +210,7 @@ fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismi
                                 .clickable {
                                     showSelectArtistDialog = false
                                     onDismiss()
-                                    navController.navigate("artist/${artist.id}")
+                                    navController.navigate(AppRoutes.artist(artist.id))
                                 }
                                 .padding(horizontal = 24.dp),
                     ) {
@@ -238,7 +241,7 @@ fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismi
         albumItem.artists.orEmpty().filter {
             it.id != null && it.id != currentArtistId && it.id != homeArtistId
         }
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
         items =
             buildList {
                     addAll(
@@ -318,7 +321,7 @@ fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismi
                                         },
                                         icon = {
                                             Icon(
-                                                painter = painterResource(R.drawable.offline),
+                                                painter = painterResource(R.drawable.track_downloaded),
                                                 contentDescription = null,
                                             )
                                         },
@@ -375,7 +378,7 @@ fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismi
                                         },
                                         icon = {
                                             Icon(
-                                                painter = painterResource(R.drawable.download),
+                                                painter = painterResource(R.drawable.track_download),
                                                 contentDescription = null,
                                             )
                                         },
@@ -431,7 +434,7 @@ fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismi
                                     },
                                     onClick = {
                                         if (artists.size == 1) {
-                                            navController.navigate("artist/${artists[0].id}")
+                                            artists[0].id?.let { navController.navigate(AppRoutes.artist(it)) }
                                             onDismiss()
                                         } else {
                                             showSelectArtistDialog = true
@@ -444,7 +447,7 @@ fun YouTubeAlbumMenu(albumItem: AlbumItem, navController: NavController, onDismi
                         folioLibraryAction(
                             saved = album?.album?.bookmarkedAt != null,
                             onClick = {
-                                database.query { album?.album?.toggleLike()?.let(::update) }
+                                coroutineScope.launch { album?.album?.let { accountFavorites.toggleAlbumFavorite(it) } }
                             },
                         )
                     )

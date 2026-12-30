@@ -1,8 +1,8 @@
 package com.mikasa.music.ui.screens.settings
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
 
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import com.mikasa.music.ui.component.IrideSwitch
 import android.app.AlarmManager
@@ -11,7 +11,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -300,10 +300,10 @@ private fun AlarmTimePickerDialog(
         title = { Text(title) },
         onDismiss = onDismiss,
         buttons = {
-            IrideFolioSecondaryButton(onClick = onDismiss) {
+            MikasaFolioSecondaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
-            IrideFolioPrimaryButton(onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }) {
+            MikasaFolioPrimaryButton(onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }) {
                 Text(stringResource(android.R.string.ok))
             }
         }
@@ -379,7 +379,7 @@ private fun AlarmEditorDialog(
             onDismiss = { showPlaylistDialog = false },
             title = { Text(stringResource(R.string.alarm_playlist)) },
             buttons = {
-                IrideFolioPrimaryButton(onClick = { showPlaylistDialog = false }) {
+                MikasaFolioPrimaryButton(onClick = { showPlaylistDialog = false }) {
                     Text(stringResource(android.R.string.ok))
                 }
             }
@@ -458,18 +458,18 @@ private fun AlarmEditorDialog(
             )
         },
         buttons = {
-            IrideFolioSecondaryButton(onClick = onDismiss) {
+            MikasaFolioSecondaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
-            IrideFolioPrimaryButton(
+            MikasaFolioPrimaryButton(
                 enabled = !hasSameTimeAlarm && hasValidPlaylist,
                 onClick = {
                     if (hasSameTimeAlarm) {
-                        return@IrideFolioPrimaryButton
+                        return@MikasaFolioPrimaryButton
                     }
                     if (!hasValidPlaylist) {
                         Toast.makeText(context, selectPlaylistText, Toast.LENGTH_SHORT).show()
-                        return@IrideFolioPrimaryButton
+                        return@MikasaFolioPrimaryButton
                     }
                     onSave(
                         (existing ?: MusicAlarmStore.createEmpty()).copy(
@@ -498,7 +498,7 @@ private fun AlarmEditorDialog(
                 AlarmSwitch(checked = enabled, onCheckedChange = { enabled = it })
             }
 
-            IrideFolioPrimaryButton(
+            MikasaFolioPrimaryButton(
                 onClick = { showTimePickerDialog = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -512,7 +512,7 @@ private fun AlarmEditorDialog(
 
             HorizontalDivider()
 
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = {
                     if (playlists.isEmpty()) {
                         Toast.makeText(context, noPlaylistsText, Toast.LENGTH_SHORT).show()

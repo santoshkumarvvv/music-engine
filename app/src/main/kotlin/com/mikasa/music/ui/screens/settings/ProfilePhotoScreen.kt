@@ -1,4 +1,8 @@
-/** Mikasa Profile Photo Screen */
+/*
+ * Mikasa Project (C) 2026
+ * Licensed under OpenSource | See git history for contributors
+ */
+
 package com.mikasa.music.ui.screens.settings
 
 import android.graphics.Bitmap

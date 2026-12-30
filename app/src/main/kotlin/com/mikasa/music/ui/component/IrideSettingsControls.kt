@@ -1,93 +1,43 @@
 package com.mikasa.music.ui.component
 
-import androidx.compose.foundation.shape.CircleShape
-
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import com.mikasa.music.ui.theme.FolioShape
-import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import com.mikasa.music.utils.rememberPreference
+import com.mikasa.music.shared.ui.component.IrideSharedSlider
+import com.mikasa.music.shared.ui.component.IrideSharedSwitch
+import com.mikasa.music.ui.theme.IrideDesignTokens
+import com.mikasa.music.ui.theme.FolioShape
 import com.mikasa.music.ui.theme.textPrimary
+import com.mikasa.music.ui.utils.LocalReducedMotion
 
-/**
- * Drop-in replacement for Material 3's [Switch]. Falls through to the stock [Switch] unless New
- * Iride UI is on, in which case it renders a flat monochrome pill (white fill/border on black,
- * no Material color) matching the rest of the New Iride UI settings styling.
- */
+/** Shared theme and motion-preference adapter for the switch control. */
 @Composable
 fun IrideSwitch(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    thumbContent: (@Composable () -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") thumbContent: (@Composable () -> Unit)? = null,
 ) {
-    val trackWidth = 42.dp
-    val trackHeight = 24.dp
-    val thumbSize = 18.dp
-    val inset = 3.dp
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) trackWidth - thumbSize - inset else inset,
-        label = "irideSwitchThumbOffset",
+    val textPrimary = MaterialTheme.colorScheme.textPrimary
+    IrideSharedSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        activeTrackColor = textPrimary,
+        inactiveTrackBorderColor = textPrimary.copy(
+            alpha = IrideDesignTokens.SettingsSwitchInactiveTrackBorderAlpha
+        ),
+        checkedThumbColor = MaterialTheme.colorScheme.background,
+        uncheckedThumbColor = textPrimary.copy(
+            alpha = IrideDesignTokens.SettingsSwitchUncheckedThumbAlpha
+        ),
+        modifier = modifier,
     )
-
-    Box(
-        modifier = modifier
-            .size(width = trackWidth, height = trackHeight)
-            .alpha(if (enabled) 1f else 0.35f)
-            .clip(CircleShape)
-            .background(if (checked) MaterialTheme.colorScheme.textPrimary else Color.Transparent)
-            .border(
-                width = 1.dp,
-                color = if (checked) Color.Transparent
-                else MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.4f),
-                shape = CircleShape,
-            )
-            .clickable(
-                enabled = enabled && onCheckedChange != null,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { onCheckedChange?.invoke(!checked) },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(thumbSize)
-                .clip(CircleShape)
-                .background(
-                    if (checked) MaterialTheme.colorScheme.background
-                    else MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.85f)
-                ),
-        )
-    }
 }
 
-/**
- * Drop-in replacement for Material 3's [Slider]. Falls through to the stock [Slider] unless New
- * Iride UI is on, in which case it renders a hairline white track with a small square-cut thumb
- * instead of the Material pill track, matching the rest of the New Iride UI settings styling.
- */
+/** Shared theme, shape and motion-preference adapter for the slider. */
 @Composable
 fun IrideSlider(
     value: Float,
@@ -97,41 +47,21 @@ fun IrideSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
+    animateInteraction: Boolean = false,
+    controlColor: Color = MaterialTheme.colorScheme.textPrimary,
 ) {
-    Slider(
+    IrideSharedSlider(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.alpha(if (enabled) 1f else 0.35f),
+        modifier = modifier,
         enabled = enabled,
         valueRange = valueRange,
         steps = steps,
         onValueChangeFinished = onValueChangeFinished,
-        thumb = {
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .clip(FolioShape(3.dp))
-                    .background(MaterialTheme.colorScheme.textPrimary),
-            )
-        },
-        track = { sliderState ->
-            val fraction = ((sliderState.value - sliderState.valueRange.start) /
-                (sliderState.valueRange.endInclusive - sliderState.valueRange.start))
-                .coerceIn(0f, 1f)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .clip(FolioShape(1.dp))
-                    .background(MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.2f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.textPrimary.copy(alpha = 0.9f)),
-                )
-            }
-        },
+        animateInteraction = animateInteraction,
+        reducedMotion = LocalReducedMotion.current,
+        textPrimaryColor = controlColor,
+        thumbShape = FolioShape(IrideDesignTokens.SettingsSliderThumbCorner),
+        trackShape = FolioShape(IrideDesignTokens.SettingsSliderTrackCorner),
     )
 }

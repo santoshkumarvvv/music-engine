@@ -1,11 +1,12 @@
 package com.mikasa.music.ui.screens
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,6 +77,7 @@ import com.mikasa.music.constants.PlayerBackgroundStyle
 import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.constants.PureBlackKey
 import com.mikasa.music.utils.rememberPreference
+import com.mikasa.music.db.entities.Playlist
 import com.mikasa.music.db.entities.PodcastEntity
 import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.ChipsRow
@@ -84,6 +86,7 @@ import com.mikasa.music.ui.component.FloatingPillBottomSpacing
 import com.mikasa.music.ui.component.FloatingPillHeight
 import com.mikasa.music.ui.component.IconButton
 import com.mikasa.music.ui.component.LocalMenuState
+import com.mikasa.music.ui.component.PlaylistGridItem
 import com.mikasa.music.ui.component.TopNavigationBar
 import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.ui.component.YouTubeGridItem
@@ -96,7 +99,7 @@ import com.mikasa.music.ui.menu.YouTubePlaylistMenu
 import com.mikasa.music.ui.theme.textSecondary
 import com.mikasa.music.ui.utils.backToMain
 import com.mikasa.music.utils.rememberEnumPreference
-import com.mikasa.music.viewmodels.AccountContentType
+import com.mikasa.music.ui.screens.account.AccountContentType
 import com.mikasa.music.viewmodels.AccountViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -112,6 +115,7 @@ fun AccountScreen(
     val coroutineScope = rememberCoroutineScope()
 
     val playlists by viewModel.playlists.collectAsState()
+    val savedCharts by viewModel.savedCharts.collectAsStateWithLifecycle()
     val albums by viewModel.albums.collectAsState()
     val artists by viewModel.artists.collectAsState()
     val sePlaylist by viewModel.sePlaylist.collectAsState()
@@ -119,8 +123,6 @@ fun AccountScreen(
     val podcastPlaylists by viewModel.podcastPlaylists.collectAsState()
     val podcastChannels by viewModel.podcastChannels.collectAsState()
     val selectedContentType by viewModel.selectedContentType.collectAsState()
-    val isSignedIn by viewModel.isSignedIn.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
     val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
     val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
     val playerBackgroundStyle by rememberEnumPreference(PlayerBackgroundStyleKey, defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT)
@@ -173,10 +175,9 @@ fun AccountScreen(
                 menuState = menuState,
                 haptic = haptic,
                 coroutineScope = coroutineScope,
-                isSignedIn = isSignedIn,
-                isLoading = isLoading,
                 selectedContentType = selectedContentType,
                 playlists = playlists,
+                savedCharts = savedCharts,
                 albums = albums,
                 artists = artists,
                 rdpnPlaylist = rdpnPlaylist,
@@ -197,10 +198,9 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
     menuState: com.mikasa.music.ui.component.MenuState,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     coroutineScope: kotlinx.coroutines.CoroutineScope,
-    isSignedIn: Boolean,
-    isLoading: Boolean,
     selectedContentType: AccountContentType,
     playlists: List<com.iride.innertube.models.PlaylistItem>?,
+    savedCharts: List<Playlist>,
     albums: List<com.iride.innertube.models.AlbumItem>?,
     artists: List<com.iride.innertube.models.ArtistItem>?,
     rdpnPlaylist: com.iride.innertube.models.PlaylistItem?,
@@ -210,6 +210,15 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
 ) {
         when (selectedContentType) {
             AccountContentType.PLAYLISTS -> {
+                items(savedCharts, key = { "account_chart_${it.id}" }) { chart ->
+                    PlaylistGridItem(
+                        playlist = chart,
+                        fillMaxWidth = true,
+                        modifier = Modifier.mikasaFolioCombinedClickable(
+                            onClick = { navController.navigate(AppRoutes.localPlaylist(chart.id)) },
+                        ),
+                    )
+                }
                 items(
                     items = playlists.orEmpty().distinctBy { it.id },
                     key = { "account_playlist_${it.id}" },
@@ -219,18 +228,9 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                         fillMaxWidth = true,
                         modifier =
                             Modifier
-                                .irideFolioCombinedClickable(
+                                .mikasaFolioCombinedClickable(
                                     onClick = {
-                                        val isRemote = item.playEndpoint != null ||
-                                            item.id == "SE" ||
-                                            item.id.startsWith("VL") ||
-                                            item.id.startsWith("PL") ||
-                                            item.id.startsWith("RD") ||
-                                            item.id.startsWith("OLAK")
-                                        navController.navigate(
-                                            if (isRemote) "online_playlist/${item.id}"
-                                            else "local_playlist/${item.id}"
-                                        )
+                                        navController.navigate(AppRoutes.onlinePlaylist(item.id))
                                     },
                                     onLongClick = {
                                         menuState.show(anchored = true) {
@@ -264,9 +264,9 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                         fillMaxWidth = true,
                         modifier =
                             Modifier
-                                .irideFolioCombinedClickable(
+                                .mikasaFolioCombinedClickable(
                                     onClick = {
-                                        navController.navigate("album/${item.id}")
+                                        navController.navigate(AppRoutes.album(item.id))
                                     },
                                     onLongClick = {
                                         menuState.show(anchored = true) {
@@ -300,9 +300,9 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                         fillMaxWidth = true,
                         modifier =
                             Modifier
-                                .irideFolioCombinedClickable(
+                                .mikasaFolioCombinedClickable(
                                     onClick = {
-                                        navController.navigate("artist/${item.id}")
+                                        navController.navigate(AppRoutes.artist(item.id))
                                     },
                                     onLongClick = {
                                         menuState.show(anchored = true) {
@@ -335,7 +335,7 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                             thumbnailUrl = rdpn.thumbnail,
                             title = stringResource(R.string.new_episodes),
                             subtitle = stringResource(R.string.auto_playlist),
-                            onClick = { navController.navigate("online_playlist/RDPN") },
+                            onClick = { navController.navigate(AppRoutes.onlinePlaylist("RDPN")) },
                         )
                     }
                 }
@@ -349,7 +349,7 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                             thumbnailUrl = se.thumbnail,
                             title = stringResource(R.string.episodes_for_later),
                             subtitle = stringResource(R.string.auto_playlist),
-                            onClick = { navController.navigate("online_playlist/SE") },
+                            onClick = { navController.navigate(AppRoutes.onlinePlaylist("SE")) },
                         )
                     }
                 }
@@ -378,7 +378,7 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                             thumbnailUrl = podcast.thumbnailUrl,
                             title = podcast.title,
                             subtitle = podcast.author,
-                            onClick = { navController.navigate("online_podcast/${podcast.id}") },
+                            onClick = { navController.navigate(AppRoutes.onlinePodcast(podcast.id)) },
                         )
                     }
                 }
@@ -406,25 +406,16 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.AccountContentGr
                         PodcastChannelAccountItem(
                             thumbnailUrl = channel.thumbnail,
                             name = channel.title,
-                            onClick = { navController.navigate("artist/${channel.id}") },
+                            onClick = { navController.navigate(AppRoutes.artist(channel.id)) },
                         )
                     }
                 }
 
-                if (isLoading && rdpnPlaylist == null && sePlaylist == null && podcastPlaylists.isEmpty() && podcastChannels.isEmpty()) {
+                if (rdpnPlaylist == null && sePlaylist == null && podcastPlaylists.isEmpty() && podcastChannels.isEmpty()) {
                     items(4, span = { GridItemSpan(maxLineSpan) }) {
                         ShimmerHost {
                             ListItemPlaceHolder()
                         }
-                    }
-                } else if (!isSignedIn && rdpnPlaylist == null && sePlaylist == null && podcastPlaylists.isEmpty() && podcastChannels.isEmpty()) {
-                    item(key = "signin_podcasts_prompt", span = { GridItemSpan(maxLineSpan) }) {
-                        SePlaylistAccountItem(
-                            thumbnailUrl = null,
-                            title = stringResource(R.string.login),
-                            subtitle = stringResource(R.string.account),
-                            onClick = { navController.navigate("login") },
-                        )
                     }
                 }
             }

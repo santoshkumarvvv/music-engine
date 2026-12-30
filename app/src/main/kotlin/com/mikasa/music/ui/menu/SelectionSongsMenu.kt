@@ -2,7 +2,7 @@ package com.mikasa.music.ui.menu
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +44,7 @@ import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.LocalSyncUtils
+import com.mikasa.music.ui.component.rememberAccountFavoriteSongIds
 import com.mikasa.music.R
 import com.mikasa.music.db.entities.PlaylistSongMap
 import com.mikasa.music.db.entities.Song
@@ -53,9 +54,9 @@ import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.ExoDownloadService
 import com.mikasa.music.playback.queues.ListQueue
 import com.mikasa.music.ui.component.DefaultDialog
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.Material3MenuGroup
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.rememberMenuActionScope
@@ -83,10 +84,8 @@ fun SelectionSongMenu(
     val listenTogetherManager = com.mikasa.music.LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && listenTogetherManager.isHost == false
 
-    val allLiked by
-        remember(songSelection) {
-            mutableStateOf(songSelection.isNotEmpty() && songSelection.all { it.song.liked })
-        }
+    val favoriteIds = rememberAccountFavoriteSongIds()
+    val allLiked = songSelection.isNotEmpty() && songSelection.all { it.id in favoriteIds }
 
     var downloadState by remember { mutableIntStateOf(Download.STATE_STOPPED) }
 
@@ -148,11 +147,11 @@ fun SelectionSongMenu(
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showRemoveDownloadDialog = false
                         songSelection.forEach { song ->
@@ -192,11 +191,11 @@ fun SelectionSongMenu(
             },
             buttons = {
                 if (!isDeleting) {
-                    IrideFolioSecondaryButton(onClick = { showDeleteUploadedDialog = false }) {
+                    MikasaFolioSecondaryButton(onClick = { showDeleteUploadedDialog = false }) {
                         Text(text = stringResource(android.R.string.cancel))
                     }
 
-                    IrideFolioPrimaryButton(
+                    MikasaFolioPrimaryButton(
                         onClick = {
                             totalToDelete = songSelection.size
                             deleteProgress = 0
@@ -259,7 +258,7 @@ fun SelectionSongMenu(
     val configuration = LocalConfiguration.current
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
         items =
             buildList {
                 addAll(
@@ -304,7 +303,7 @@ fun SelectionSongMenu(
                                         onDismiss()
                                         playerConnection.playQueue(
                                             ListQueue(
-                                                title = "Selection",
+                                                title = context.getString(R.string.selected_tracks),
                                                 items =
                                                     songSelection.shuffled().map {
                                                         it.toMediaItem()
@@ -368,7 +367,7 @@ fun SelectionSongMenu(
                                         },
                                         icon = {
                                             Icon(
-                                                painter = painterResource(R.drawable.offline),
+                                                painter = painterResource(R.drawable.track_downloaded),
                                                 contentDescription = null,
                                             )
                                         },
@@ -404,7 +403,7 @@ fun SelectionSongMenu(
                                         },
                                         icon = {
                                             Icon(
-                                                painter = painterResource(R.drawable.download),
+                                                painter = painterResource(R.drawable.track_download),
                                                 contentDescription = null,
                                             )
                                         },
@@ -437,8 +436,8 @@ fun SelectionSongMenu(
                                     Text(
                                         text =
                                             stringResource(
-                                                if (allLiked) R.string.iride_unstar_all
-                                                else R.string.iride_star_all
+                                                if (allLiked) R.string.mikasa_unstar_all
+                                                else R.string.mikasa_star_all
                                             )
                                     )
                                 },
@@ -453,12 +452,11 @@ fun SelectionSongMenu(
                                     )
                                 },
                                 onClick = {
-                                    val allLiked = songSelection.all { it.song.liked }
                                     onDismiss()
                                     database.query {
                                         songSelection.forEach { song ->
-                                            if ((!allLiked && !song.song.liked) || allLiked) {
-                                                val s = song.song.toggleLike(syncToYouTube = false)
+                                            if (allLiked || song.id !in favoriteIds) {
+                                                val s = song.song.withLikeStatus(!allLiked)
                                                 update(s)
                                                 syncUtils.likeSong(s)
                                             }
@@ -545,16 +543,15 @@ fun SelectionMediaMetadataMenu(
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
+    val syncUtils = LocalSyncUtils.current
     val downloadUtil = LocalDownloadUtil.current
     val coroutineScope = rememberMenuActionScope()
     val playerConnection = LocalPlayerConnection.current ?: return
     val listenTogetherManager = com.mikasa.music.LocalListenTogetherManager.current
     val isGuest = listenTogetherManager?.isInRoom == true && listenTogetherManager.isHost == false
 
-    val allLiked by
-        remember(songSelection) {
-            mutableStateOf(songSelection.isNotEmpty() && songSelection.all { it.liked })
-        }
+    val favoriteIds = rememberAccountFavoriteSongIds()
+    val allLiked = songSelection.isNotEmpty() && songSelection.all { it.id in favoriteIds }
 
     var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -607,11 +604,11 @@ fun SelectionMediaMetadataMenu(
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showRemoveDownloadDialog = false
                         songSelection.forEach { song ->
@@ -693,7 +690,7 @@ fun SelectionMediaMetadataMenu(
                                         onDismiss()
                                         playerConnection.playQueue(
                                             ListQueue(
-                                                title = "Selection",
+                                                title = context.getString(R.string.selected_tracks),
                                                 items = songSelection.map { it.toMediaItem() },
                                             )
                                         )
@@ -715,7 +712,7 @@ fun SelectionMediaMetadataMenu(
                                         onDismiss()
                                         playerConnection.playQueue(
                                             ListQueue(
-                                                title = "Selection",
+                                                title = context.getString(R.string.selected_tracks),
                                                 items =
                                                     songSelection.shuffled().map {
                                                         it.toMediaItem()
@@ -779,8 +776,8 @@ fun SelectionMediaMetadataMenu(
                                 title = {
                                     Text(
                                         text = stringResource(
-                                            if (allLiked) R.string.iride_unstar_all
-                                            else R.string.iride_star_all
+                                            if (allLiked) R.string.mikasa_unstar_all
+                                            else R.string.mikasa_star_all
                                         )
                                     )
                                 },
@@ -796,16 +793,9 @@ fun SelectionMediaMetadataMenu(
                                 },
                                 onClick = {
                                     database.query {
-                                        if (allLiked) {
-                                            songSelection.forEach { song ->
-                                                update(song.toSongEntity().toggleLike())
-                                            }
-                                        } else {
-                                            songSelection
-                                                .filter { !it.liked }
-                                                .forEach { song ->
-                                                    update(song.toSongEntity().toggleLike())
-                                                }
+                                        songSelection.filter { allLiked || it.id !in favoriteIds }.forEach { song ->
+                                            val updated = setSongLike(song.toSongEntity(), song, !allLiked)
+                                            syncUtils.likeSong(updated)
                                         }
                                     }
                                 },
@@ -824,7 +814,7 @@ fun SelectionMediaMetadataMenu(
                                         },
                                         icon = {
                                             Icon(
-                                                painter = painterResource(R.drawable.offline),
+                                                painter = painterResource(R.drawable.track_downloaded),
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.surface,
                                             )
@@ -865,7 +855,7 @@ fun SelectionMediaMetadataMenu(
                                         },
                                         icon = {
                                             Icon(
-                                                painter = painterResource(R.drawable.download),
+                                                painter = painterResource(R.drawable.track_download),
                                                 contentDescription = null,
                                             )
                                         },

@@ -29,15 +29,17 @@ import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.LocalSyncUtils
+import com.mikasa.music.ui.component.rememberAccountFavoriteSongIds
 import com.mikasa.music.R
+import com.mikasa.music.db.toKotlinxLocalDateTime
 import com.mikasa.music.extensions.toMediaItem
 import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.ExoDownloadService
 import com.mikasa.music.playback.queues.ListQueue
 import com.mikasa.music.ui.component.DefaultDialog
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.folioMenuAction
 import com.mikasa.music.ui.component.rememberMenuActionScope
@@ -65,16 +67,8 @@ fun YouTubeSelectionSongMenu(
 
     var showRemoveDownloadDialog by remember { mutableStateOf(false) }
 
-    val allLiked by
-        remember(songSelection) {
-            mutableStateOf(
-                songSelection.isNotEmpty() &&
-                    songSelection.all { song ->
-                        val metadata = song.toMediaMetadata()
-                        metadata.liked
-                    }
-            )
-        }
+    val favoriteIds = rememberAccountFavoriteSongIds()
+    val allLiked = songSelection.isNotEmpty() && songSelection.all { it.id in favoriteIds }
 
     LaunchedEffect(songSelection) {
         if (songSelection.isEmpty()) return@LaunchedEffect
@@ -114,7 +108,7 @@ fun YouTubeSelectionSongMenu(
                                     albumName = metadata.album?.title,
                                     liked = metadata.liked,
                                     totalPlayTime = 0,
-                                    inLibrary = metadata.inLibrary,
+                                    inLibrary = metadata.inLibrary?.toKotlinxLocalDateTime(),
                                     isLocal = false,
                                     libraryAddToken = metadata.libraryAddToken,
                                     libraryRemoveToken = metadata.libraryRemoveToken,
@@ -156,11 +150,11 @@ fun YouTubeSelectionSongMenu(
                 )
             },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showRemoveDownloadDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         showRemoveDownloadDialog = false
                         songSelection.forEach { song ->
@@ -181,7 +175,7 @@ fun YouTubeSelectionSongMenu(
 
     val queueAllSongsStr = stringResource(R.string.queue_all_songs)
 
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
         items =
             buildList {
                 addAll(
@@ -256,7 +250,7 @@ fun YouTubeSelectionSongMenu(
                                     },
                                     icon = {
                                         Icon(
-                                            painter = painterResource(R.drawable.offline),
+                                            painter = painterResource(R.drawable.track_downloaded),
                                             contentDescription = null,
                                         )
                                     },
@@ -289,7 +283,7 @@ fun YouTubeSelectionSongMenu(
                                     },
                                     icon = {
                                         Icon(
-                                            painter = painterResource(R.drawable.download),
+                                            painter = painterResource(R.drawable.track_download),
                                             contentDescription = null,
                                         )
                                     },
@@ -319,8 +313,8 @@ fun YouTubeSelectionSongMenu(
                                 Text(
                                     text =
                                         stringResource(
-                                            if (allLiked) R.string.iride_unstar_all
-                                            else R.string.iride_star_all
+                                            if (allLiked) R.string.mikasa_unstar_all
+                                            else R.string.mikasa_star_all
                                         )
                                 )
                             },
@@ -338,24 +332,8 @@ fun YouTubeSelectionSongMenu(
                                 database.transaction {
                                     songSelection.forEach { song ->
                                         val metadata = song.toMediaMetadata()
-                                        if ((!allLiked && !metadata.liked) || allLiked) {
-                                            insert(metadata)
-                                            val songEntity =
-                                                com.mikasa.music.db.entities.SongEntity(
-                                                    id = metadata.id,
-                                                    title = metadata.title,
-                                                    duration = metadata.duration,
-                                                    thumbnailUrl = metadata.thumbnailUrl,
-                                                    albumId = metadata.album?.id,
-                                                    albumName = metadata.album?.title,
-                                                    liked = !metadata.liked,
-                                                    totalPlayTime = 0,
-                                                    inLibrary = metadata.inLibrary,
-                                                    isLocal = false,
-                                                    libraryAddToken = metadata.libraryAddToken,
-                                                    libraryRemoveToken = metadata.libraryRemoveToken,
-                                                )
-                                            update(songEntity)
+                                        if (allLiked || metadata.id !in favoriteIds) {
+                                            val songEntity = setSongLike(metadata.toSongEntity(), metadata, !allLiked)
                                             syncUtils.likeSong(songEntity)
                                         }
                                     }

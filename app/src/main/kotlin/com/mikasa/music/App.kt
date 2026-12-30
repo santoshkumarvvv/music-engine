@@ -1,13 +1,19 @@
 package com.mikasa.music
 
-import com.mikasa.music.R
+import com.iride.innertube.OfflineNetwork
+import com.mikasa.music.constants.OfflineModeKey
+import com.mikasa.music.utils.OfflineArtwork
+import com.mikasa.music.utils.UpdateDownloader
+import com.mikasa.music.ui.component.MikasaFolioWebView
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
-import android.widget.Toast
+import android.os.Process
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.datastore.preferences.core.edit
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -24,6 +30,7 @@ import com.iride.kugou.KuGou
 import com.iride.lastfm.LastFM
 import com.mikasa.music.BuildConfig
 import com.mikasa.music.constants.*
+import com.mikasa.music.data.remote.SearchGenreCardsEntryPoint
 import com.mikasa.music.db.MusicDatabase
 import com.mikasa.music.di.ApplicationScope
 import com.mikasa.music.extensions.toEnum
@@ -34,6 +41,7 @@ import com.mikasa.music.utils.DiagnosticLog
 import com.mikasa.music.utils.GenreProvider
 import com.mikasa.music.utils.MiniPlayerSnapshotStore
 import com.mikasa.music.utils.NetworkConnectivityObserver
+import com.mikasa.music.utils.PerformanceModes
 import com.mikasa.music.utils.cipher.CipherDeobfuscator
 import com.mikasa.music.utils.dataStore
 import com.mikasa.music.utils.get
@@ -43,12 +51,14 @@ import com.mikasa.music.utils.reportException
 import com.mikasa.music.ui.component.dismissedAnchor
 import com.mikasa.music.ui.component.ArtistArtworkEntryPoint
 import com.mikasa.music.ui.component.persistablePlayerAnchor
+import dagger.Lazy
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -72,13 +82,34 @@ class App :
     lateinit var applicationScope: CoroutineScope
 
     @Inject
-    lateinit var connectivityObserver: NetworkConnectivityObserver
+    lateinit var connectivityObserver: Lazy<NetworkConnectivityObserver>
 
     @Inject
-    lateinit var database: MusicDatabase
+    lateinit var database: Lazy<MusicDatabase>
+
+    private val isCrashRecoveryProcess by lazy {
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            getSystemService(ActivityManager::class.java)?.runningAppProcesses
+                ?.firstOrNull { it.pid == Process.myPid() }?.processName
+        }
+        processName == "$packageName:crash"
+    }
 
     override fun onCreate() {
         super.onCreate()
+        if (isCrashRecoveryProcess) return
+
+        OfflineNetwork.setEnabled(dataStore.get(OfflineModeKey, false))
+        PerformanceModes.start(this, applicationScope)
+        applicationScope.launch(Dispatchers.Main) {
+            dataStore.data.map { it[OfflineModeKey] ?: false }.distinctUntilChanged().collect { enabled ->
+                OfflineNetwork.setEnabled(enabled)
+                MikasaFolioWebView.setOfflineMode(enabled)
+                if (enabled) UpdateDownloader.pauseForOffline(this@App)
+            }
+        }
 
         CrashHandler.install(this)
         com.mikasa.engine.InnerTubeEngine.attachContext(this)
@@ -108,7 +139,11 @@ class App :
 
         applicationScope.launch {
             initializeSettings()
-            observeSettingsChanges()
+            applicationScope.launch(Dispatchers.IO) {
+                EntryPointAccessors.fromApplication(this@App, SearchGenreCardsEntryPoint::class.java)
+                    .searchGenreCards().keepWarm(connectivityObserver.get().networkStatus)
+            }
+                        observeSettingsChanges()
         }
 
         observeConnectivity()
@@ -116,7 +151,7 @@ class App :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_MODERATE) {
+        if (!isCrashRecoveryProcess && level >= TRIM_MEMORY_MODERATE) {
             coil3.SingletonImageLoader.get(this).memoryCache?.clear()
             EntryPointAccessors.fromApplication(this, ArtistArtworkEntryPoint::class.java)
                 .artistArtworkLoader().clearMemory()
@@ -125,24 +160,25 @@ class App :
 
     private fun removeLibraryPreviewSong() {
         applicationScope.launch(Dispatchers.IO) {
-            database.query {
+            database.get().query {
                 getSongByIdBlocking("iride-debug-local-track")?.let { delete(it.song) }
             }
         }
     }
 
     /**
-     * Release calls bound to a dead default network and restore account credentials before
-     * consumers retry their failed loads. Capability-only updates do not reset working calls.
+     * Drop idle connections from the previous route and restore credentials for retries.
      */
     @OptIn(FlowPreview::class)
     private fun observeConnectivity() {
+        val connectivity = connectivityObserver.get()
         applicationScope.launch(Dispatchers.IO) {
-            connectivityObserver.networkChanged
+            connectivity.networkChanged
                 .debounce(300)
-                .collect {
+                .collectLatest {
                     YouTube.resetConnections()
-                    if (connectivityObserver.networkStatus.value) {
+                    InnerTubeXResolver.onNetworkChanged(connectivity.networkStatus.value)
+                    if (connectivity.networkStatus.value) {
                         try {
                             val prefs = dataStore.data.first()
                             prefs[InnerTubeCookieKey]?.takeIf { it.isNotEmpty() }?.let { YouTube.cookie = it }
@@ -307,7 +343,7 @@ class App :
                     val systemLocale = Locale.getDefault()
                     val effectiveAppLocale =
                         appLanguage
-                            ?.takeUnless { it == SYSTEM_DEFAULT }
+                            ?.takeIf { it in FullyTranslatedAppLanguageNames }
                             ?.let { Locale.forLanguageTag(it) }
                             ?: systemLocale
 
@@ -331,8 +367,7 @@ class App :
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         // Read synchronously from snapshot to avoid blocking Main thread (App.onCreate warms it)
         val cacheSize = preferencesSnapshot?.get(MaxImageCacheSizeKey) ?: 256
-        return ImageLoader
-            .Builder(this)
+        return OfflineArtwork.configure(ImageLoader.Builder(this), this)
             .apply {
                 crossfade(true)
                 allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)

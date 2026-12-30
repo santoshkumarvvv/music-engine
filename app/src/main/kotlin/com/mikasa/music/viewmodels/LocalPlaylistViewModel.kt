@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.LruCache
 import com.mikasa.music.db.entities.Playlist
 import com.mikasa.music.utils.get
+import com.mikasa.music.utils.spotify.account.AccountFavorites
 import kotlinx.coroutines.flow.onEach
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -14,6 +15,7 @@ import com.mikasa.music.constants.PlaylistSongSortType
 import com.mikasa.music.constants.PlaylistSongSortTypeKey
 import com.mikasa.music.db.MusicDatabase
 import com.mikasa.music.db.entities.PlaylistSong
+import com.mikasa.music.discovery.DiscoveryWeeklySync
 import com.mikasa.music.extensions.reversed
 import com.mikasa.music.extensions.toEnum
 import com.mikasa.music.utils.dataStore
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Locale
@@ -38,6 +41,8 @@ constructor(
     @ApplicationContext context: Context,
     private val database: MusicDatabase,
     savedStateHandle: SavedStateHandle,
+    accountFavorites: AccountFavorites,
+    private val discoveryWeeklySync: DiscoveryWeeklySync,
 ) : ViewModel() {
     private data class SongsKey(
         val id: String, val sortType: String, val descending: Boolean, val hideVideos: Boolean,
@@ -49,6 +54,10 @@ constructor(
     }
 
     val playlistId = savedStateHandle.get<String>("playlistId")!!
+
+    init {
+        viewModelScope.launch { accountFavorites.loadSpotifyPlaylist(playlistId) }
+    }
     val playlist =
         database
             .playlist(playlistId)
@@ -107,7 +116,7 @@ constructor(
             context.dataStore.get(HideVideoSongsKey, false),
         )).orEmpty())
 
-    val categoryController = PlaylistCategoryController(database, playlistId, viewModelScope)
+    val categoryController = PlaylistCategoryController(AndroidPlaylistCategoryStore(database), playlistId, viewModelScope)
     val categories get() = categoryController.categories
     val songCategoryIds get() = categoryController.songCategoryIds
 
@@ -117,6 +126,11 @@ constructor(
         categoryController.addSongsToCategories(songIds, categoryIds)
     fun reorderCategories(orderedCategoryIds: List<String>) = categoryController.reorderCategories(orderedCategoryIds)
     fun syncAutoCategories(genreBySongId: Map<String, List<String>>) = categoryController.syncAutoCategories(genreBySongId)
+
+    fun refreshDiscoveryWeekly() {
+        if (playlistId != com.mikasa.music.db.entities.PlaylistEntity.DISCOVER_WEEKLY_PLAYLIST_ID) return
+        viewModelScope.launch(Dispatchers.IO) { discoveryWeeklySync.syncIfNeeded(force = true) }
+    }
 
     init {
         viewModelScope.launch {

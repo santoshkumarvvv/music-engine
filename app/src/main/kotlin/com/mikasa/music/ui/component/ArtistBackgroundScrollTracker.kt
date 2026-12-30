@@ -1,9 +1,9 @@
 package com.mikasa.music.ui.component
 
-internal data class ArtistScrollAnchor(val offset: Int, val size: Int, val key: Any)
+data class ArtistScrollAnchor(val offset: Int, val size: Int, val key: Any)
 
 /** Retain traveled distance after the artwork/header item leaves the lazy viewport. */
-internal class ArtistBackgroundScrollTracker {
+class ArtistBackgroundScrollTracker {
     private var previous = emptyList<ArtistScrollAnchor>()
     private var previousIndex = 0
     private var previousOffset = 0

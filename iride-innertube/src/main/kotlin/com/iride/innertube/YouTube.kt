@@ -1707,8 +1707,6 @@ object YouTube {
     }
 
     /*
-     * Comments-tab lookup and replies parsing adapted from SimpMusic, GPL-3.0.
-     * maxrave-dev/SimpMusic @ 068d74435f0cf0e8552af3da07879eafd328fea7:
      * core/service/kotlinYtmusicScraper/.../YouTube.kt and pages/CommentsPage.kt.
      */
     suspend fun comments(videoId: String): Result<CommentsPage> = runCatching {

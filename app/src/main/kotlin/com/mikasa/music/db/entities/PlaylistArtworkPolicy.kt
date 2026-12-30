@@ -1,0 +1,4 @@
+package com.mikasa.music.db.entities
+
+fun isCustomPlaylistImage(url: String?): Boolean =
+    url != null && (url.startsWith("file:") || url.startsWith("content:") || url.contains("studio_square_thumbnail"))

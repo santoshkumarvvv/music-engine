@@ -42,6 +42,12 @@ data class PlaylistEntity(
         fun generatePlaylistId() = "LP" + RandomStringUtils.insecure().next(8, true, false)
     }
 
+    val generated: GeneratedPlaylist?
+        get() = GeneratedPlaylist.fromId(id)
+
+    val libraryUpdateTime: LocalDateTime?
+        get() = if (generated?.isRecurring == true) bookmarkedAt ?: createdAt else lastUpdateTime
+
     val shareLink: String?
         get() {
             return if (browseId != null)

@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import kotlin.random.Random
+import kotlin.time.Clock
 
 enum class ShapeType {
     Circle, Rect, Line
@@ -32,11 +33,11 @@ private data class AnimatedElement(
 )
 
 @Composable
-internal fun AnimatedBackground(
+fun AnimatedBackground(
     elementCount: Int = 20,
     shapeTypes: List<ShapeType> = listOf(ShapeType.Circle)
 ) {
-    val random = remember { Random(System.currentTimeMillis()) }
+    val random = remember { Random(Clock.System.now().toEpochMilliseconds()) }
     val elements = remember {
         List(elementCount) {
             val shapeType = shapeTypes.random(random)

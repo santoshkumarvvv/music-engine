@@ -2,7 +2,7 @@ package com.mikasa.music.ui.menu
 
 import android.app.SearchManager
 import android.content.Intent
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -51,9 +51,9 @@ import com.mikasa.music.db.entities.LyricsEntity
 import com.mikasa.music.db.entities.SongEntity
 import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DefaultDialog
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.ListDialog
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.TextFieldDialog
@@ -82,15 +82,13 @@ fun LyricsMenu(
             initialTextFieldValue = TextFieldValue(lyricsProvider()?.lyrics.orEmpty()),
             singleLine = false,
             onDone = {
-                database.query {
-                    upsert(
-                        LyricsEntity(
-                            id = mediaMetadataProvider().id,
-                            lyrics = it,
-                            provider = lyricsProvider()?.provider ?: "Manual",
-                        )
+                viewModel.saveLyrics(
+                    LyricsEntity(
+                        id = mediaMetadataProvider().id,
+                        lyrics = it,
+                        provider = lyricsProvider()?.provider ?: "Manual",
                     )
-                }
+                )
             },
         )
     }
@@ -121,13 +119,13 @@ fun LyricsMenu(
             },
             title = { Text(stringResource(R.string.search_lyrics)) },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showSearchDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showSearchDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
 
                 Spacer(Modifier.width(8.dp))
 
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = {
                         showSearchDialog = false
                         onDismiss()
@@ -148,7 +146,7 @@ fun LyricsMenu(
 
                 Spacer(Modifier.width(8.dp))
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         viewModel.search(
                             searchMediaMetadata.id,
@@ -204,15 +202,13 @@ fun LyricsMenu(
                             .clickable {
                                 onDismiss()
                                 viewModel.cancelSearch()
-                                database.query {
-                                    upsert(
-                                        LyricsEntity(
-                                            id = searchMediaMetadata.id,
-                                            lyrics = result.lyrics,
-                                            provider = result.providerName,
-                                        )
+                                viewModel.saveLyrics(
+                                    LyricsEntity(
+                                        id = searchMediaMetadata.id,
+                                        lyrics = result.lyrics,
+                                        provider = result.providerName,
                                     )
-                                }
+                                )
                             }
                             .padding(12.dp)
                             .animateContentSize()
@@ -292,7 +288,7 @@ fun LyricsMenu(
 
     LaunchedEffect(songProvider()) { lyricsOffset = songProvider()?.lyricsOffset ?: 0 }
 
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
         items =
             listOf(
                 Material3MenuItemData(

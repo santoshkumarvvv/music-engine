@@ -1,4 +1,8 @@
-/** Mikasa Account Avatar */
+/*
+ * Mikasa Project (C) 2026
+ * Licensed under OpenSource | See git history for contributors
+ */
+
 package com.mikasa.music.ui.component
 
 import androidx.compose.animation.core.Spring
@@ -6,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -23,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,20 +47,26 @@ fun EditableAccountAvatar(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "accountAvatarPressScale",
-    )
+    val feedback = if (LocalHomeEntrance.current != null) {
+        Modifier.indication(interactionSource, LocalMikasaFolioPressIndication.current)
+    } else {
+        val pressed by interactionSource.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed) 0.96f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+            label = "accountAvatarPressScale",
+        )
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+    }
     val hasPhoto = imageModel != null
+
     Box(
         modifier = modifier
             .size(size)
-            .graphicsLayer { scaleX = scale; scaleY = scale },
+            .then(feedback),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -76,7 +86,7 @@ fun EditableAccountAvatar(
                 AsyncImage(
                     model = imageModel,
                     contentDescription = stringResource(R.string.account_profile_photo),
-                    contentScale = ContentScale.Crop,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.size(size).clip(CircleShape),
                 )
             } else {
@@ -88,6 +98,7 @@ fun EditableAccountAvatar(
                 )
             }
         }
+
         if (showEditBadge) {
             AvatarEditBadge(
                 hasPhoto = hasPhoto,

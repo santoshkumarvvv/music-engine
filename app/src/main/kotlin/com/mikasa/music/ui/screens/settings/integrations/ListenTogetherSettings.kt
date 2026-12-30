@@ -1,9 +1,9 @@
 package com.mikasa.music.ui.screens.settings.integrations
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,26 +57,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.ListenTogetherAutoApprovalKey
 import com.mikasa.music.constants.ListenTogetherAutoApproveSuggestionsKey
 import com.mikasa.music.constants.ListenTogetherServerUrlKey
 import com.mikasa.music.constants.ListenTogetherSyncVolumeKey
 import com.mikasa.music.constants.ListenTogetherUsernameKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.listentogether.ListenTogetherEvent
 import com.mikasa.music.listentogether.ListenTogetherServer
 import com.mikasa.music.listentogether.ListenTogetherServers
 import com.mikasa.music.listentogether.LogEntry
 import com.mikasa.music.listentogether.LogLevel
 import com.mikasa.music.listentogether.RoomRole
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.IconButton
 import com.mikasa.music.ui.component.IntegrationCard
@@ -85,11 +79,8 @@ import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.IrideSwitch
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.ListenTogetherViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,31 +123,43 @@ fun ListenTogetherSettings(
                 is ListenTogetherEvent.RoomCreated -> {}
 
                 is ListenTogetherEvent.JoinApproved -> {
-                    Toast.makeText(context, "Joined room: ${event.roomCode}", Toast.LENGTH_SHORT)
+                    Toast.makeText(context, context.getString(R.string.listen_together_joined_room, event.roomCode), Toast.LENGTH_SHORT)
                         .show()
                 }
 
                 is ListenTogetherEvent.JoinRejected -> {
-                    Toast.makeText(context, "Join rejected: ${event.reason}", Toast.LENGTH_SHORT)
+                    Toast.makeText(context, context.getString(R.string.listen_together_join_rejected, event.reason), Toast.LENGTH_SHORT)
                         .show()
                 }
 
                 is ListenTogetherEvent.JoinRequestReceived -> {
-                    Toast.makeText(context, "${event.username} wants to join", Toast.LENGTH_SHORT)
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.listen_together_join_request, event.username),
+                        Toast.LENGTH_SHORT,
+                    )
                         .show()
                 }
 
                 is ListenTogetherEvent.Kicked -> {
-                    Toast.makeText(context, "Kicked: ${event.reason}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.listen_together_kicked, event.reason),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
 
                 is ListenTogetherEvent.ConnectionError -> {
-                    Toast.makeText(context, "Connection error: ${event.error}", Toast.LENGTH_SHORT)
+                    Toast.makeText(context, context.getString(R.string.listen_together_connection_error_details, event.error), Toast.LENGTH_SHORT)
                         .show()
                 }
 
                 is ListenTogetherEvent.ServerError -> {
-                    Toast.makeText(context, "Error: ${event.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.listen_together_error_details, event.message),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
 
                 else -> {}
@@ -188,7 +191,7 @@ fun ListenTogetherSettings(
             icon = { Icon(painterResource(R.drawable.person), contentDescription = null) },
             title = { Text(stringResource(R.string.listen_together_username)) },
             buttons = {
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = {
                         username = ""
                         showUsernameDialog = false
@@ -197,7 +200,7 @@ fun ListenTogetherSettings(
                     Text(stringResource(R.string.reset))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         username = tempUsername.trim()
                         showUsernameDialog = false
@@ -235,11 +238,11 @@ fun ListenTogetherSettings(
             icon = { Icon(painterResource(R.drawable.add), contentDescription = null) },
             title = { Text(stringResource(R.string.listen_together_create_room)) },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showCreateRoomDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showCreateRoomDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         val finalUsername = createUsername.trim()
                         if (finalUsername.isNotBlank()) {
@@ -289,11 +292,11 @@ fun ListenTogetherSettings(
             icon = { Icon(painterResource(R.drawable.group_add), contentDescription = null) },
             title = { Text(stringResource(R.string.listen_together_join_room)) },
             buttons = {
-                IrideFolioSecondaryButton(onClick = { showJoinRoomDialog = false }) {
+                MikasaFolioSecondaryButton(onClick = { showJoinRoomDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         val finalUsername = joinUsername.trim()
                         if (finalUsername.isNotBlank() && roomCodeInput.length == 8) {
@@ -360,34 +363,12 @@ fun ListenTogetherSettings(
     }
 
     val settingsScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.listen_together),
         scrollState = settingsScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -435,44 +416,6 @@ fun ListenTogetherSettings(
                                             { showBlockedUsersDialog = true }
                                         } else {
                                             null
-                                        },
-                                ),
-                                IntegrationCardItem(
-                                    icon = painterResource(R.drawable.cloud),
-                                    title = {
-                                        Text(stringResource(R.string.listen_together_server_url))
-                                    },
-                                    description = {
-                                        Text(
-                                            selectedServer?.let { server ->
-                                                "${server.name} - ${server.location}"
-                                            } ?: serverUrl,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    onClick = { showServerUrlDialog = true },
-                                ),
-                                IntegrationCardItem(
-                                    icon = painterResource(R.drawable.person),
-                                    title = {
-                                        Text(stringResource(R.string.listen_together_username))
-                                    },
-                                    description = {
-                                        Text(username.ifEmpty { stringResource(R.string.not_set) })
-                                    },
-                                    onClick =
-                                        if (roomState == null) {
-                                            { showUsernameDialog = true }
-                                        } else {
-                                            {
-                                                Toast.makeText(
-                                                        context,
-                                                        cannotEditUsernameInRoomStr,
-                                                        Toast.LENGTH_SHORT,
-                                                    )
-                                                    .show()
-                                            }
                                         },
                                 ),
                                 IntegrationCardItem(
@@ -593,18 +536,6 @@ fun ListenTogetherSettings(
                                     },
                                     onClick = { syncHostVolume = !syncHostVolume },
                                 ),
-                                IntegrationCardItem(
-                                    icon = painterResource(R.drawable.bug_report),
-                                    title = {
-                                        Text(stringResource(R.string.listen_together_view_logs))
-                                    },
-                                    description = {
-                                        Text(
-                                            stringResource(R.string.listen_together_view_logs_desc)
-                                        )
-                                    },
-                                    onClick = { showLogsDialog = true },
-                                ),
                             ),
                     )
                 }
@@ -636,7 +567,7 @@ fun LogsDialog(
         icon = { Icon(painterResource(R.drawable.bug_report), contentDescription = null) },
         title = { Text(stringResource(R.string.listen_together_logs)) },
         buttons = {
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = {
                     val textToCopy =
                         logs.joinToString("\n") { log ->
@@ -653,7 +584,7 @@ fun LogsDialog(
                         context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                             as android.content.ClipboardManager
                     val clip =
-                        android.content.ClipData.newPlainText("ListenTogetherLogs", textToCopy)
+                        android.content.ClipData.newPlainText(context.getString(R.string.listen_together_logs), textToCopy)
                     cm.setPrimaryClip(clip)
                     Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
                 },
@@ -661,11 +592,11 @@ fun LogsDialog(
             ) {
                 Text(stringResource(R.string.copy))
             }
-            IrideFolioSecondaryButton(onClick = onClear) {
+            MikasaFolioSecondaryButton(onClick = onClear) {
                 Text(stringResource(R.string.clear))
             }
             Spacer(modifier = Modifier.width(8.dp))
-            IrideFolioPrimaryButton(onClick = onDismiss) {
+            MikasaFolioPrimaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.ok))
             }
         },
@@ -711,7 +642,7 @@ private fun ServerChooserDialog(
         icon = { Icon(painterResource(R.drawable.cloud), contentDescription = null) },
         title = { Text(stringResource(R.string.listen_together_choose_server)) },
         buttons = {
-            IrideFolioSecondaryButton(onClick = onDismiss) {
+            MikasaFolioSecondaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -786,7 +717,7 @@ private fun ServerChooserDialog(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            IrideFolioPrimaryButton(
+            MikasaFolioPrimaryButton(
                 onClick = { onUseCustom(trimmedCustomUrl) },
                 enabled = trimmedCustomUrl.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
@@ -869,7 +800,7 @@ fun BlockedUsersDialog(
         icon = { Icon(painterResource(R.drawable.person), contentDescription = null) },
         title = { Text(stringResource(R.string.listen_together_blocked_users)) },
         buttons = {
-            IrideFolioPrimaryButton(onClick = onDismiss) {
+            MikasaFolioPrimaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.ok))
             }
         },
@@ -917,7 +848,7 @@ fun BlockedUsersDialog(
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
-                            IrideFolioSecondaryButton(onClick = { onUnblock(username) }) {
+                            MikasaFolioSecondaryButton(onClick = { onUnblock(username) }) {
                                 Text(stringResource(R.string.unblock))
                             }
                         }

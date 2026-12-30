@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerBasedShape
 import com.mikasa.music.ui.theme.FolioShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -15,19 +14,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
+import com.mikasa.music.ui.theme.IrideDesignTokens
+import com.mikasa.music.ui.component.IrideTitlePlaceholderColor
 
 @Composable
 fun TextPlaceholder(
     modifier: Modifier = Modifier,
-    height: Dp = 16.dp,
-    shape: CornerBasedShape = FolioShape(0.dp)
+    height: Dp = IrideDesignTokens.TextPlaceholderHeight,
+    shape: CornerBasedShape = FolioShape(IrideDesignTokens.TextPlaceholderCorner)
 ) {
     Box(
         modifier = modifier
-            .padding(vertical = 4.dp)
+            .padding(vertical = IrideDesignTokens.TextPlaceholderVerticalPadding)
             .height(height)
-            .fillMaxWidth(remember { 0.25f + Random.nextFloat() * 0.5f })
+            .fillMaxWidth(remember {
+                IrideDesignTokens.TextPlaceholderMinimumWidthFraction +
+                    Random.nextFloat() * IrideDesignTokens.TextPlaceholderWidthVariance
+            })
             .clip(shape)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+            .background(IrideTitlePlaceholderColor)
     )
 }

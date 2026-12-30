@@ -5,15 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,10 +29,9 @@ import androidx.compose.ui.unit.sp
 import com.mikasa.music.R
 import com.mikasa.music.ui.theme.SatoshiFontFamily
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
-import com.mikasa.music.ui.theme.fillSubtle
 
 object LibraryPageDefaults {
-    val SidePadding = IrideFolio.HorizontalPadding
+    val SidePadding = MikasaFolio.HorizontalPadding
     val HeroToControlsGap = IridePageLayoutDefaults.TitleBottomSpacing
     val GridSpacing = 12.dp
 }
@@ -57,7 +53,7 @@ fun LibrarySectionLabel(
             style = MaterialTheme.typography.labelLarge.copy(
                 fontFamily = if (useHomeTitleFont) SatoshiFontFamily else IBMPlexMonoFontFamily,
                 fontSize = if (useHomeTitleFont) {
-                    IrideFolio.ShelfSectionFontSize * IrideFolio.SatoshiTextHeightScale
+                    MikasaFolio.ShelfSectionFontSize * MikasaFolio.SatoshiTextHeightScale
                 } else {
                     13.sp
                 },
@@ -103,30 +99,18 @@ private fun LibraryPlaybackAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(48.dp),
-        shape = com.mikasa.music.ui.theme.FolioShape(18.dp),
-        color = MaterialTheme.colorScheme.fillSubtle,
-        contentColor = Color.White,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontFamily = IBMPlexMonoFontFamily),
-                maxLines = 1,
-            )
-        }
+    MikasaFolioSecondaryButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            modifier = Modifier.padding(start = 8.dp),
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -175,6 +159,20 @@ fun LibraryFooterCount(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = Color.White,
+        )
+    }
+}
+
+@Composable
+fun LibrarySyncMessage(minHeight: Dp) {
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = minHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.library_sync_in_progress),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = IBMPlexMonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

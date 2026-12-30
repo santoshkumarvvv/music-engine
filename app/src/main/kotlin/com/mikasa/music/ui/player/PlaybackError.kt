@@ -41,6 +41,7 @@ fun PlaybackErrorBanner(
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val clipboardDebugLabel = stringResource(R.string.clipboard_debug_info)
 
     Surface(
         modifier = modifier
@@ -73,13 +74,13 @@ fun PlaybackErrorBanner(
             IconButton(onClick = {
                 scope.launch {
                     clipboard.setClipEntry(
-                        ClipEntry(ClipData.newPlainText("debug info", buildDebugDump(error)))
+                        ClipEntry(ClipData.newPlainText(clipboardDebugLabel, buildDebugDump(error)))
                     )
                 }
             }) {
                 Icon(
                     painter = painterResource(R.drawable.content_copy),
-                    contentDescription = "Copy debug info",
+                    contentDescription = stringResource(R.string.diagnostic_copy_log),
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }

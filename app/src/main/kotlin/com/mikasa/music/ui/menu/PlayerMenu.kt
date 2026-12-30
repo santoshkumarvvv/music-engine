@@ -1,9 +1,10 @@
 package com.mikasa.music.ui.menu
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
 import android.content.Context
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,13 +30,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
-import androidx.datastore.preferences.core.edit
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.offline.Download
@@ -71,32 +69,29 @@ import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.AdvancedModeKey
 import com.mikasa.music.constants.ListItemHeight
-import com.mikasa.music.constants.SleepTimerDefaultKey
-import com.mikasa.music.constants.SleepTimerFadeOutKey
-import com.mikasa.music.constants.SleepTimerStopAfterCurrentSongKey
+import com.mikasa.music.constants.PlayerWheelAction
+import com.mikasa.music.constants.PlayerWheelActionKey
 import com.mikasa.music.constants.VarispeedKey
 import com.mikasa.music.listentogether.ConnectionState
 import com.mikasa.music.listentogether.ListenTogetherEvent
 import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.playback.ExoDownloadService
 import com.mikasa.music.ui.component.BottomSheetState
-import com.mikasa.music.ui.component.IrideFolioAlertDialog
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioAlertDialog
+import com.mikasa.music.ui.component.PlaybackSleepTimerDialog
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.ListDialog
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.folioMenuAction
 import com.mikasa.music.ui.component.folioMenuArtwork
 import com.mikasa.music.ui.component.rememberMenuActionScope
-import com.mikasa.music.utils.SharePlatform
-import com.mikasa.music.utils.SongLinkResolver
-import com.mikasa.music.utils.dataStore
+import com.mikasa.music.ui.player.IridePlayerDialMenu
 import com.mikasa.music.utils.rememberPreference
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.round
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -109,8 +104,18 @@ fun PlayerMenu(
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
     showDissolve: Boolean = false,
+    showWheelActionSetting: Boolean = true,
+    minimalPlayerMenu: Boolean = false,
     onShowComments: (() -> Unit)? = null,
     onShowListenTogether: (() -> Unit)? = null,
+    onReturnToPlayer: (() -> Unit)? = null,
+    onShowQueue: (() -> Unit)? = null,
+    onShowVideo: (() -> Unit)? = null,
+    onShowLyrics: (() -> Unit)? = null,
+    onFindSimilar: (() -> Unit)? = null,
+    isFullscreen: Boolean = false,
+    onToggleFullscreen: (() -> Unit)? = null,
+    onClosePlayer: (() -> Unit)? = null,
 ) {
     mediaMetadata ?: return
     val context = LocalContext.current
@@ -135,21 +140,18 @@ fun PlayerMenu(
 
     val varispeedMode by rememberPreference(VarispeedKey, defaultValue = false)
     val repeatMode by playerConnection.repeatMode.collectAsState()
+    var playerWheelActionValue by rememberPreference(
+        PlayerWheelActionKey,
+        defaultValue = PlayerWheelAction.RADIO.preferenceValue,
+    )
+    val playerWheelAction = PlayerWheelAction.fromPreferenceValue(playerWheelActionValue)
     val (advancedMode) = rememberPreference(AdvancedModeKey, defaultValue = false)
     val librarySong by database.song(mediaMetadata.id).collectAsState(initial = null)
 
     val coroutineScope = rememberMenuActionScope()
 
     var showSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
-    val sleepTimerDefault by rememberPreference(SleepTimerDefaultKey, 30f)
-    var sleepTimerValue by remember { mutableFloatStateOf(sleepTimerDefault) }
-    val isAtDefault by remember {
-        derivedStateOf { sleepTimerValue.roundToInt() == sleepTimerDefault.roundToInt() }
-    }
-    val sleepTimerStopAfterCurrentSong by
-        rememberPreference(SleepTimerStopAfterCurrentSongKey, false)
-    val sleepTimerFadeOut by rememberPreference(SleepTimerFadeOutKey, false)
-    val sleepTimerDefaultSetTemplate = stringResource(R.string.sleep_timer_default_set)
+    var showPlayerWheelActionDialog by rememberSaveable { mutableStateOf(false) }
 
     val download by
         LocalDownloadUtil.current.getDownload(mediaMetadata.id).collectAsState(initial = null)
@@ -203,7 +205,7 @@ fun PlayerMenu(
                         Modifier.fillParentMaxWidth()
                             .height(ListItemHeight)
                             .clickable {
-                                navController.navigate("artist/${artist.id}")
+                                artist.id?.let { navController.navigate(AppRoutes.artist(it)) }
                                 showSelectArtistDialog = false
                                 playerBottomSheetState.collapseSoft()
                                 onDismiss()
@@ -225,55 +227,14 @@ fun PlayerMenu(
     var showSharePlatformDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showSharePlatformDialog) {
-        val sharePlatforms =
-            listOf(
-                SharePlatform.YOUTUBE_MUSIC to R.string.share_platform_youtube_music,
-                SharePlatform.SPOTIFY to R.string.share_platform_spotify,
-                SharePlatform.APPLE_MUSIC to R.string.share_platform_apple_music,
-                SharePlatform.SOUNDCLOUD to R.string.share_platform_soundcloud,
-            )
-        val notFoundMessage = stringResource(R.string.share_link_not_found)
-
-        ListDialog(onDismiss = { showSharePlatformDialog = false }) {
-            item {
-                Text(
-                    text = stringResource(R.string.share_choose_platform),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                )
-            }
-            items(sharePlatforms) { (platform, labelRes) ->
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier =
-                        Modifier.fillParentMaxWidth()
-                            .height(ListItemHeight)
-                            .clickable {
-                                showSharePlatformDialog = false
-                                val youtubeMusicUrl =
-                                    "https://music.youtube.com/watch?v=${mediaMetadata.id}"
-                                val fallbackQuery =
-                                    listOf(
-                                            mediaMetadata.title,
-                                            mediaMetadata.artists.firstOrNull()?.name,
-                                        )
-                                        .filterNotNull()
-                                        .joinToString(" ")
-                                SongLinkResolver.shareLink(
-                                    context = context,
-                                    youtubeMusicUrl = youtubeMusicUrl,
-                                    platform = platform,
-                                    fallbackQuery = fallbackQuery,
-                                    notFoundMessage = notFoundMessage,
-                                )
-                                onDismiss()
-                            }
-                            .padding(horizontal = 24.dp),
-                ) {
-                    Text(text = stringResource(labelRes), fontSize = 18.sp)
-                }
-            }
-        }
+        ShareSongDialog(
+            mediaMetadata = mediaMetadata,
+            onDismiss = { showSharePlatformDialog = false },
+            onPlatformSelected = {
+                showSharePlatformDialog = false
+                onDismiss()
+            },
+        )
     }
 
     var showPitchTempoDialog by rememberSaveable { mutableStateOf(false) }
@@ -289,100 +250,83 @@ fun PlayerMenu(
     }
 
     if (showSleepTimerDialog) {
-        IrideFolioAlertDialog(
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            onDismissRequest = { showSleepTimerDialog = false },
-            icon = {
-                Icon(painter = painterResource(R.drawable.bedtime), contentDescription = null)
-            },
-            title = { Text(stringResource(R.string.sleep_timer)) },
-            confirmButton = {
-                IrideFolioPrimaryButton(
-                    onClick = {
-                        showSleepTimerDialog = false
-                        playerConnection.service.sleepTimer.start(
-                            minute = sleepTimerValue.roundToInt(),
-                            stopAfterCurrentSong = sleepTimerStopAfterCurrentSong,
-                            fadeOut = sleepTimerFadeOut,
-                        )
-                    }
-                ) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-            dismissButton = {
-                IrideFolioSecondaryButton(onClick = { showSleepTimerDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text =
-                            pluralStringResource(
-                                R.plurals.minute,
-                                sleepTimerValue.roundToInt(),
-                                sleepTimerValue.roundToInt(),
-                            ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Slider(
-                        value = sleepTimerValue,
-                        onValueChange = { sleepTimerValue = it },
-                        valueRange = 5f..120f,
-                        steps = (120 - 5) / 5 - 1,
-                    )
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val setDefaultClick = {
-                            coroutineScope.launch {
-                                context.dataStore.edit { settings ->
-                                    settings[SleepTimerDefaultKey] = sleepTimerValue
-                                }
-                            }
-                            Toast.makeText(
-                                    context,
-                                    String.format(
-                                        sleepTimerDefaultSetTemplate,
-                                        sleepTimerValue.roundToInt(),
-                                    ),
-                                    Toast.LENGTH_SHORT,
-                                )
-                                .show()
-                        }
-                        if (isAtDefault) {
-                            IrideFolioPrimaryButton(
-                                onClick = setDefaultClick,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.set_as_default))
-                            }
-                        } else {
-                            IrideFolioSecondaryButton(
-                                onClick = setDefaultClick,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.set_as_default))
-                            }
-                        }
-                        IrideFolioSecondaryButton(
-                            onClick = {
-                                showSleepTimerDialog = false
-                                playerConnection.service.sleepTimer.start(minute = -1)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.end_of_song))
-                        }
-                    }
-                }
-            },
+        PlaybackSleepTimerDialog(
+            timer = playerConnection.service.sleepTimer,
+            onDismiss = { showSleepTimerDialog = false },
         )
     }
 
-    IrideFolioContextMenu(
+    if (showPlayerWheelActionDialog && minimalPlayerMenu) {
+        IridePlayerDialMenu {
+            showPlayerWheelActionDialog = false
+            onDismiss()
+        }
+    } else if (showPlayerWheelActionDialog) {
+        ListDialog(onDismiss = { showPlayerWheelActionDialog = false }) {
+            item {
+                Text(
+                    text = stringResource(R.string.player_bottom_action_dialog_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
+            items(PlayerWheelAction.entries) { action ->
+                val actionTitle =
+                    stringResource(
+                        when (action) {
+                            PlayerWheelAction.RADIO -> R.string.radio
+                            PlayerWheelAction.SHUFFLE -> R.string.shuffle
+                            PlayerWheelAction.REPEAT -> R.string.repeat
+                        }
+                    )
+                val actionIcon =
+                    when (action) {
+                        PlayerWheelAction.RADIO -> R.drawable.radio
+                        PlayerWheelAction.SHUFFLE -> R.drawable.shuffle
+                        PlayerWheelAction.REPEAT -> R.drawable.repeat
+                    }
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth().height(ListItemHeight)
+                            .clickable {
+                                playerWheelActionValue = action.preferenceValue
+                                showPlayerWheelActionDialog = false
+                            }
+                            .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(actionIcon), contentDescription = null, modifier = Modifier.size(24.dp))
+                    Text(actionTitle, modifier = Modifier.weight(1f), fontSize = 17.sp)
+                    RadioButton(
+                        selected = playerWheelAction == action,
+                        onClick = {
+                            playerWheelActionValue = action.preferenceValue
+                            showPlayerWheelActionDialog = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    val playerWheelActionTitle =
+        stringResource(
+            when (playerWheelAction) {
+                PlayerWheelAction.RADIO -> R.string.radio
+                PlayerWheelAction.SHUFFLE -> R.string.shuffle
+                PlayerWheelAction.REPEAT -> R.string.repeat
+            }
+        )
+    val playerWheelActionIcon =
+        when (playerWheelAction) {
+            PlayerWheelAction.RADIO -> R.drawable.radio
+            PlayerWheelAction.SHUFFLE -> R.drawable.shuffle
+            PlayerWheelAction.REPEAT -> R.drawable.repeat
+        }
+
+    MikasaFolioContextMenu(
         items =
             buildList {
                 if (showDissolve) add(com.mikasa.music.ui.component.folioDissolveAction())
@@ -409,7 +353,7 @@ fun PlayerMenu(
                                     },
                                     icon = {
                                         Icon(
-                                            painter = painterResource(R.drawable.offline),
+                                            painter = painterResource(R.drawable.track_downloaded),
                                             contentDescription = null,
                                             modifier = Modifier.size(24.dp),
                                         )
@@ -456,7 +400,7 @@ fun PlayerMenu(
                                     },
                                     icon = {
                                         Icon(
-                                            painter = painterResource(R.drawable.download),
+                                            painter = painterResource(R.drawable.track_download),
                                             contentDescription = null,
                                             modifier = Modifier.size(24.dp),
                                         )
@@ -496,7 +440,7 @@ fun PlayerMenu(
                                 R.drawable.artist,
                                 {
                                     if (artists.size == 1) {
-                                        navController.navigate("artist/${artists[0].id}")
+                                        artists[0].id?.let { navController.navigate(AppRoutes.artist(it)) }
                                         playerBottomSheetState.collapseSoft()
                                         onDismiss()
                                     } else showSelectArtistDialog = true
@@ -524,8 +468,8 @@ fun PlayerMenu(
                                 R.drawable.album,
                                 {
                                     navController.navigate(
-                                        if (album.id.startsWith("MPREb_")) "album/${album.id}"
-                                        else "online_podcast/${album.id}"
+                                        if (album.id.startsWith("MPREb_")) AppRoutes.album(album.id)
+                                        else AppRoutes.onlinePodcast(album.id)
                                     )
                                     playerBottomSheetState.collapseSoft()
                                 },
@@ -572,31 +516,50 @@ fun PlayerMenu(
                             .copy(selected = repeatMode == Player.REPEAT_MODE_ONE)
                     )
                 }
-                if (onShowComments != null)
-                    add(
-                        folioMenuAction(
-                            R.string.comments,
-                            R.drawable.comment,
-                            { onShowComments(); onDismiss() },
-                        )
+                if (showWheelActionSetting) {
+                    val editDial = folioMenuAction(
+                        label = if (minimalPlayerMenu) R.string.minimal_edit_dial else R.string.player_bottom_action,
+                        icon = playerWheelActionIcon,
+                        onClick = { showPlayerWheelActionDialog = true },
+                        text = if (minimalPlayerMenu) stringResource(R.string.minimal_edit_dial) else null,
                     )
-                if (listenTogetherManager != null)
-                    add(
-                        folioMenuAction(
-                            R.string.listen_together,
-                            R.drawable.group,
-                            {
-                                if (onShowListenTogether != null) {
-                                    onShowListenTogether()
-                                    onDismiss()
-                                } else {
-                                    navController.navigate("listen_together") { launchSingleTop = true }
-                                    playerBottomSheetState.collapseSoft()
-                                    onDismiss()
-                                }
-                            },
+                    add(if (minimalPlayerMenu) editDial else editDial.copy(description = { Text(playerWheelActionTitle) }))
+                }
+                if (!minimalPlayerMenu) {
+                    onReturnToPlayer?.let { action ->
+                        add(folioMenuAction(R.string.mp3_now_playing, R.drawable.play, onClick = { action(); onDismiss() }))
+                    }
+                    onShowQueue?.let { action ->
+                        add(folioMenuAction(R.string.mp3_manage_queue, R.drawable.queue_music, onClick = { action(); onDismiss() }))
+                    }
+                    onShowVideo?.let { action ->
+                        add(folioMenuAction(R.string.mp3_watch_track_video, R.drawable.ic_mikasa_play, onClick = { action(); onDismiss() }))
+                    }
+                    onShowLyrics?.let { action ->
+                        add(folioMenuAction(R.string.mp3_read_lyrics, R.drawable.ic_mikasa_quote, onClick = { action(); onDismiss() }))
+                    }
+                    onFindSimilar?.let { action ->
+                        add(folioMenuAction(R.string.mp3_song_info, R.drawable.search, onClick = { action(); onDismiss() }))
+                    }
+                    onShowComments?.let { action ->
+                        add(folioMenuAction(R.string.comments, R.drawable.comment, onClick = { action(); onDismiss() }))
+                    }
+                    onShowListenTogether?.let { action ->
+                        add(folioMenuAction(R.string.listen_together, R.drawable.group, onClick = { action(); onDismiss() }))
+                    }
+                    onToggleFullscreen?.let { action ->
+                        add(
+                            folioMenuAction(
+                                if (isFullscreen) R.string.minimal_exit_fullscreen else R.string.minimal_fullscreen,
+                                if (isFullscreen) R.drawable.ic_mikasa_fullscreen_exit else R.drawable.fullscreen,
+                                onClick = { action(); onDismiss() },
+                            )
                         )
-                    )
+                    }
+                    onClosePlayer?.let { action ->
+                        add(folioMenuAction(R.string.mp3_close, R.drawable.arrow_back, onClick = { action(); onDismiss() }))
+                    }
+                }
                 addAll(
                     buildList {
                         add(
@@ -649,6 +612,7 @@ fun PlayerMenu(
                 !showSelectArtistDialog &&
                 !showSharePlatformDialog &&
                 !showSleepTimerDialog &&
+                !showPlayerWheelActionDialog &&
                 !showListenTogetherDialog &&
                 !showPitchTempoDialog &&
                 !showSpeedDialog,
@@ -660,6 +624,8 @@ fun PlayerMenu(
                 R.string.view_artist,
                 R.string.share,
                 R.string.sleep_timer,
+                R.string.minimal_edit_dial,
+                R.string.player_bottom_action,
                 R.string.listen_together,
                 R.string.advanced,
             ),
@@ -682,12 +648,12 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
     val listenTogetherManager = com.mikasa.music.LocalListenTogetherManager.current
     val isInRoom = listenTogetherManager?.isInRoom ?: false
 
-    IrideFolioAlertDialog(
+    MikasaFolioAlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tempo_and_pitch)) },
         dismissButton = {
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = {
                     tempo = 1f
                     transposeValue = 0
@@ -698,7 +664,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            IrideFolioPrimaryButton(onClick = onDismiss) {
+            MikasaFolioPrimaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.ok))
             }
         },
@@ -741,12 +707,12 @@ fun SpeedDialog(onDismiss: () -> Unit) {
     }
     val listenTogetherManager = com.mikasa.music.LocalListenTogetherManager.current
 
-    IrideFolioAlertDialog(
+    MikasaFolioAlertDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.speed)) },
         dismissButton = {
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = {
                     speed = 1f
                     updatePlaybackParameters()
@@ -756,7 +722,7 @@ fun SpeedDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            IrideFolioPrimaryButton(onClick = onDismiss) {
+            MikasaFolioPrimaryButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.ok))
             }
         },
@@ -857,7 +823,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(24.dp))
-                    IrideFolioPrimaryButton(onClick = onDismiss) {
+                    MikasaFolioPrimaryButton(onClick = onDismiss) {
                         Text(stringResource(android.R.string.ok))
                     }
                 }
@@ -932,7 +898,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                     modifier =
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable {
                             selectedUserForMenu?.let {
-                                listenTogetherManager.kickUser(it, "Removed by host")
+                                listenTogetherManager.kickUser(it, context.getString(R.string.listen_together_removed_by_host))
                             }
                             selectedUserForMenu = null
                             selectedUsername = null
@@ -979,7 +945,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                                     listenTogetherManager.blockUser(username)
                                     listenTogetherManager.kickUser(
                                         userId,
-                                        R.string.user_blocked_by_host.toString(),
+                                        context.getString(R.string.user_blocked_by_host),
                                     )
                                 }
                             }
@@ -1079,7 +1045,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                             reason.isNullOrBlank() -> joinRequestDeniedText
                             reason.contains("invalid", ignoreCase = true) == true ->
                                 invalidRoomCodeText
-                            else -> "$joinRequestDeniedText: $reason"
+                            else -> context.getString(R.string.join_request_denied_reason, reason)
                         }
                     isJoiningRoom = false
                     isCreatingRoom = false
@@ -1096,7 +1062,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                         context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                             as android.content.ClipboardManager
                     val clip =
-                        android.content.ClipData.newPlainText("ListenTogetherRoom", event.roomCode)
+                        android.content.ClipData.newPlainText(context.getString(R.string.listen_together_invite_link), event.roomCode)
                     clipboard.setPrimaryClip(clip)
                 }
 
@@ -1230,24 +1196,24 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                             connectionState == ConnectionState.DISCONNECTED ||
                                 connectionState == ConnectionState.ERROR
                         ) {
-                            IrideFolioPrimaryButton(
+                            MikasaFolioPrimaryButton(
                                 onClick = { listenTogetherManager.connect() },
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(stringResource(R.string.connect))
                             }
                         } else {
-                            IrideFolioPrimaryButton(
+                            MikasaFolioPrimaryButton(
                                 onClick = { listenTogetherManager.disconnect() },
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(stringResource(R.string.disconnect))
                             }
-                            IrideFolioPrimaryButton(
+                            MikasaFolioPrimaryButton(
                                 onClick = { listenTogetherManager.forceReconnect() },
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Reconnect")
+                                Text(stringResource(R.string.reconnect))
                             }
                         }
                     }
@@ -1304,20 +1270,20 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                                 Spacer(modifier = Modifier.height(12.dp))
                                 val inviteLink =
                                     remember(room.roomCode) {
-                                        "mikasa://listen?code=${room.roomCode}"
+                                        "https://meowery.eu/listen?code=${room.roomCode}"
                                     }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    IrideFolioPrimaryButton(
+                                    MikasaFolioPrimaryButton(
                                         onClick = {
                                             val clipboard =
                                                 context.getSystemService(Context.CLIPBOARD_SERVICE)
                                                     as android.content.ClipboardManager
                                             val clip =
                                                 android.content.ClipData.newPlainText(
-                                                    "Listen Together Link",
+                                                    context.getString(R.string.listen_together_invite_link),
                                                     inviteLink,
                                                 )
                                             clipboard.setPrimaryClip(clip)
@@ -1340,14 +1306,14 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
 
                                     Spacer(modifier = Modifier.width(8.dp))
 
-                                    IrideFolioPrimaryButton(
+                                    MikasaFolioPrimaryButton(
                                         onClick = {
                                             val clipboard =
                                                 context.getSystemService(Context.CLIPBOARD_SERVICE)
                                                     as android.content.ClipboardManager
                                             val clip =
                                                 android.content.ClipData.newPlainText(
-                                                    "Room Code",
+                                                    context.getString(R.string.room_code),
                                                     room.roomCode,
                                                 )
                                             clipboard.setPrimaryClip(clip)
@@ -1586,7 +1552,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                                         onClick = {
                                             listenTogetherManager.rejectJoin(
                                                 request.userId,
-                                                "Rejected by host",
+                                                context.getString(R.string.listen_together_rejected_by_host),
                                             )
                                         }
                                     ) {
@@ -1680,7 +1646,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                                         onClick = {
                                             listenTogetherManager.rejectSuggestion(
                                                 suggestion.suggestionId,
-                                                "Rejected by host",
+                                                context.getString(R.string.listen_together_rejected_by_host),
                                             )
                                         }
                                     ) {
@@ -1703,13 +1669,13 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        IrideFolioSecondaryButton(
+                        MikasaFolioSecondaryButton(
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(stringResource(R.string.cancel))
                         }
-                        IrideFolioPrimaryButton(
+                        MikasaFolioPrimaryButton(
                             onClick = {
                                 listenTogetherManager.leaveRoom()
                                 onDismiss()
@@ -1880,7 +1846,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        IrideFolioPrimaryButton(
+                        MikasaFolioPrimaryButton(
                             onClick = {
                                 val username =
                                     usernameInput.takeIf { it.isNotBlank() } ?: savedUsername
@@ -1921,7 +1887,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                         }
 
                         if (roomCodeInput.length == 8) {
-                            IrideFolioPrimaryButton(
+                            MikasaFolioPrimaryButton(
                                 onClick = {
                                     val username =
                                         usernameInput.takeIf { it.isNotBlank() } ?: savedUsername
@@ -1964,7 +1930,7 @@ fun ListenTogetherDialog(visible: Boolean, mediaMetadata: MediaMetadata?, onDism
                         }
                     }
 
-                    IrideFolioSecondaryButton(
+                    MikasaFolioSecondaryButton(
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth(),
                     ) {

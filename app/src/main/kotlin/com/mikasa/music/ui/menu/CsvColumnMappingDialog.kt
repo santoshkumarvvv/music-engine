@@ -1,10 +1,10 @@
 package com.mikasa.music.ui.menu
 
-import com.mikasa.music.ui.component.IrideFolioDialog
-import com.mikasa.music.ui.component.IrideFolio
+import com.mikasa.music.ui.component.MikasaFolioDialog
+import com.mikasa.music.ui.component.MikasaFolio
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import com.mikasa.music.ui.theme.FolioShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import com.mikasa.music.ui.component.IrideCheckbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,14 +56,14 @@ fun CsvColumnMappingDialog(
     var urlColumnIndex by remember { mutableIntStateOf(csvState.urlColumnIndex) }
     var hasHeader by remember { mutableStateOf(csvState.hasHeader) }
 
-    IrideFolioDialog(
+    MikasaFolioDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Column(
             modifier =
                 Modifier
-                    .padding(IrideFolio.DialogContentPadding)
+                    .padding(MikasaFolio.DialogContentPadding)
                     .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -84,7 +84,7 @@ fun CsvColumnMappingDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Preview",
+                        text = stringResource(R.string.preview),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -138,7 +138,7 @@ fun CsvColumnMappingDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Checkbox(
+                IrideCheckbox(
                     checked = hasHeader,
                     onCheckedChange = { hasHeader = it },
                 )
@@ -178,10 +178,10 @@ fun CsvColumnMappingDialog(
                         .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                IrideFolioSecondaryButton(onClick = onDismiss) {
+                MikasaFolioSecondaryButton(onClick = onDismiss) {
                     Text(stringResource(R.string.cancel))
                 }
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         onConfirm(
                             CsvImportState(
@@ -228,14 +228,14 @@ private fun ColumnSelector(
         ) {
             if (allowNone) {
                 if (selectedIndex == -1) {
-                    IrideFolioPrimaryButton(
+                    MikasaFolioPrimaryButton(
                         onClick = { onSelected(-1) },
                         modifier = Modifier,
                     ) {
                         Text(stringResource(R.string.none),)
                     }
                 } else {
-                    IrideFolioSecondaryButton(
+                    MikasaFolioSecondaryButton(
                         onClick = { onSelected(-1) },
                         modifier = Modifier,
                     ) {
@@ -246,7 +246,7 @@ private fun ColumnSelector(
 
             repeat(maxColumns) { index ->
                 if (selectedIndex == index) {
-                    IrideFolioPrimaryButton(
+                    MikasaFolioPrimaryButton(
                         onClick = { onSelected(index) },
                         modifier = Modifier,
                     ) {
@@ -255,7 +255,7 @@ private fun ColumnSelector(
                         )
                     }
                 } else {
-                    IrideFolioSecondaryButton(
+                    MikasaFolioSecondaryButton(
                         onClick = { onSelected(index) },
                         modifier = Modifier,
                     ) {
@@ -278,14 +278,14 @@ fun CsvImportProgressDialog(
 ) {
     if (!isVisible) return
 
-    IrideFolioDialog(
+    MikasaFolioDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false),
     ) {
         Column(
             modifier =
                 Modifier
-                    .padding(IrideFolio.DialogContentPadding),
+                    .padding(MikasaFolio.DialogContentPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(

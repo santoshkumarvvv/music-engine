@@ -8,6 +8,7 @@ import com.iride.innertube.pages.HistoryPage
 import com.mikasa.music.constants.HideVideoSongsKey
 import com.mikasa.music.constants.HistorySource
 import com.mikasa.music.db.MusicDatabase
+import com.mikasa.music.db.toJavaLocalDateTime
 import com.mikasa.music.utils.dataStore
 import com.mikasa.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -53,7 +54,7 @@ constructor(
                         events
                             .filter { !hideVideoSongs || !it.song.song.isVideo }
                             .groupBy {
-                                val date = it.event.timestamp.toLocalDate()
+                                val date = requireNotNull(it.event.timestamp.toJavaLocalDateTime()).toLocalDate()
                                 val daysAgo = ChronoUnit.DAYS.between(date, today).toInt()
                                 when {
                                     daysAgo == 0 -> DateAgo.Today
@@ -72,9 +73,7 @@ constructor(
                                         is DateAgo.Other -> ChronoUnit.DAYS.between(dateAgo.date, today)
                                     }
                                 },
-                            ).mapValues { entry ->
-                                entry.value.distinctBy { it.song.id }
-                            }
+                            )
                     }
             }.stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
 

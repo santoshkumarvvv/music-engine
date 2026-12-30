@@ -1,6 +1,6 @@
 package com.mikasa.music.ui.menu
 
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +16,7 @@ import com.mikasa.music.R
 import com.mikasa.music.db.entities.Song
 import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.CreatePlaylistDialog
-import com.mikasa.music.ui.component.IrideFolioPlaylistPicker
+import com.mikasa.music.ui.component.MikasaFolioPlaylistPicker
 import com.mikasa.music.viewmodels.PlaylistsViewModel
 
 @Composable
@@ -65,7 +65,7 @@ fun AddToPlaylistDialogOnline(
     }
 
     if (isVisible && !showCreate) {
-        IrideFolioPlaylistPicker(
+        MikasaFolioPlaylistPicker(
             playlists = playlists,
             containingSong = containingSong,
             busy = adding.busy,

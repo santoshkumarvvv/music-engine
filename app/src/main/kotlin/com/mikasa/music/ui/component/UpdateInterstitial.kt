@@ -103,7 +103,7 @@ fun UpdateInterstitialScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    IrideFolioDarkSurface {
+    MikasaFolioDarkSurface {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -184,7 +184,7 @@ fun UpdateInterstitialScreen(
                 ) {
                     if (canInstall) {
                         val ready = downloadState is UpdateDownloadState.ReadyToInstall
-                        IrideFolioPrimaryButton(
+                        MikasaFolioPrimaryButton(
                             onClick = { UpdateDownloader.promptInstall(context) },
                             enabled = ready,
                             modifier = Modifier
@@ -203,7 +203,7 @@ fun UpdateInterstitialScreen(
                             else -> Unit
                         }
                     } else {
-                        IrideFolioPrimaryButton(
+                        MikasaFolioPrimaryButton(
                             onClick = {
                                 headingToPermissionSettings = true
                                 UpdateDownloader.openInstallPermissionSettings(context)
@@ -218,7 +218,7 @@ fun UpdateInterstitialScreen(
                         }
                     }
 
-                    IrideFolioSecondaryButton(
+                    MikasaFolioSecondaryButton(
                         onClick = onDismiss,
                     ) {
                         Text(

@@ -30,22 +30,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.datastore.preferences.core.edit
 import com.mikasa.music.BuildConfig
 import com.mikasa.music.R
 import com.mikasa.music.constants.Android14AcknowledgedBuildKey
+import com.mikasa.music.constants.ButtonNavigationAcceptedKey
 import com.mikasa.music.constants.GestureSetupRequiredKey
 import com.mikasa.music.constants.GestureTutorialCompletedKey
 import com.mikasa.music.constants.OnboardingCompletedKey
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.constants.ReducedFolioModeKey
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.iridePageTitleTextStyle
+import com.mikasa.music.ui.component.rememberFolioDeviceProfile
 import com.mikasa.music.ui.theme.textPrimary
 import com.mikasa.music.ui.theme.textSecondary
 import com.mikasa.music.ui.utils.rememberReducedMotion
+import com.mikasa.music.ui.screens.experience.SharedExperienceBody
+import com.mikasa.music.ui.screens.experience.SharedExperiencePage
 import com.mikasa.music.utils.*
 import kotlinx.coroutines.launch
 
@@ -53,21 +57,20 @@ internal val LocalSystemNavigationMode = staticCompositionLocalOf { SystemNaviga
 
 /** A modal surface isolates the gate from deep links, player controls and underlying dialogs. */
 @Composable
-internal fun DeviceExperienceGate(mode: SystemNavigationMode) {
+internal fun DeviceExperienceGate(mode: SystemNavigationMode, showHomePerformanceNotice: Boolean) {
     val context = LocalContext.current
     val onboardingCompleted by rememberPreference(OnboardingCompletedKey, false)
     val tutorialCompleted by rememberPreference(GestureTutorialCompletedKey, false)
     val acceptedBuild by rememberPreference(Android14AcknowledgedBuildKey, "")
+    val buttonNavigationAccepted by rememberPreference(ButtonNavigationAcceptedKey, false)
+    val homePerformanceNoticePending by rememberPreference(HomePerformanceNoticeKey, false)
     val scope = rememberCoroutineScope()
-    val buildIdentity = remember(context) {
-        // lastUpdateTime also catches an installed update that reuses the same version code.
-        val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        "${BuildConfig.VERSION_CODE}:$installedAt"
-    }
+    val buildIdentity = remember(context) { deviceExperienceBuildIdentity(context) }
     var accepting by remember { mutableStateOf(false) }
     var acceptanceFailed by remember { mutableStateOf(false) }
     val panel = deviceExperiencePanel(
         Build.VERSION.SDK_INT, buildIdentity, acceptedBuild, onboardingCompleted, tutorialCompleted, mode,
+        buttonNavigationAccepted,
     )
     LaunchedEffect(mode) {
         if (needsNavigationSetup(mode)) {
@@ -77,7 +80,9 @@ internal fun DeviceExperienceGate(mode: SystemNavigationMode) {
             }
         }
     }
-    if (panel != DeviceExperiencePanel.None) {
+    val showScrollPerformance = panel == DeviceExperiencePanel.None && onboardingCompleted &&
+        showHomePerformanceNotice && homePerformanceNoticePending
+    if (panel != DeviceExperiencePanel.None || showScrollPerformance) {
         Dialog(
             onDismissRequest = {},
             properties = DialogProperties(
@@ -87,17 +92,28 @@ internal fun DeviceExperienceGate(mode: SystemNavigationMode) {
                 decorFitsSystemWindows = false,
             ),
         ) {
-            if (panel == DeviceExperiencePanel.Android14) {
-                Android14Warning(
-                    accepting = accepting,
+            if (panel == DeviceExperiencePanel.Android14 || showScrollPerformance) {
+                val initialFullMotion = !context.dataStore.get(ReducedFolioModeKey, false)
+                var fullMotionPreview by rememberSaveable(panel, showScrollPerformance) { mutableStateOf(initialFullMotion) }
+                DevicePerformancePage(
+                    device = rememberFolioDeviceProfile(),
+                    fullMotion = fullMotionPreview,
+                    onFullMotionChange = { fullMotionPreview = it },
+                    continueEnabled = !accepting,
                     saveFailed = acceptanceFailed,
-                    onExit = { context.experienceActivity()?.finishAndRemoveTask() },
-                    onAccept = {
+                    detectedScrollJank = showScrollPerformance,
+                    onNext = {
                         if (!accepting) {
                             accepting = true
+                            acceptanceFailed = false
                             scope.launch {
                                 try {
-                                    context.dataStore.edit { it[Android14AcknowledgedBuildKey] = buildIdentity }
+                                    context.dataStore.edit {
+                                        if (showScrollPerformance || fullMotionPreview != initialFullMotion) {
+                                            it.setManualFolioMode(!fullMotionPreview)
+                                        }
+                                        if (!showScrollPerformance) it[Android14AcknowledgedBuildKey] = buildIdentity
+                                    }
                                 } catch (_: java.io.IOException) {
                                     acceptanceFailed = true
                                 } finally {
@@ -114,24 +130,15 @@ internal fun DeviceExperienceGate(mode: SystemNavigationMode) {
     }
 }
 
+internal fun deviceExperienceBuildIdentity(context: Context): String {
+    val installedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+    return "${BuildConfig.VERSION_CODE}:$installedAt"
+}
+
 private tailrec fun Context.experienceActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.experienceActivity()
     else -> null
-}
-
-@Composable
-private fun Android14Warning(accepting: Boolean, saveFailed: Boolean, onExit: () -> Unit, onAccept: () -> Unit) {
-    ExperiencePage(
-        title = stringResource(R.string.experience_android14_title),
-        description = stringResource(R.string.experience_android14_body),
-        illustration = { NavigationMotionIllustration(NavigationDemo.Compatibility) },
-        actions = {
-            ExperienceButton(stringResource(R.string.experience_exit), onExit)
-            ExperienceButton(stringResource(R.string.experience_android14_continue), onAccept, secondary = true, enabled = !accepting)
-            if (saveFailed) ExperienceBody(stringResource(R.string.experience_save_failed))
-        },
-    )
 }
 
 @Composable
@@ -158,7 +165,7 @@ internal fun GestureNavigationFlow(
         label = "gesture setup to tutorial",
     ) { gesturesEnabled ->
         if (!gesturesEnabled) {
-            GestureSetupPage(applyInsets = applyInsets)
+            GestureSetupPage(applyInsets = applyInsets, onContinueWithoutGestures = onComplete)
         } else {
             GestureTutorialPage(
                 applyInsets = applyInsets,
@@ -189,10 +196,23 @@ internal fun GestureNavigationFlow(
 }
 
 @Composable
-internal fun GestureSetupPage(applyInsets: Boolean = true) {
+internal fun GestureSetupPage(
+    applyInsets: Boolean = true,
+    onContinueWithoutGestures: suspend () -> Unit = {},
+) {
     val context = LocalContext.current
     val guide = remember { navigationSettingsGuide(Build.MANUFACTURER, Build.BRAND, Build.VERSION.SDK_INT) }
     var destination by rememberSaveable { mutableStateOf<NavigationSettingsDestination?>(null) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    if (confirming && LocalExperienceVisible.current) {
+        ButtonNavigationConfirmation(
+            onDismiss = { confirming = false },
+            onContinue = {
+                onContinueWithoutGestures()
+                confirming = false
+            },
+        )
+    }
     val directSettings = remember(context) { canOpenNavigationSettings(context) }
     val showPath = !directSettings || (destination != null && destination != NavigationSettingsDestination.Navigation)
     val path = if (guide.verifiedFamily) {
@@ -215,6 +235,7 @@ internal fun GestureSetupPage(applyInsets: Boolean = true) {
                 stringResource(R.string.experience_open_settings),
                 onClick = { destination = openNavigationSettings(context) },
             )
+            ExperienceButton(stringResource(R.string.navigation_continue_anyway), { confirming = true }, secondary = true)
         },
     )
 }
@@ -249,65 +270,23 @@ internal fun ExperiencePage(
     description: String? = null,
     illustration: @Composable () -> Unit,
     applyInsets: Boolean = true,
-    illustrationMaxHeight: Dp? = null,
     details: @Composable ColumnScope.() -> Unit = {},
     actions: @Composable ColumnScope.() -> Unit,
 ) {
-    BoxWithConstraints(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .then(if (applyInsets) Modifier.safeDrawingPadding() else Modifier),
-    ) {
-        val compact = maxHeight < 640.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-        val illustrationHeight = (maxHeight * 0.42f).coerceIn(270.dp, 350.dp)
-        Column(
-            Modifier.widthIn(max = 520.dp).fillMaxSize().align(Alignment.TopCenter)
-                .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal = 28.dp, vertical = 24.dp),
-        ) {
-            Text(
-                title,
-                style = iridePageTitleTextStyle().copy(fontSize = 46.sp, lineHeight = 48.sp, letterSpacing = (-1.4).sp),
-                color = MaterialTheme.colorScheme.textPrimary,
-                modifier = Modifier.padding(top = 12.dp).semantics { heading() },
-            )
-            Box(
-                Modifier.fillMaxWidth().then(
-                    if (illustrationMaxHeight != null) Modifier.height(illustrationMaxHeight).padding(vertical = 16.dp)
-                    else if (compact) Modifier.height(illustrationHeight).padding(vertical = 24.dp)
-                    else Modifier.weight(1f).padding(vertical = 28.dp),
-                ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.fillMaxWidth().heightIn(max = 360.dp).fillMaxHeight()) { illustration() }
-            }
-            if (description != null) {
-                ExperienceBody(description)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                details()
-            }
-            if (illustrationMaxHeight != null && !compact) Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxWidth().padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                actions()
-            }
-        }
-    }
+    SharedExperiencePage(title, description, illustration, applyInsets, details, actions)
 }
 
 @Composable
 private fun ExperienceBody(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp, letterSpacing = 0.sp),
-        color = MaterialTheme.colorScheme.textSecondary,
-    )
+    SharedExperienceBody(text)
 }
 
 @Composable
 internal fun ExperienceButton(text: String, onClick: () -> Unit, secondary: Boolean = false, enabled: Boolean = true) {
     if (secondary) {
-        IrideFolioSecondaryButton(onClick, Modifier.fillMaxWidth(), enabled) { Text(text, textAlign = TextAlign.Center) }
+        MikasaFolioSecondaryButton(onClick, Modifier.fillMaxWidth(), enabled) { Text(text, textAlign = TextAlign.Center) }
     } else {
-        IrideFolioPrimaryButton(onClick, Modifier.fillMaxWidth(), enabled) { Text(text, textAlign = TextAlign.Center) }
+        MikasaFolioPrimaryButton(onClick, Modifier.fillMaxWidth(), enabled) { Text(text, textAlign = TextAlign.Center) }
     }
 }
 

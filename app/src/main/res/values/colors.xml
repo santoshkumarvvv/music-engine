@@ -1,5 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <color name="ic_launcher_static_background">#000000</color>
+    
+    
+    <color name="widget_text_primary">#1C1B1F</color>
+    <color name="widget_text_secondary">#49454F</color>
+
     <color name="bg_pure_black">#000000</color>
     <color name="bg_gradient_top">#18181D</color>
     <color name="bg_gradient_mid">#0A0A0D</color>
@@ -11,11 +17,9 @@
     <color name="divider_subtle">#1EFFFFFF</color>
     <color name="border_subtle">#2EFFFFFF</color>
     <color name="border_white">#FFFFFFFF</color>
-
     <color name="gold_primary">#D4AF37</color>
     <color name="gold_bright">#FFD700</color>
     <color name="gold_dim">#8A7020</color>
-
     <color name="text_primary">#FFFFFF</color>
     <color name="text_secondary">#A0A0AC</color>
     <color name="text_muted">#6E6E7A</color>

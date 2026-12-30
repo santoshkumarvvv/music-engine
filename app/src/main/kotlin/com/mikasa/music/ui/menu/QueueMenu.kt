@@ -1,5 +1,6 @@
 package com.mikasa.music.ui.menu
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
 
@@ -59,7 +60,9 @@ import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.LocalSyncUtils
+import com.mikasa.music.ui.component.rememberAccountFavoriteSongIds
 import com.mikasa.music.R
+import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.constants.ListItemHeight
 import com.mikasa.music.constants.ListThumbnailSize
 import com.mikasa.music.extensions.toMediaItem
@@ -77,6 +80,7 @@ import com.mikasa.music.ui.component.NewActionGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 
 @Composable
 fun QueueMenu(
@@ -144,7 +148,7 @@ fun QueueMenu(
                     modifier = Modifier
                         .height(ListItemHeight)
                         .clickable {
-                            navController.navigate("artist/${artist.id}")
+                            artist.id?.let { navController.navigate(AppRoutes.artist(it)) }
                             showSelectArtistDialog = false
                             playerBottomSheetState.collapseSoft()
                             onDismiss()
@@ -179,7 +183,7 @@ fun QueueMenu(
     }
 
     val isEpisode = librarySong?.song?.isEpisode == true || mediaMetadata.isEpisode
-    val isFavorite = if (isEpisode) librarySong?.song?.inLibrary != null else librarySong?.song?.liked == true
+    val isFavorite = if (isEpisode) librarySong?.song?.inLibrary != null else mediaMetadata.id in rememberAccountFavoriteSongIds()
     MediaMetadataListItem(
         mediaMetadata = mediaMetadata,
         trailingContent = {
@@ -197,7 +201,7 @@ fun QueueMenu(
                             if (songEntity.isEpisode) {
                                 val isCurrentlySaved = songEntity.inLibrary != null
                                 database.query {
-                                    update(songEntity.copy(inLibrary = if (isCurrentlySaved) null else java.time.LocalDateTime.now()))
+                                    update(songEntity.copy(inLibrary = if (isCurrentlySaved) null else currentLocalDateTime()))
                                 }
                                 launch {
                                     if (isCurrentlySaved) {
@@ -209,7 +213,7 @@ fun QueueMenu(
                                             }.onFailure { e ->
                                                 timber.log.Timber.e(e, "[EPISODE_SAVE] Failed to remove episode: ${songEntity.id}")
                                                 kotlinx.coroutines.withContext(Dispatchers.Main) {
-                                                    android.widget.Toast.makeText(context, R.string.error_episode_remove, android.widget.Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, R.string.error_episode_remove, Toast.LENGTH_SHORT).show()
                                                 }
                                             }
                                         }
@@ -219,13 +223,13 @@ fun QueueMenu(
                                         }.onFailure { e ->
                                             timber.log.Timber.e(e, "[EPISODE_SAVE] Failed to save episode: ${songEntity.id}")
                                             kotlinx.coroutines.withContext(Dispatchers.Main) {
-                                                android.widget.Toast.makeText(context, R.string.error_episode_save, android.widget.Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, R.string.error_episode_save, Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }
                                 }
                             } else {
-                                val s = songEntity.toggleLike(syncToYouTube = false)
+                                val s = songEntity.withLikeStatus(!isFavorite)
                                 database.query {
                                     update(s)
                                 }
@@ -377,7 +381,7 @@ fun QueueMenu(
                                 },
                                 icon = {
                                     Icon(
-                                        painter = painterResource(R.drawable.offline),
+                                        painter = painterResource(R.drawable.track_downloaded),
                                         contentDescription = null,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -419,7 +423,7 @@ fun QueueMenu(
                                 description = { Text(text = stringResource(R.string.download_desc)) },
                                 icon = {
                                     Icon(
-                                        painter = painterResource(R.drawable.download),
+                                        painter = painterResource(R.drawable.track_download),
                                         contentDescription = null,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -473,7 +477,7 @@ fun QueueMenu(
                                 },
                                 onClick = {
                                     if (mediaMetadata.artists.size == 1) {
-                                        navController.navigate("artist/${mediaMetadata.artists[0].id}")
+                                        mediaMetadata.artists[0].id?.let { navController.navigate(AppRoutes.artist(it)) }
                                         playerBottomSheetState.collapseSoft()
                                         onDismiss()
                                     } else {
@@ -502,7 +506,7 @@ fun QueueMenu(
                                     )
                                 },
                                 onClick = {
-                                    navController.navigate("album/${mediaMetadata.album.id}")
+                                    navController.navigate(AppRoutes.album(mediaMetadata.album.id))
                                     playerBottomSheetState.collapseSoft()
                                     onDismiss()
                                 }

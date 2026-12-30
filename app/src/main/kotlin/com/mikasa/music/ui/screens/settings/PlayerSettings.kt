@@ -1,6 +1,8 @@
 package com.mikasa.music.ui.screens.settings
 
-import androidx.compose.foundation.background
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.constants.OfflineModeKey
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,10 +31,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.AdvancedModeKey
 import com.mikasa.music.constants.AudioNormalizationKey
@@ -50,11 +49,8 @@ import com.mikasa.music.constants.CrossfadeEnabledKey
 import com.mikasa.music.constants.DisableLoadMoreWhenRepeatAllKey
 import com.mikasa.music.constants.HistoryDuration
 import com.mikasa.music.constants.KeepScreenOn
-import com.mikasa.music.constants.MainTopGradientKey
 import com.mikasa.music.constants.PauseOnMute
 import com.mikasa.music.constants.PersistentShuffleAcrossQueuesKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.constants.PreventDuplicateTracksInQueueKey
 import com.mikasa.music.constants.RememberShuffleAndRepeatKey
 import com.mikasa.music.constants.ResumeOnBluetoothConnectKey
@@ -62,7 +58,6 @@ import com.mikasa.music.constants.ScratchBufferKey
 import com.mikasa.music.constants.ScratchBufferSize
 import com.mikasa.music.constants.SeekExtraSeconds
 import com.mikasa.music.constants.ShufflePlaylistFirstKey
-import com.mikasa.music.constants.SkipFadeDurationKey
 import com.mikasa.music.constants.SkipFadeKey
 import com.mikasa.music.constants.SleepTimerCustomDaysKey
 import com.mikasa.music.constants.SleepTimerDayTimesKey
@@ -74,7 +69,6 @@ import com.mikasa.music.constants.SleepTimerStartTimeKey
 import com.mikasa.music.constants.SleepTimerStopAfterCurrentSongKey
 import com.mikasa.music.constants.StopMusicOnTaskClearKey
 import com.mikasa.music.constants.VarispeedKey
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.EnumDialog
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
@@ -84,17 +78,18 @@ import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
 import com.mikasa.music.ui.component.SleepTimerDialog
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.ui.component.decodeDayTimes
 import com.mikasa.music.ui.component.encodeDayTimes
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.MutableStateFlow
+
+private const val SHOW_EQUALIZER_SETTINGS_ENTRY = false
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerSettings(navController: NavController) {
+    val (offlineMode, setOfflineMode) = rememberPreference(OfflineModeKey, false)
     val (advancedMode, _) = rememberPreference(AdvancedModeKey, defaultValue = false)
 
     val (audioQuality, onAudioQualityChange) =
@@ -103,7 +98,7 @@ fun PlayerSettings(navController: NavController) {
             defaultValue = AudioQuality.AUTO,
         )
     val (videoQuality, onVideoQualityChange) =
-        rememberEnumPreference(VideoQualityKey, defaultValue = VideoQuality.P720)
+        rememberEnumPreference(VideoQualityKey, defaultValue = VideoQuality.P1080)
     val (crossfadeEnabled, onCrossfadeEnabledChange) =
         rememberPreference(
             CrossfadeEnabledKey,
@@ -117,12 +112,7 @@ fun PlayerSettings(navController: NavController) {
     val (skipFade, onSkipFadeChange) =
         rememberPreference(
             SkipFadeKey,
-            defaultValue = true,
-        )
-    val (skipFadeDuration, onSkipFadeDurationChange) =
-        rememberPreference(
-            SkipFadeDurationKey,
-            defaultValue = 3.5f,
+            defaultValue = false,
         )
     val (audioNormalization, onAudioNormalizationChange) =
         rememberPreference(
@@ -245,17 +235,7 @@ fun PlayerSettings(navController: NavController) {
             title = stringResource(R.string.audio_quality),
             current = audioQuality,
             values = AudioQuality.values().toList(),
-            valueText = {
-                when (it) {
-                    AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
-                    AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
-                    AudioQuality.HIGHEST -> stringResource(R.string.audio_quality_highest)
-                    AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
-                }
-            },
-            valueDescription = {
-                if (it == AudioQuality.HIGHEST) stringResource(R.string.audio_quality_highest_description) else ""
-            },
+            valueText = { audioQualityLabel(it) },
         )
     }
 
@@ -268,40 +248,25 @@ fun PlayerSettings(navController: NavController) {
             },
             title = stringResource(R.string.video_quality),
             current = videoQuality,
-            values = VideoQuality.entries.toList(),
-            valueText = { "${it.maxHeight}p" + if (it == VideoQuality.P2160) " · 4K" else "" },
+            values = listOf(VideoQuality.P360, VideoQuality.P720, VideoQuality.P1080, VideoQuality.P2160),
+            valueText = {
+                when {
+                    it.maxHeight <= 480 -> "Low"
+                    it.maxHeight <= 720 -> "Medium"
+                    it.maxHeight <= 1080 -> "High"
+                    else -> "Maximum"
+                }
+            },
         )
     }
 
     val playerScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.settings_section_player),
         scrollState = playerScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -382,22 +347,19 @@ fun PlayerSettings(navController: NavController) {
                         buildList {
                             add(
                                 Material3SettingsItem(
+                                    icon = painterResource(R.drawable.offline),
+                                    title = { Text(stringResource(R.string.offline_mode)) },
+                                    trailingContent = {
+                                        IrideSwitch(checked = offlineMode, onCheckedChange = setOfflineMode)
+                                    },
+                                    onClick = { setOfflineMode(!offlineMode) },
+                                ),
+                            )
+                            add(
+                                Material3SettingsItem(
                                     icon = painterResource(R.drawable.graphic_eq),
                                     title = { Text(stringResource(R.string.audio_quality)) },
-                                    description = {
-                                        Text(
-                                            when (audioQuality) {
-                                                AudioQuality.AUTO ->
-                                                    stringResource(R.string.audio_quality_auto)
-                                                AudioQuality.HIGH ->
-                                                    stringResource(R.string.audio_quality_high)
-                                                AudioQuality.HIGHEST ->
-                                                    stringResource(R.string.audio_quality_highest)
-                                                AudioQuality.LOW ->
-                                                    stringResource(R.string.audio_quality_low)
-                                            }
-                                        )
-                                    },
+                                    description = { Text(audioQualityLabel(audioQuality)) },
                                     onClick = { showAudioQualityDialog = true },
                                 )
                             )
@@ -407,20 +369,29 @@ fun PlayerSettings(navController: NavController) {
                                     icon = painterResource(R.drawable.slow_motion_video),
                                     title = { Text(stringResource(R.string.video_quality)) },
                                     description = {
-                                        Text(stringResource(R.string.video_quality_description, videoQuality.maxHeight))
+                                        Text(
+                                            when {
+                                                videoQuality.maxHeight <= 480 -> "Low"
+                                                videoQuality.maxHeight <= 720 -> "Medium"
+                                                videoQuality.maxHeight <= 1080 -> "High"
+                                                else -> "Maximum"
+                                            },
+                                        )
                                     },
                                     onClick = { showVideoQualityDialog = true },
                                 )
                             )
 
-                            add(
-                                Material3SettingsItem(
-                                    icon = painterResource(R.drawable.equalizer),
-                                    title = { Text(stringResource(R.string.equalizer_header)) },
-                                    description = { Text(stringResource(R.string.equalizer_desc)) },
-                                    onClick = { navController.navigate("settings/equalizer") },
+                            if (SHOW_EQUALIZER_SETTINGS_ENTRY) {
+                                add(
+                                    Material3SettingsItem(
+                                        icon = painterResource(R.drawable.equalizer),
+                                        title = { Text(stringResource(R.string.equalizer_header)) },
+                                        description = { Text(stringResource(R.string.equalizer_desc)) },
+                                        onClick = { navController.navigate(AppRoutes.SettingsEqualizer) },
+                                    )
                                 )
-                            )
+                            }
 
                             if (advancedMode)
                                 add(
@@ -448,34 +419,21 @@ fun PlayerSettings(navController: NavController) {
                                                     androidx.compose.animation.shrinkVertically() +
                                                         androidx.compose.animation.fadeOut(),
                                             ) {
+                                                val seconds = crossfadeDuration.roundToInt().coerceIn(1, 15)
                                                 Column {
-                                                    Text(stringResource(R.string.crossfade_duration))
                                                     Text(
                                                         pluralStringResource(
                                                             R.plurals.seconds,
-                                                            crossfadeDuration.toInt(),
-                                                            crossfadeDuration.toInt(),
+                                                            seconds,
+                                                            seconds,
                                                         )
                                                     )
                                                     IrideSlider(
-                                                        value = crossfadeDuration,
+                                                        value = seconds.toFloat(),
                                                         onValueChange = onCrossfadeDurationChange,
                                                         valueRange = 1f..15f,
-                                                        steps = 14,
-                                                    )
-                                                    Text(stringResource(R.string.skip_fade_duration))
-                                                    Text(
-                                                        pluralStringResource(
-                                                            R.plurals.seconds,
-                                                            skipFadeDuration.toInt(),
-                                                            skipFadeDuration.toInt(),
-                                                        )
-                                                    )
-                                                    IrideSlider(
-                                                        value = skipFadeDuration,
-                                                        onValueChange = onSkipFadeDurationChange,
-                                                        valueRange = 1f..8f,
-                                                        steps = 7,
+                                                        steps = 13,
+                                                        animateInteraction = true,
                                                     )
                                                 }
                                             }
@@ -486,7 +444,7 @@ fun PlayerSettings(navController: NavController) {
                                             checked = crossfadeEnabled || skipFade,
                                             onCheckedChange = { enabled ->
                                                 onCrossfadeEnabledChange(enabled)
-                                                onSkipFadeChange(enabled)
+                                            onSkipFadeChange(enabled)
                                             },
                                             thumbContent = {
                                                 Icon(
@@ -1277,3 +1235,15 @@ private fun scratchBufferDescription(size: ScratchBufferSize): String =
         ScratchBufferSize.LONG -> stringResource(R.string.scratch_buffer_long_desc)
         ScratchBufferSize.FULL -> stringResource(R.string.scratch_buffer_full_desc)
     }
+
+@Composable
+private fun audioQualityLabel(quality: AudioQuality): String = when (quality) {
+    AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
+    AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
+    AudioQuality.HIGHEST -> stringResource(
+        R.string.audio_quality_highest_with_requirement,
+        stringResource(R.string.audio_quality_highest),
+        stringResource(R.string.audio_quality_highest_description),
+    )
+    AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
+}

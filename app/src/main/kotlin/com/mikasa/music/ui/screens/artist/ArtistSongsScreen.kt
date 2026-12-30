@@ -1,8 +1,9 @@
 package com.mikasa.music.ui.screens.artist
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.mikasa.music.ui.utils.IrideMotion
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -40,7 +42,6 @@ import com.mikasa.music.constants.ArtistSongSortDescendingKey
 import com.mikasa.music.constants.ArtistSongSortType
 import com.mikasa.music.constants.ArtistSongSortTypeKey
 import com.mikasa.music.constants.CONTENT_TYPE_HEADER
-import com.mikasa.music.constants.HideExplicitKey
 import com.mikasa.music.extensions.matchesNormalizedQuery
 import com.mikasa.music.extensions.normalizeForSearch
 import com.mikasa.music.extensions.toMediaItem
@@ -53,6 +54,7 @@ import com.mikasa.music.ui.component.IridePageLayout
 import com.mikasa.music.ui.component.LibrarySearchHeader
 import com.mikasa.music.ui.component.LibrarySortRow
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.SongListItem
 import com.mikasa.music.ui.menu.SongMenu
@@ -83,7 +85,6 @@ fun ArtistSongsScreen(
             ArtistSongSortDescendingKey,
             true,
         )
-    val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
     val artist by viewModel.artist.collectAsState()
     val songs by viewModel.songs.collectAsState()
     val lazyListState = rememberLazyListState()
@@ -184,22 +185,20 @@ fun ArtistSongsScreen(
                                     }
                                 }
                             ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = null,
-                                )
+                                TrackOverflowIcon()
                             }
                         },
                         modifier =
                             Modifier.fillMaxWidth()
-                                .irideFolioCombinedClickable(
+                                .mikasaFolioCombinedClickable(
+                                    explicitTrack = song.song.explicit,
                                     onClick = {
                                         if (song.id == mediaMetadata?.id) {
                                             playerConnection.togglePlayPause()
                                         } else {
                                             playerConnection.playQueue(
                                                 ListQueue(
-                                                    sourceRoute = artist?.id?.let { "artist/$it/songs" },
+                                                    sourceRoute = artist?.id?.let(AppRoutes::artistSongs),
                                                     title = queueAllSongsStr,
                                                     items = filteredSongs.map { it.toMediaItem() },
                                                     startIndex = index,
@@ -217,7 +216,7 @@ fun ArtistSongsScreen(
                                         }
                                     },
                                 )
-                                .animateItem(),
+                                .animateItem(fadeInSpec = null, placementSpec = IrideMotion.PlacementSpec),
                     )
                 }
 
@@ -252,7 +251,7 @@ fun ArtistSongsScreen(
                 onClick = {
                     playerConnection.playQueue(
                         ListQueue(
-                            sourceRoute = artist?.id?.let { "artist/$it/songs" },
+                            sourceRoute = artist?.id?.let(AppRoutes::artistSongs),
                             title = artist?.artist?.name,
                             items = filteredSongs.shuffled().map { it.toMediaItem() },
                         )

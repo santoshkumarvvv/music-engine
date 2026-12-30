@@ -1,18 +1,18 @@
 package com.mikasa.music.ui.menu
 
-internal enum class SongMenuArtistLabel {
+enum class SongMenuArtistLabel {
     Artist,
     Artists,
     Collaborators,
 }
 
-internal data class SongMenuNavigation(
+data class SongMenuNavigation(
     val artistIds: List<String>,
     val artistLabel: SongMenuArtistLabel,
     val showAlbum: Boolean,
 )
 
-internal fun songMenuNavigation(
+fun songMenuNavigation(
     artistIds: List<String>,
     songAlbumId: String?,
     currentArtistId: String?,

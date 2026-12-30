@@ -1,35 +1,11 @@
 package com.mikasa.music.extensions
 
 import com.mikasa.music.db.entities.Album
-import java.time.LocalDate
-import java.time.Year
-import java.time.YearMonth
-import java.util.Locale
+import com.mikasa.music.db.sortAlbumsByReleaseDate
+import com.iride.innertube.utils.ParsedAlbumReleaseDate
+import com.iride.innertube.utils.albumReleaseDateParts
 
-internal fun parseAlbumReleaseDate(value: String?): LocalDate? = runCatching {
-    when (value?.length) {
-        10 -> LocalDate.parse(value)
-        7 -> YearMonth.parse(value).atDay(1)
-        4 -> Year.parse(value).atDay(1)
-        else -> null
-    }
-}.getOrNull()
+internal fun parseAlbumReleaseDate(value: String?): ParsedAlbumReleaseDate? = albumReleaseDateParts(value, year = null)
 
-fun List<Album>.sortedByReleaseDate(descending: Boolean): List<Album> {
-    // Unknown dates stay last; partial dates use only the precision actually available.
-    val dates = associate { album ->
-        album.id to (parseAlbumReleaseDate(album.album.releaseDate)
-            ?: album.album.year?.let { runCatching { Year.of(it).atDay(1) }.getOrNull() })
-    }
-    val chronological = if (descending) {
-        compareByDescending<Album> { dates[it.id] }
-    } else {
-        compareBy<Album> { dates[it.id] }
-    }
-    return sortedWith(
-        compareBy<Album> { dates[it.id] == null }
-            .then(chronological)
-            .thenBy { it.album.title.lowercase(Locale.ROOT) }
-            .thenBy { it.id },
-    )
-}
+fun List<Album>.sortedByReleaseDate(descending: Boolean): List<Album> =
+    sortAlbumsByReleaseDate(this, descending)

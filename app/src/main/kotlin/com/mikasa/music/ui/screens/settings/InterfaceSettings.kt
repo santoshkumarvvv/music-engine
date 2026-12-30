@@ -1,7 +1,6 @@
 package com.mikasa.music.ui.screens.settings
 
 import android.app.Activity
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,41 +18,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
-import com.mikasa.music.constants.DefaultOpenTabKey
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.constants.ArtworkExpansionKey
 import com.mikasa.music.constants.GestureNavigationKey
-import com.mikasa.music.constants.EnableHighRefreshRateKey
 import com.mikasa.music.constants.HideDurationForStandardSongsKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
-import com.mikasa.music.constants.ShowFeaturedArtistsInTopSongsKey
-import com.mikasa.music.constants.SwipeToRemoveSongKey
-import com.mikasa.music.constants.SwipeToSongKey
-import com.mikasa.music.models.MediaMetadata
-import com.mikasa.music.ui.component.EnumDialog
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
-import kotlinx.coroutines.flow.MutableStateFlow
+
+internal const val INTERFACE_SETTINGS_ROUTE = AppRoutes.SettingsInterface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,69 +46,15 @@ fun InterfaceSettings(
     activity: Activity,
 ) {
     val scrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
-
-    val (defaultOpenTab, onDefaultOpenTabChange) =
-        rememberEnumPreference(DefaultOpenTabKey, defaultValue = NavigationTab.HOME)
+    val (artworkExpansion, setArtworkExpansion) = rememberPreference(ArtworkExpansionKey, defaultValue = false)
     val (gestureNavigation, onGestureNavigationChange) = rememberPreference(GestureNavigationKey, defaultValue = true)
-    val (swipeToSong, onSwipeToSongChange) = rememberPreference(SwipeToSongKey, defaultValue = true)
-    val (swipeToRemoveSong, onSwipeToRemoveSongChange) =
-        rememberPreference(SwipeToRemoveSongKey, defaultValue = true)
     val (hideDurationForStandard, onHideDurationForStandardChange) =
         rememberPreference(HideDurationForStandardSongsKey, defaultValue = true)
-    val (showFeaturedArtistsInTopSongs, onShowFeaturedArtistsInTopSongsChange) =
-        rememberPreference(ShowFeaturedArtistsInTopSongsKey, defaultValue = true)
-    val (enableHighRefreshRate, onEnableHighRefreshRateChange) =
-        rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
-
-    var showDefaultOpenTabDialog by remember { mutableStateOf(false) }
-
-    if (showDefaultOpenTabDialog) {
-        EnumDialog(
-            onDismiss = { showDefaultOpenTabDialog = false },
-            onSelect = {
-                onDefaultOpenTabChange(it)
-                showDefaultOpenTabDialog = false
-            },
-            title = stringResource(R.string.default_open_tab),
-            current = defaultOpenTab,
-            values = NavigationTab.values().toList(),
-            valueText = {
-                when (it) {
-                    NavigationTab.HOME -> stringResource(R.string.home)
-                    NavigationTab.SEARCH -> stringResource(R.string.search)
-                    NavigationTab.LIBRARY -> stringResource(R.string.filter_library)
-                }
-            },
-        )
-    }
-
     IridePageFrame(
         title = stringResource(R.string.interface_settings),
         scrollState = scrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -144,21 +74,6 @@ fun InterfaceSettings(
                                 trailingContent = { IrideSwitch(checked = gestureNavigation, onCheckedChange = onGestureNavigationChange) },
                                 onClick = { onGestureNavigationChange(!gestureNavigation) },
                             ),
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.nav_bar),
-                                title = { Text(stringResource(R.string.default_open_tab)) },
-                                description = {
-                                    Text(
-                                        when (defaultOpenTab) {
-                                            NavigationTab.HOME -> stringResource(R.string.home)
-                                            NavigationTab.SEARCH -> stringResource(R.string.search)
-                                            NavigationTab.LIBRARY ->
-                                                stringResource(R.string.filter_library)
-                                        }
-                                    )
-                                },
-                                onClick = { showDefaultOpenTabDialog = true },
-                            )
                         ),
                 )
 
@@ -168,56 +83,6 @@ fun InterfaceSettings(
                     title = stringResource(R.string.settings_section_behavior),
                     items =
                         listOf(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.swipe),
-                                title = { Text(stringResource(R.string.swipe_song_to_add_title)) },
-                                description = { Text(stringResource(R.string.swipe_song_to_add)) },
-                                trailingContent = {
-                                    IrideSwitch(
-                                        checked = swipeToSong,
-                                        onCheckedChange = onSwipeToSongChange,
-                                        thumbContent = {
-                                            Icon(
-                                                painter =
-                                                    painterResource(
-                                                        if (swipeToSong) R.drawable.check
-                                                        else R.drawable.close
-                                                    ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                                            )
-                                        },
-                                    )
-                                },
-                                onClick = { onSwipeToSongChange(!swipeToSong) },
-                            ),
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.swipe),
-                                title = {
-                                    Text(stringResource(R.string.swipe_song_to_remove_title))
-                                },
-                                description = {
-                                    Text(stringResource(R.string.swipe_song_to_remove))
-                                },
-                                trailingContent = {
-                                    IrideSwitch(
-                                        checked = swipeToRemoveSong,
-                                        onCheckedChange = onSwipeToRemoveSongChange,
-                                        thumbContent = {
-                                            Icon(
-                                                painter =
-                                                    painterResource(
-                                                        if (swipeToRemoveSong) R.drawable.check
-                                                        else R.drawable.close
-                                                    ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                                            )
-                                        },
-                                    )
-                                },
-                                onClick = { onSwipeToRemoveSongChange(!swipeToRemoveSong) },
-                            ),
                             Material3SettingsItem(
                                 icon = painterResource(R.drawable.timer),
                                 title = {
@@ -249,66 +114,37 @@ fun InterfaceSettings(
                                 },
                             ),
                             Material3SettingsItem(
-                                icon = painterResource(R.drawable.group),
-                                title = {
-                                    Text(
-                                        stringResource(R.string.show_featured_artists_in_top_songs)
-                                    )
-                                },
-                                description = {
-                                    Text(
-                                        stringResource(
-                                            R.string.show_featured_artists_in_top_songs_desc
-                                        )
-                                    )
-                                },
-                                trailingContent = {
-                                    IrideSwitch(
-                                        checked = showFeaturedArtistsInTopSongs,
-                                        onCheckedChange = onShowFeaturedArtistsInTopSongsChange,
-                                        thumbContent = {
-                                            Icon(
-                                                painter =
-                                                    painterResource(
-                                                        if (showFeaturedArtistsInTopSongs)
-                                                            R.drawable.check
-                                                        else R.drawable.close
-                                                    ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                                            )
-                                        },
-                                    )
-                                },
-                                onClick = {
-                                    onShowFeaturedArtistsInTopSongsChange(
-                                        !showFeaturedArtistsInTopSongs
-                                    )
-                                },
-                            ),
-                            Material3SettingsItem(
                                 icon = painterResource(R.drawable.speed),
-                                title = { Text(stringResource(R.string.enable_high_refresh_rate)) },
+                                title = { Text(stringResource(R.string.visual_performance)) },
+                                description = { Text(stringResource(R.string.visual_performance_description)) },
                                 trailingContent = {
-                                    IrideSwitch(
-                                        checked = enableHighRefreshRate,
-                                        onCheckedChange = onEnableHighRefreshRateChange,
-                                        thumbContent = {
-                                            Icon(
-                                                painter =
-                                                    painterResource(
-                                                        if (enableHighRefreshRate) R.drawable.check
-                                                        else R.drawable.close
-                                                    ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                                            )
-                                        },
+                                    Icon(
+                                        painter = painterResource(R.drawable.navigate_next),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 },
-                                onClick = { onEnableHighRefreshRateChange(!enableHighRefreshRate) },
+                                onClick = { navController.navigate(VISUAL_PERFORMANCE_SETTINGS_ROUTE) },
                             ),
+                            launcherIconSettingsItem(activity),
                         ),
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Material3SettingsGroup(
+                    title = stringResource(R.string.settings_section_lab),
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.album),
+                            title = { Text(stringResource(R.string.artwork_expansion)) },
+                            description = { Text(stringResource(R.string.artwork_expansion_desc)) },
+                            trailingContent = {
+                                IrideSwitch(checked = artworkExpansion, onCheckedChange = setArtworkExpansion)
+                            },
+                            onClick = { setArtworkExpansion(!artworkExpansion) },
+                        ),
+                    ),
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))

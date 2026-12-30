@@ -1,9 +1,10 @@
 package com.mikasa.music.ui.menu
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
 import android.content.Intent
-import android.widget.Toast
+import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -94,12 +95,14 @@ import com.mikasa.music.LocalDownloadUtil
 import com.mikasa.music.LocalListenTogetherManager
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.LocalSyncUtils
+import com.mikasa.music.ui.component.rememberAccountFavoriteSongIds
 import com.mikasa.music.R
 import com.mikasa.music.constants.AdvancedModeKey
 import com.mikasa.music.constants.AutoLinkFeaturedArtistsKey
 import com.mikasa.music.constants.ListItemHeight
 import com.mikasa.music.constants.ListThumbnailSize
 import com.mikasa.music.db.MusicDatabase
+import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.entities.Album
 import com.mikasa.music.db.entities.ArtistEntity
 import com.mikasa.music.db.entities.Event
@@ -107,23 +110,24 @@ import com.mikasa.music.db.entities.PlaylistSong
 import com.mikasa.music.db.entities.PodcastEntity
 import com.mikasa.music.db.entities.Song
 import com.mikasa.music.extensions.toMediaItem
+import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.ExoDownloadService
 import com.mikasa.music.ui.component.DefaultDialog
 import com.mikasa.music.ui.component.IrideAnchoredSongMenu
-import com.mikasa.music.ui.component.IrideFolio
-import com.mikasa.music.ui.component.IrideFolioMenuDivider
-import com.mikasa.music.ui.component.IrideFolioMenuItem
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioScrollbar
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.MikasaFolioMenuDivider
+import com.mikasa.music.ui.component.MikasaFolioMenuItem
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioScrollbar
 import com.mikasa.music.ui.component.rememberRubberBandPull
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.ListDialog
 import com.mikasa.music.ui.component.LocalSongMenuPopupState
 import com.mikasa.music.ui.component.Material3MenuItemData
 import com.mikasa.music.ui.component.SongListItem
 import com.mikasa.music.ui.component.folioTypewriterFontFamily
-import com.mikasa.music.ui.component.irideFolioGestures
+import com.mikasa.music.ui.component.mikasaFolioGestures
 import com.mikasa.music.ui.component.rememberMenuActionScope
 import com.mikasa.music.ui.theme.fillSubtle
 import com.mikasa.music.ui.theme.strokeHairline
@@ -152,7 +156,10 @@ fun SongMenu(
     playlistBrowseId: String? = null,
     onDismiss: () -> Unit,
     isFromCache: Boolean = false,
+    sourceMetadata: MediaMetadata? = null,
     onHistoryRemoved: () -> Unit = {},
+    onOpenAlbum: ((String, String?) -> Unit)? = null,
+    popupFocusable: Boolean = true,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -313,7 +320,19 @@ fun SongMenu(
     var showDeleteUploadedDialog by rememberSaveable {
         mutableStateOf(false)
     }
+    var showSharePlatformDialog by rememberSaveable { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
+
+    if (showSharePlatformDialog) {
+        ShareSongDialog(
+            mediaMetadata = sourceMetadata ?: song.toMediaMetadata(),
+            onDismiss = { showSharePlatformDialog = false },
+            onPlatformSelected = {
+                showSharePlatformDialog = false
+                onDismiss()
+            },
+        )
+    }
 
     if (showDeleteUploadedDialog) {
         DefaultDialog(
@@ -327,13 +346,13 @@ fun SongMenu(
             },
             title = { Text(stringResource(R.string.delete_uploaded_song)) },
             buttons = {
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = { showDeleteUploadedDialog = false },
                     enabled = !isDeleting,
                 ) {
                     Text(stringResource(R.string.cancel))
                 }
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         val entityId = song.song.uploadEntityId
                         if (entityId == null) {
@@ -344,7 +363,7 @@ fun SongMenu(
                                 )
                                 .show()
                             showDeleteUploadedDialog = false
-                            return@IrideFolioPrimaryButton
+                            return@MikasaFolioPrimaryButton
                         }
                         isDeleting = true
                         coroutineScope.launch(Dispatchers.IO) {
@@ -415,7 +434,7 @@ fun SongMenu(
                     modifier =
                         Modifier.height(ListItemHeight)
                             .clickable {
-                                navController.navigate("artist/${artist.id}")
+                                navController.navigate(AppRoutes.artist(artist.id))
                                 showSelectArtistDialog = false
                                 onDismiss()
                             }
@@ -453,7 +472,7 @@ fun SongMenu(
     val primaryActions =
         listOf(
             Material3MenuItemData(
-                title = { Text(stringResource(R.string.iride_menu_next)) },
+                title = { Text(stringResource(R.string.mikasa_menu_next)) },
                 icon = { Icon(painterResource(R.drawable.playlist_play), null) },
                 onClick = {
                     onDismiss()
@@ -461,7 +480,7 @@ fun SongMenu(
                 },
             ),
             Material3MenuItemData(
-                title = { Text(stringResource(R.string.iride_menu_queue)) },
+                title = { Text(stringResource(R.string.mikasa_menu_queue)) },
                 icon = { Icon(painterResource(R.drawable.queue_music), null) },
                 onClick = {
                     onDismiss()
@@ -511,7 +530,7 @@ fun SongMenu(
                     title = { Text(text = stringResource(R.string.remove_download)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.offline),
+                            painter = painterResource(R.drawable.track_downloaded),
                             contentDescription = null,
                         )
                     },
@@ -553,7 +572,7 @@ fun SongMenu(
                     description = { Text(text = stringResource(R.string.download_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.download),
+                            painter = painterResource(R.drawable.track_download),
                             contentDescription = null,
                         )
                     },
@@ -619,7 +638,7 @@ fun SongMenu(
             },
             onClick = {
                 if (navigationArtists.size == 1) {
-                    navController.navigate("artist/${navigationArtists[0].id}")
+                    navController.navigate(AppRoutes.artist(navigationArtists[0].id))
                     onDismiss()
                 } else {
                     showSelectArtistDialog = true
@@ -669,9 +688,16 @@ fun SongMenu(
             onClick = {
                 onDismiss()
                 if (isPodcast) {
-                    navController.navigate("online_podcast/${song.song.albumId}")
+                    song.song.albumId?.let { navController.navigate(AppRoutes.onlinePodcast(it)) }
                 } else {
-                    navController.navigate("album/${song.song.albumId}")
+                    val albumId = song.song.albumId
+                    if (albumId != null) {
+                        if (onOpenAlbum != null) {
+                            onOpenAlbum(albumId, song.song.albumName)
+                        } else {
+                            navController.navigate(AppRoutes.album(albumId))
+                        }
+                    }
                 }
             },
         )
@@ -685,13 +711,7 @@ fun SongMenu(
                         title = {
                             Text(
                                 text =
-                                    stringResource(
-                                        if (isPodcastSubscribed) {
-                                            R.string.iride_remove_star
-                                        } else {
-                                            R.string.iride_star
-                                        }
-                                    )
+                                    stringResource(R.string.mikasa_star)
                             )
                         },
                         description = {
@@ -738,7 +758,7 @@ fun SongMenu(
                                             PodcastEntity(
                                                     id = podcastId,
                                                     title =
-                                                        song.song.albumName ?: "Unknown Podcast",
+                                                        song.song.albumName ?: context.getString(R.string.unknown_podcast),
                                                     author = song.artists.firstOrNull()?.name,
                                                     thumbnailUrl = song.song.thumbnailUrl,
                                                 )
@@ -821,7 +841,7 @@ fun SongMenu(
                                 update(
                                     song.song.copy(
                                         inLibrary =
-                                            if (shouldBeSaved) LocalDateTime.now() else null,
+                                            if (shouldBeSaved) currentLocalDateTime() else null,
                                         isEpisode = true,
                                     )
                                 )
@@ -896,7 +916,7 @@ fun SongMenu(
         if (isFromCache) {
             add(
                 Material3MenuItemData(
-                    title = { Text(text = stringResource(R.string.remove_from_cache)) },
+                    title = { Text(text = stringResource(R.string.storage_remove_temporary)) },
                     icon = {
                         Icon(
                             painter = painterResource(R.drawable.delete),
@@ -928,19 +948,13 @@ fun SongMenu(
         }
     }
 
-    val favoriteItem = favoriteMenuItem(song, database, syncUtils, onDismiss)
+    val favoriteItem = favoriteMenuItem(song, sourceMetadata ?: song.toMediaMetadata(), database, syncUtils, onDismiss)
     val shareItem =
         Material3MenuItemData(
             title = { Text(stringResource(R.string.share)) },
             icon = { Icon(painterResource(R.drawable.share), null) },
             onClick = {
-                onDismiss()
-                val intent =
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.id}")
-                    }
-                context.startActivity(Intent.createChooser(intent, null))
+                showSharePlatformDialog = true
             },
         )
     val sections = buildList {
@@ -975,14 +989,15 @@ fun SongMenu(
     val menuScrollState = rememberLazyListState()
     val menuOverscrollPull = rememberRubberBandPull()
     val density = LocalDensity.current
+    val menuItemHeight = 36.dp
     val menuContentHeight =
         with(density) {
-            sections.sumOf { it.size } * IrideFolio.MenuItemHeight.roundToPx() +
+            sections.sumOf { it.size } * menuItemHeight.roundToPx() +
                 (sections.size - 1).coerceAtLeast(0) *
-                    (IrideFolio.MenuSectionVerticalPadding.roundToPx() * 2 +
-                        IrideFolio.MenuDividerThickness.roundToPx()) +
-                (IrideFolio.MenuVerticalPadding.roundToPx() +
-                    IrideFolio.MenuBorderWidth.roundToPx()) * 2
+                    (MikasaFolio.MenuSectionVerticalPadding.roundToPx() * 2 +
+                        MikasaFolio.MenuDividerThickness.roundToPx()) +
+                (MikasaFolio.MenuVerticalPadding.roundToPx() +
+                    MikasaFolio.MenuBorderWidth.roundToPx()) * 2
         }
     val menuContent: @Composable (Boolean) -> Unit = { constrained ->
         Box {
@@ -991,20 +1006,21 @@ fun SongMenu(
                 overscrollEffect = null,
                 modifier =
                     Modifier.padding(
-                            end = if (constrained) IrideFolio.ScrollbarTouchTargetWidth else 0.dp
+                            end = if (constrained) MikasaFolio.ScrollbarTouchTargetWidth else 0.dp
                         )
-                        .irideFolioGestures(menuScrollState, menuOverscrollPull),
+                        .mikasaFolioGestures(menuScrollState, menuOverscrollPull),
                 contentPadding =
                     PaddingValues(
-                        vertical = IrideFolio.MenuVerticalPadding,
-                        horizontal = IrideFolio.MenuContentPadding,
+                        vertical = MikasaFolio.MenuVerticalPadding,
+                        horizontal = MikasaFolio.MenuContentPadding,
                     ),
             ) {
                 sections.forEachIndexed { index, section ->
-                    if (index > 0) item { IrideFolioMenuDivider() }
+                    if (index > 0) item { MikasaFolioMenuDivider() }
                     items(section) { action ->
-                        IrideFolioMenuItem(
+                        MikasaFolioMenuItem(
                             text = action.title,
+                            itemHeight = menuItemHeight,
                             selected = action.selected,
                             leadingIcon =
                                 action.icon?.let { icon ->
@@ -1024,11 +1040,11 @@ fun SongMenu(
             }
             if (constrained) {
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
-                    IrideFolioScrollbar(
+                    MikasaFolioScrollbar(
                         menuScrollState,
                         Modifier.fillMaxHeight().padding(
-                            top = IrideFolio.MenuScrollbarTopInset,
-                            bottom = IrideFolio.MenuScrollbarBottomInset,
+                            top = MikasaFolio.MenuScrollbarTopInset,
+                            bottom = MikasaFolio.MenuScrollbarBottomInset,
                         ),
                         menuOverscrollPull,
                     )
@@ -1042,9 +1058,10 @@ fun SongMenu(
             !showChoosePlaylistDialog &&
                 !showErrorPlaylistAddDialog &&
                 !showSelectArtistDialog &&
-                !showDeleteUploadedDialog
+                !showDeleteUploadedDialog &&
+                !showSharePlatformDialog
         ) {
-            IrideAnchoredSongMenu(popupState, menuContentHeight) { constrained ->
+            IrideAnchoredSongMenu(popupState, menuContentHeight, focusable = popupFocusable) { constrained ->
                 menuContent(constrained)
             }
         }
@@ -1056,33 +1073,31 @@ fun SongMenu(
 @Composable
 private fun favoriteMenuItem(
     song: Song,
+    metadata: MediaMetadata,
     database: MusicDatabase,
     syncUtils: SyncUtils,
     onDismiss: () -> Unit,
 ): Material3MenuItemData {
-    var optimisticFavorite by remember(song.id, song.song.liked) { mutableStateOf(song.song.liked) }
+    val isFavorite = song.id in rememberAccountFavoriteSongIds()
     return Material3MenuItemData(
         title = {
             Text(
-                stringResource(
-                    if (optimisticFavorite) R.string.iride_remove_star
-                    else R.string.iride_star
-                )
+                stringResource(R.string.mikasa_star)
             )
         },
         icon = {
             Icon(
                 painterResource(
-                    if (optimisticFavorite) R.drawable.favorite else R.drawable.favorite_border
+                    if (isFavorite) R.drawable.favorite else R.drawable.favorite_border
                 ),
                 contentDescription = null,
             )
         },
         onClick = {
-            optimisticFavorite = !optimisticFavorite
-            val updatedSong = song.song.toggleLike(syncToYouTube = false)
-            database.query { upsert(updatedSong) }
-            if (!song.song.isLocal) syncUtils.likeSong(updatedSong)
+            database.query {
+                val updatedSong = setSongLike(song.song, metadata, !isFavorite)
+                syncUtils.likeSong(updatedSong)
+            }
             onDismiss()
         },
     )

@@ -1,12 +1,13 @@
 package com.mikasa.music.ui.screens.recognition
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.shape.CircleShape
 
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
 
-import com.mikasa.music.ui.component.IrideFolioDarkSurface
+import com.mikasa.music.ui.component.MikasaFolioDarkSurface
 
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -75,6 +76,7 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.R
+import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.entities.RecognitionHistory
 import com.mikasa.music.ui.component.IconButton
 import com.mikasa.music.ui.component.gestureNavigationEnabled
@@ -83,7 +85,6 @@ import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.iride.shazamkit.models.RecognitionResult
 import com.iride.shazamkit.models.RecognitionStatus
-import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -160,37 +161,35 @@ fun RecognitionScreen(
     fun saveToHistory(result: RecognitionResult) {
         if (com.mikasa.music.recognition.MusicRecognitionService.resultSavedExternally) return
         coroutineScope.launch(Dispatchers.IO) {
-            database.query {
-                insert(
-                    RecognitionHistory(
-                        trackId = result.trackId,
-                        title = result.title,
-                        artist = result.artist,
-                        album = result.album,
-                        coverArtUrl = result.coverArtUrl,
-                        coverArtHqUrl = result.coverArtHqUrl,
-                        genre = result.genre,
-                        releaseDate = result.releaseDate,
-                        label = result.label,
-                        shazamUrl = result.shazamUrl,
-                        appleMusicUrl = result.appleMusicUrl,
-                        spotifyUrl = result.spotifyUrl,
-                        isrc = result.isrc,
-                        youtubeVideoId = result.youtubeVideoId,
-                        recognizedAt = LocalDateTime.now(),
-                    )
+            database.insert(
+                RecognitionHistory(
+                    trackId = result.trackId,
+                    title = result.title,
+                    artist = result.artist,
+                    album = result.album,
+                    coverArtUrl = result.coverArtUrl,
+                    coverArtHqUrl = result.coverArtHqUrl,
+                    genre = result.genre,
+                    releaseDate = result.releaseDate,
+                    label = result.label,
+                    shazamUrl = result.shazamUrl,
+                    appleMusicUrl = result.appleMusicUrl,
+                    spotifyUrl = result.spotifyUrl,
+                    isrc = result.isrc,
+                    youtubeVideoId = result.youtubeVideoId,
+                    recognizedAt = currentLocalDateTime(),
                 )
-            }
+            )
         }
     }
 
-    IrideFolioDarkSurface {
+    MikasaFolioDarkSurface {
         IridePageFrame(
             title = stringResource(R.string.recognize_music),
             scrollState = rememberScrollState(),
             navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
             actions = {
-                IconButton(onClick = { navController.navigate("recognition_history") }) {
+                IconButton(onClick = { navController.navigate(AppRoutes.RecognitionHistory) }) {
                     Icon(
                         painter = painterResource(R.drawable.history),
                         contentDescription = stringResource(R.string.recognition_history),
@@ -239,7 +238,7 @@ fun RecognitionScreen(
                                 onPlayOnApp = { result ->
                                     val searchQuery = "${result.title} ${result.artist}"
                                     navController.navigate(
-                                        "search/${java.net.URLEncoder.encode(searchQuery, "UTF-8")}"
+                                        AppRoutes.search(searchQuery)
                                     )
                                 },
                                 onTryAgain = {
@@ -444,7 +443,7 @@ private fun ListeningState(onCancel: () -> Unit, useIrideStyle: Boolean = false)
         )
 
         if (useIrideStyle) {
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = onCancel,
             ) {
                 Text(
@@ -452,7 +451,7 @@ private fun ListeningState(onCancel: () -> Unit, useIrideStyle: Boolean = false)
                 )
             }
         } else {
-            IrideFolioSecondaryButton(onClick = onCancel) {
+            MikasaFolioSecondaryButton(onClick = onCancel) {
                 Text(stringResource(R.string.cancel))
             }
         }
@@ -636,7 +635,7 @@ private fun SuccessState(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (useIrideStyle) {
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = { onPlayOnApp(result) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -651,7 +650,7 @@ private fun SuccessState(
                     )
                 }
 
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = onTryAgain,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -666,7 +665,7 @@ private fun SuccessState(
                     )
                 }
 
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = onClose,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -681,7 +680,7 @@ private fun SuccessState(
                     )
                 }
             } else {
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = { onPlayOnApp(result) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -694,7 +693,7 @@ private fun SuccessState(
                     Text(stringResource(R.string.play_on_app))
                 }
 
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = onTryAgain,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -707,7 +706,7 @@ private fun SuccessState(
                     Text(stringResource(R.string.re_listen))
                 }
 
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = onClose,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -784,7 +783,7 @@ private fun NoMatchState(
         )
 
         if (useIrideStyle) {
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = onTryAgain,
             ) {
                 Icon(
@@ -798,7 +797,7 @@ private fun NoMatchState(
                 )
             }
         } else {
-            IrideFolioPrimaryButton(onClick = onTryAgain) {
+            MikasaFolioPrimaryButton(onClick = onTryAgain) {
                 Icon(
                     painter = painterResource(R.drawable.refresh),
                     contentDescription = null,
@@ -871,7 +870,7 @@ private fun ErrorState(
         )
 
         if (useIrideStyle) {
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = onTryAgain,
             ) {
                 Icon(
@@ -885,7 +884,7 @@ private fun ErrorState(
                 )
             }
         } else {
-            IrideFolioPrimaryButton(onClick = onTryAgain) {
+            MikasaFolioPrimaryButton(onClick = onTryAgain) {
                 Icon(
                     painter = painterResource(R.drawable.refresh),
                     contentDescription = null,

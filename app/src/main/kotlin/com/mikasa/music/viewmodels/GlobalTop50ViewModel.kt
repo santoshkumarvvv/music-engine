@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.iride.innertube.models.Artist
 import com.iride.innertube.models.SongItem
 import com.mikasa.music.constants.GlobalTop50CacheKey
 import com.mikasa.music.constants.GlobalTop50LastUpdateKey
 import com.mikasa.music.repository.GlobalTop50Repository
+import com.mikasa.music.repository.CachedGlobalChartSong
+import com.mikasa.music.repository.GlobalTop50CachePolicy
+import com.mikasa.music.R
 import com.mikasa.music.utils.dataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -18,38 +20,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import javax.inject.Inject
-
-@Serializable
-data class CachedSong(
-    val id: String,
-    val title: String,
-    val artists: List<String>,
-    val thumbnail: String,
-    val explicit: Boolean = false
-) {
-    fun toSongItem() = SongItem(
-        id = id,
-        title = title,
-        artists = artists.map { Artist(name = it, id = null) },
-        thumbnail = thumbnail,
-        explicit = explicit
-    )
-
-    companion object {
-        fun fromSongItem(item: SongItem) = CachedSong(
-            id = item.id,
-            title = item.title,
-            artists = item.artists.map { it.name },
-            thumbnail = item.thumbnail,
-            explicit = item.explicit
-        )
-    }
-}
 
 @HiltViewModel
 class GlobalTop50ViewModel @Inject constructor(
@@ -78,14 +52,14 @@ class GlobalTop50ViewModel @Inject constructor(
 
             val lastUpdate = context.dataStore.data.map { it[GlobalTop50LastUpdateKey] ?: 0L }.first()
             val currentTime = System.currentTimeMillis()
-            val cacheExpired = currentTime - lastUpdate > 24 * 60 * 60 * 1000L
+            val cacheExpired = GlobalTop50CachePolicy.isExpired(lastUpdate, currentTime)
             Timber.d("GlobalTop50: Last update: $lastUpdate, Expired: $cacheExpired")
 
             if (!forceRefresh && !cacheExpired) {
                 val cachedJson = context.dataStore.data.map { it[GlobalTop50CacheKey] }.first()
                 if (cachedJson != null) {
                     try {
-                        val cachedSongs = Json.decodeFromString<List<CachedSong>>(cachedJson)
+                        val cachedSongs = Json.decodeFromString<List<CachedGlobalChartSong>>(cachedJson)
                         Timber.d("GlobalTop50: Loaded ${cachedSongs.size} songs from cache")
                         _songs.value = cachedSongs.map { it.toSongItem() }
                         _isLoading.value = false
@@ -102,18 +76,18 @@ class GlobalTop50ViewModel @Inject constructor(
                 Timber.d("GlobalTop50: Repository returned ${freshSongs.size} songs")
                 if (freshSongs.isNotEmpty()) {
                     _songs.value = freshSongs
-                    val cachedSongs = freshSongs.map { CachedSong.fromSongItem(it) }
+                    val cachedSongs = freshSongs.map { CachedGlobalChartSong.fromSongItem(it) }
                     context.dataStore.edit { prefs ->
                         prefs[GlobalTop50CacheKey] = Json.encodeToString(cachedSongs)
                         prefs[GlobalTop50LastUpdateKey] = currentTime
                     }
                     Timber.d("GlobalTop50: Cache updated")
                 } else if (_songs.value.isEmpty()) {
-                    _error.value = "Failed to fetch top 50 global"
+                    _error.value = context.getString(R.string.global_top_50_load_failed)
                 }
             } catch (e: Exception) {
                 Timber.e(e, "GlobalTop50: Fetch failed")
-                _error.value = e.message ?: "Unknown error"
+                _error.value = e.message ?: context.getString(R.string.error_unknown)
             } finally {
                 _isLoading.value = false
             }

@@ -7,6 +7,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.mikasa.music.utils.PerformanceModes
 import com.mikasa.music.R
 import com.mikasa.music.constants.AudioQuality
 import com.mikasa.music.constants.MuzzaPlayerLogicKey
@@ -100,7 +101,7 @@ class WrappedAudioService(
 
         return try {
             val audioQuality = context.dataStore.get(com.mikasa.music.constants.AudioQualityKey).let {
-                AudioQuality.valueOf(it ?: AudioQuality.AUTO.name)
+                PerformanceModes.value.streamingQuality(AudioQuality.valueOf(it ?: AudioQuality.AUTO.name))
             }
             val muzzaPlayerLogicEnabled = context.dataStore.get(MuzzaPlayerLogicKey, true)
             val playbackData = withContext(Dispatchers.IO) {

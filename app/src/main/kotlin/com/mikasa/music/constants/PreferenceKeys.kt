@@ -821,3 +821,43 @@ val CountryCodeToName =
         "YE" to "Yemen",
         "ZW" to "Zimbabwe",
     )
+
+// UI parity preferences
+val OfflineModeKey = booleanPreferencesKey("offlineMode")
+
+val EnableDynamicIconKey = booleanPreferencesKey("enableDynamicIcon")
+val OpeningRevealDateKey = stringPreferencesKey("openingRevealDate")
+
+val DensityScaleKey = floatPreferencesKey("density_scale_factor")
+val ArtworkExpansionKey = booleanPreferencesKey("artworkExpansion")
+val ReducedFolioModeKey = booleanPreferencesKey("folioLightweightEntrances")
+val AutoReducedFolioModeKey = booleanPreferencesKey("autoReducedFolioMode")
+val EnableITunesCatalogKey = booleanPreferencesKey("enableITunesCatalog")
+val UpdateDownloadTagKey = stringPreferencesKey("updateDownloadTag")
+val UpdateDownloadAllowsRoamingKey = booleanPreferencesKey("updateDownloadAllowsRoaming")
+val UpdateRoamingAllowedTagKey = stringPreferencesKey("updateRoamingAllowedTag")
+val UpdateRoamingDeferredTagKey = stringPreferencesKey("updateRoamingDeferredTag")
+val UpdateRoamingDeferredUntilKey = longPreferencesKey("updateRoamingDeferredUntil")
+val UpdateReadyShownTagKey = stringPreferencesKey("updateReadyShownTag")
+val UpdateInstallPermissionPendingKey = booleanPreferencesKey("updateInstallPermissionPending")
+val UpdateInstallStartedTagKey = stringPreferencesKey("updateInstallStartedTag")
+val UpdateInstallPermissionPromptedTagKey = stringPreferencesKey("updateInstallPermissionPromptedTag")
+val RecentPlaybackOrderKey = stringPreferencesKey("recentPlaybackOrder")
+val FavoriteSourcePriorityKey = stringPreferencesKey("favoriteSourcePriority")
+val ButtonNavigationAcceptedKey = booleanPreferencesKey("buttonNavigationAccepted")
+val HeroCarouselPendingSnapshotKey = stringPreferencesKey("heroCarouselPendingSnapshot")
+val HomeRecommendationSnapshotKey = stringPreferencesKey("homeRecommendationSnapshot")
+val HomeRecommendationPendingSnapshotKey = stringPreferencesKey("homeRecommendationPendingSnapshot")
+val PlayerAnimatedCoversKey = booleanPreferencesKey("playerAnimatedCovers")
+val LegacyPlayerKey = booleanPreferencesKey("legacyPlayer")
+val PlayerWheelActionKey = stringPreferencesKey("playerWheelAction")
+
+val SearchSourceKey = stringPreferencesKey("searchSource")
+
+internal val LauncherIconReturnKey = stringPreferencesKey("launcherIconReturn")
+val PendingUpdateReleaseKey = stringPreferencesKey("pendingUpdateRelease")
+val FullyTranslatedAppLanguageNames =
+    linkedMapOf(
+        "en" to "English",
+        "es" to "Español",
+        "zh-CN" to LanguageCodeToName.getValue("zh-CN")

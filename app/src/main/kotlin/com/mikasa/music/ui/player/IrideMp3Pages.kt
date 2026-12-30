@@ -4,9 +4,6 @@ package com.mikasa.music.ui.player
 import com.mikasa.music.constants.IrideSoftBorderWidth
 import com.mikasa.music.ui.theme.strokeItemSoft
 import com.mikasa.music.ui.utils.irideArtworkOverlayBorder
-import android.graphics.Bitmap
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,63 +11,74 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.mikasa.music.ui.theme.FolioShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
+import com.mikasa.music.extensions.getCurrentQueueIndex
+import com.mikasa.music.extensions.getQueueWindows
 import com.mikasa.music.extensions.metadata
 import com.mikasa.music.extensions.toMediaItem
+import com.mikasa.music.extensions.isManualQueueItem
+import com.mikasa.music.extensions.withManualQueueItem
 import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.models.toMediaMetadata
+import com.mikasa.music.db.entities.ArtistEntity
+import com.mikasa.music.db.entities.Song
 import com.mikasa.music.ui.component.*
+import com.mikasa.music.ui.menu.SongMenu
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.ui.utils.rememberReducedMotion
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.viewmodels.LyricsViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
 import sh.calvin.reorderable.ReorderableItem
@@ -78,12 +86,14 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Stable
 internal class IrideMp3QueueControls {
-    var selectedMood by mutableStateOf(AUTOMIX_FILTER_ALL)
     val order = IrideMp3QueueOrder<Any>()
+    val manualQueueOverrides = mutableStateMapOf<Any, Boolean>()
 }
 
 private const val MP3_HISTORY_DIVIDER = "history_divider"
-private const val MP3_QUEUE_TITLE = "queue_title"
+private const val MP3_HISTORY_TITLE = "history_title"
+private const val MP3_UP_NEXT_DIVIDER = "up_next_divider"
+private const val MP3_CURRENT_TRACK = "current_track"
 
 private sealed interface Mp3QueueEntry {
     val key: String
@@ -92,12 +102,38 @@ private sealed interface Mp3QueueEntry {
         override val key: String,
         val metadata: MediaMetadata,
         val windowUid: Any? = null,
+        val manualQueue: Boolean = false,
     ) : Mp3QueueEntry
 
     data object HistoryDivider : Mp3QueueEntry {
         override val key = MP3_HISTORY_DIVIDER
     }
+
+    data object EmptyHistory : Mp3QueueEntry {
+        override val key = "history_empty"
+    }
+
+    data object HistoryTitle : Mp3QueueEntry {
+        override val key = MP3_HISTORY_TITLE
+    }
+
+    data object UpNextDivider : Mp3QueueEntry {
+        override val key = MP3_UP_NEXT_DIVIDER
+    }
+
+    data object EmptyQueue : Mp3QueueEntry {
+        override val key = "queue_empty"
+    }
+
+    data object CurrentTrack : Mp3QueueEntry {
+        override val key = MP3_CURRENT_TRACK
+    }
 }
+
+private data class Mp3QueueDrag(
+    val track: Mp3QueueEntry.Track,
+    val initialRows: List<Mp3QueueEntry>,
+)
 
 // Resolve at the time of an action: timeline indices can change during a drag or network request.
 private fun Player.indexOfWindow(uid: Any): Int {
@@ -115,168 +151,178 @@ internal fun IrideMp3Queue(
     remaining: Long,
     isGuest: Boolean,
     sheetState: BottomSheetState,
+    navController: NavController,
     onNowPlaying: () -> Unit,
     textScale: Float = 1f,
+    showCurrentTrackHeader: Boolean = true,
+    active: Boolean = true,
+    focusRequest: Int = 0,
 ) {
     val connection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
+    val menuState = LocalMenuState.current
+    val reducedMotion = rememberReducedMotion()
+    val canEdit by rememberUpdatedState(!isGuest)
     val windows by connection.queueWindows.collectAsState()
     val currentIndex by connection.currentWindowIndex.collectAsState()
-    val automaticRecommendations by connection.service.isAutomaticRecommendations.collectAsState()
-    val seed by connection.service.radioSeedMetadata.collectAsState()
-    val events by database.recentEventsPerSong(80).collectAsState(initial = emptyList())
-    val history = remember(events) { events.map { it.song.toMediaMetadata() } }
-    val upcoming = windows.drop((currentIndex + 1).coerceAtLeast(0))
-    val displayed = remember { mutableStateListOf<Timeline.Window>() }
-    val listState = rememberLazyListState()
-    val moodsState = rememberLazyListState()
-    val rows = remember { mutableStateListOf<Mp3QueueEntry>() }
+    val minimal = !showCurrentTrackHeader
+    val currentWindowUid = windows.getOrNull(currentIndex)?.uid
+    val currentTrack =
+        if (showCurrentTrackHeader) windows.getOrNull(currentIndex)?.mediaItem?.metadata else null
+    val shuffleModeEnabled by connection.shuffleModeEnabled.collectAsState()
+    val radioActive by connection.service.isAutoMixQueueActive.collectAsState()
+    val promotedRadioItems by connection.service.promotedRadioItems.collectAsState()
+    val radioItemIds = remember(radioActive, promotedRadioItems) {
+        if (radioActive) promotedRadioItems.mapTo(mutableSetOf()) { it.mediaId } else emptySet()
+    }
+    val events by remember(database) { database.recentEventsPerSong(80) }.collectAsState(initial = null)
+    val history = remember(events) { events.orEmpty().map { it.song.toMediaMetadata() } }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 2)
+    var positionedQueue by remember(currentWindowUid.takeIf { minimal }, active, focusRequest) {
+        mutableStateOf(false)
+    }
+    val scope = rememberCoroutineScope()
+    val queueItemHeights = remember { mutableStateMapOf<String, Int>() }
+    val rows = remember { mutableStateListOf<Mp3QueueEntry>(Mp3QueueEntry.HistoryDivider) }
+    var drag by remember { mutableStateOf<Mp3QueueDrag?>(null) }
+    val draggedRowBounds = remember { mutableStateOf<Mp3DraggedRow?>(null) }
+    val draggingFromQueue = drag?.track?.windowUid != null
     val historyOrder = remember { mutableListOf<String>() }
     val promotedHistory = remember { mutableStateMapOf<String, Any>() }
-    var draggedWindowUid by remember { mutableStateOf<Any?>(null) }
+    val manualQueueOverrides = controls.manualQueueOverrides.toMap()
     // ExoPlayer UIDs are opaque objects; LazyColumn keys must be saveable in an Android Bundle.
     val windowKeys = remember { mutableMapOf<Any, String>() }
-    fun windowKey(uid: Any): String = windowKeys.getOrPut(uid) { "queued_${windowKeys.size}" }
-    val genreSongs =
-        remember(upcoming) {
-            upcoming
-                .map {
-                    GenreSongInfo(
-                        it.mediaItem.mediaId,
-                        it.mediaItem.metadata?.title.orEmpty(),
-                        it.mediaItem.metadata?.artists?.firstOrNull()?.name,
-                    )
-                }
-                .distinctBy { it.id }
-                .sortedBy { it.id }
-        }
-    val genres = rememberGenreFilter(genreSongs)
-    val moods =
-        remember(genres.sortedGenres) {
-            (listOf(
-                    AUTOMIX_FILTER_ALL,
-                    AUTOMIX_FILTER_PARTY,
-                    AUTOMIX_FILTER_WORKOUT,
-                ) + genres.sortedGenres.take(2).map { it.uppercase() })
-                .distinct()
-        }
-    val familiar =
-        remember(history, seed) {
-            (history.flatMap { it.artists } + seed?.artists.orEmpty()).map { it.name }.toSet()
-        }
+    var nextWindowKey by remember { mutableIntStateOf(0) }
+    fun windowKey(uid: Any): String = windowKeys.getOrPut(uid) { "queued_${nextWindowKey++}" }
     val reorder =
         rememberReorderableLazyListState(listState) { from, to ->
+            val activeDrag = drag ?: return@rememberReorderableLazyListState
+            if (!canEdit || from.key != activeDrag.track.key) return@rememberReorderableLazyListState
             val source = rows.indexOfFirst { it.key == from.key }
             val target = rows.indexOfFirst { it.key == to.key }
-            val track = rows.getOrNull(source) as? Mp3QueueEntry.Track
-            if (!isGuest && track != null && target >= 0 && source != target) {
-                val divider = rows.indexOf(Mp3QueueEntry.HistoryDivider)
-                // Upcoming tracks stay in the queue; history tracks can cross its boundary.
-                val destination =
-                    if (track.windowUid != null) target.coerceAtMost(divider - 1)
-                    else target
-                if (destination >= 0 && source != destination) {
+            val divider = rows.indexOf(Mp3QueueEntry.HistoryDivider)
+            if (source >= 0 && target >= 0 && source != target &&
+                (activeDrag.track.windowUid == null || target > divider)
+            ) {
+                // With no manual heading, dropping from history onto Up next starts a manual queue.
+                val destination = if (source < divider && target == divider + 1 &&
+                    rows[target] == Mp3QueueEntry.UpNextDivider
+                ) {
+                    divider
+                } else {
+                    target
+                }
+                Snapshot.withMutableSnapshot {
                     rows.add(destination, rows.removeAt(source))
                 }
             }
         }
     fun finishDrag() {
-        val queueRows =
-            rows.takeWhile { it != Mp3QueueEntry.HistoryDivider }
+        val initialRows = drag?.initialRows
+        drag = null
+        draggedRowBounds.value = null
+        if (initialRows == null) return
+        if (!canEdit) return
+
+        val afterHistory = rows.dropWhile { it != Mp3QueueEntry.HistoryDivider }.drop(1)
+        val queueRows = afterHistory.filterIsInstance<Mp3QueueEntry.Track>()
+        val manualKeys =
+            afterHistory.takeWhile { it != Mp3QueueEntry.UpNextDivider }
                 .filterIsInstance<Mp3QueueEntry.Track>()
-        val previousKeys = displayed.filter { it.mediaItem.metadata != null }.map { it.uid }
-        val hasHistoryInsertion = queueRows.any { it.windowUid == null }
-        if (!isGuest && queueRows.map { it.windowUid } != previousKeys) {
+                .map { it.key }
+                .toSet()
+        val previousKeys =
+            initialRows.dropWhile { it != Mp3QueueEntry.HistoryDivider }.drop(1)
+                .filterIsInstance<Mp3QueueEntry.Track>()
+                .map { it.key }
+        val orderChanged = queueRows.map { it.key } != previousKeys
+        val sectionChanged = queueRows.any { it.manualQueue != (it.key in manualKeys) }
+        // Moving the first Up next track over its header can change its section at the same index.
+        if (orderChanged || sectionChanged) {
             val player = connection.player
-            if (player.shuffleModeEnabled) {
+            val playbackOrder = player.getQueueWindows()
+            val futureUids = playbackOrder.drop(player.getCurrentQueueIndex() + 1)
+                .filter { it.mediaItem.metadata != null }.map { it.uid }
+            val moveMediaItems = queueRows.map { it.windowUid } != futureUids
+            if (moveMediaItems && player.shuffleModeEnabled) {
                 // Preserve the visible playback order before switching to a manual order.
-                val playbackOrder = connection.queueWindows.value.map { it.uid }
-                playbackOrder.forEachIndexed { target, uid ->
-                    val source = player.indexOfWindow(uid)
+                playbackOrder.forEachIndexed { target, window ->
+                    val source = player.indexOfWindow(window.uid)
                     if (source >= 0 && source != target) player.moveMediaItem(source, target)
                 }
                 player.shuffleModeEnabled = false
             }
             var offset = 0
             queueRows.forEach { track ->
-                val source = track.windowUid?.let(player::indexOfWindow)
-                // Playback can advance while the list is being dragged.
-                if (source != null && source <= player.currentMediaItemIndex) return@forEach
+                val isManual = track.key in manualKeys
+                val uid = track.windowUid
                 val target =
                     (player.currentMediaItemIndex + 1 + offset).coerceAtMost(player.mediaItemCount)
-                if (source == null) {
-                    player.addMediaItem(target, track.metadata.toMediaItem())
-                    val uid = player.currentTimeline.getWindow(target, Timeline.Window()).uid
+                if (uid == null) {
+                    player.addMediaItem(
+                        target,
+                        track.metadata.toMediaItem().withManualQueueItem(isManual),
+                    )
+                    val insertedUid = player.currentTimeline.getWindow(target, Timeline.Window()).uid
                     // Keep the row key stable across the history-to-queue transition.
-                    windowKeys[uid] = track.key
-                    promotedHistory[track.metadata.id] = uid
-                } else if (source != target) {
-                    player.moveMediaItem(source, target)
+                    windowKeys[insertedUid] = track.key
+                    promotedHistory[track.metadata.id] = insertedUid
+                    controls.manualQueueOverrides[insertedUid] = isManual
+                } else {
+                    val source = player.indexOfWindow(uid)
+                    // Playback can advance while the list is being dragged.
+                    if (source < 0 || (moveMediaItems && source <= player.currentMediaItemIndex)) {
+                        return@forEach
+                    }
+                    if (moveMediaItems && source != target) player.moveMediaItem(source, target)
+                    if (track.manualQueue != isManual) controls.manualQueueOverrides[uid] = isManual
                 }
                 offset++
             }
-            val liveKeys =
-                (player.currentMediaItemIndex + 1 until player.mediaItemCount).map {
+            if (moveMediaItems) {
+                val liveKeys = (player.currentMediaItemIndex + 1 until player.mediaItemCount).map {
                     player.currentTimeline.getWindow(it, Timeline.Window()).uid
                 }
-            if (hasHistoryInsertion) {
                 controls.order.setManualOrder(liveKeys)
-                // A history track must remain visible even when it does not match the active mood.
-                controls.selectedMood = AUTOMIX_FILTER_ALL
-            } else {
-                // Keep the unfiltered order of untouched songs when reordering inside a mood.
-                draggedWindowUid?.let { uid ->
-                    val destination = queueRows.indexOfFirst { it.windowUid == uid }
-                    previousKeys.getOrNull(destination)?.let { controls.order.move(uid, it) }
-                }
             }
         }
         historyOrder.clear()
         historyOrder.addAll(
-            rows.dropWhile { it != Mp3QueueEntry.HistoryDivider }
+            rows.takeWhile { it != Mp3QueueEntry.HistoryDivider }
                 .filterIsInstance<Mp3QueueEntry.Track>()
                 .map { it.metadata.id }
         )
-        draggedWindowUid = null
     }
     LaunchedEffect(
         windows,
         currentIndex,
-        controls.selectedMood,
-        genres.genreBySongId,
-        familiar,
+        shuffleModeEnabled,
+        manualQueueOverrides,
         history,
+        events != null,
+        radioItemIds,
         promotedHistory.toMap(),
-        reorder.isAnyItemDragging,
+        drag,
         isGuest,
+        active,
+        focusRequest,
     ) {
-        if (reorder.isAnyItemDragging) return@LaunchedEffect
+        if (drag != null) return@LaunchedEffect
         val live =
             connection.queueWindows.value.drop(
                 (connection.currentWindowIndex.value + 1).coerceAtLeast(0)
             )
         val keys = live.map { it.uid }
-        if (controls.order.synchronize(keys) || keys.isEmpty())
-            controls.selectedMood = AUTOMIX_FILTER_ALL
+        controls.order.synchronize(keys)
         val windowsByKey = live.associateBy { it.uid }
-        val canonical = controls.order.ordered(keys).mapNotNull(windowsByKey::get)
-        val mood = controls.selectedMood
-        val matchingIds =
-            filterAutomix(
-                    canonical.map { it.mediaItem },
-                    mood,
-                    familiar,
-                    genres.genreBySongId,
-                    fallbackToAll = false,
-                )
-                .map { it.mediaId }
-                .toSet()
-        val preferred =
-            canonical.filter { it.mediaItem.mediaId in matchingIds }.map { it.uid }.toSet()
-        val ordered =
-            controls.order.ordered(keys, if (mood == AUTOMIX_FILTER_ALL) null else preferred)
-        // Reprioritize upcoming matches only; changing or clearing a filter never discards a song.
-        if (!isGuest && ordered != keys) {
+        val manualUids =
+            live.filter { window ->
+                manualQueueOverrides[window.uid]
+                    ?: (window.mediaItem.mediaId !in radioItemIds && window.mediaItem.isManualQueueItem)
+            }.map { it.uid }.toSet()
+        val ordered = controls.order.ordered(keys, preferred = manualUids)
+        val shufflePlaybackOrder = connection.player.shuffleModeEnabled
+        if (!isGuest && !shufflePlaybackOrder && ordered != keys) {
             ordered.forEachIndexed { offset, uid ->
                 val source = connection.player.indexOfWindow(uid)
                 val target = connection.player.currentMediaItemIndex + 1 + offset
@@ -290,38 +336,118 @@ internal fun IrideMp3Queue(
                 }
             }
         }
-        val filtered =
-            ordered.mapNotNull(windowsByKey::get).filter {
-                mood == AUTOMIX_FILTER_ALL || it.uid in preferred
-            }
-        if (displayed.toList() != filtered) {
-            displayed.clear()
-            displayed.addAll(filtered)
-        }
+        val visibleOrder = if (shufflePlaybackOrder) keys else ordered
+        val orderedWindows = visibleOrder.mapNotNull(windowsByKey::get)
         val liveUids = live.map { it.uid }.toSet()
+        windowKeys.keys.retainAll(liveUids)
+        controls.manualQueueOverrides.keys.retainAll(liveUids)
         promotedHistory.entries.removeAll { it.value !in liveUids }
         val currentId = connection.player.currentMediaItem?.mediaId
-        val ranks = historyOrder.withIndex().associate { it.value to it.index }
+        val historyById = history.filterNot { it.id == currentId || it.id in promotedHistory }
+            .associateBy { it.id }
         val historyRows =
-            history.filterNot { it.id == currentId || it.id in promotedHistory }
-                .sortedBy { ranks[it.id] ?: -1 }
-                .map { Mp3QueueEntry.Track("history_${it.id}", it) }
-        val updated =
-            filtered.mapNotNull { window ->
+            queueHistoryOldestFirst(historyById.keys.toList(), historyOrder)
+                .map { Mp3QueueEntry.Track("history_$it", historyById.getValue(it)) }
+        val manualQueueRows =
+            orderedWindows.filter { it.uid in manualUids }.mapNotNull { window ->
+                window.mediaItem.metadata?.let {
+                    Mp3QueueEntry.Track(windowKey(window.uid), it, window.uid, manualQueue = true)
+                }
+            }
+        val upNextRows =
+            orderedWindows.filterNot { it.uid in manualUids }.mapNotNull { window ->
                 window.mediaItem.metadata?.let {
                     Mp3QueueEntry.Track(windowKey(window.uid), it, window.uid)
                 }
-            } + Mp3QueueEntry.HistoryDivider + historyRows
+            }
+        val historySection = historyRows.ifEmpty { listOf(Mp3QueueEntry.EmptyHistory) } + Mp3QueueEntry.HistoryTitle
+        val showUpNextTitle = upNextRows.isNotEmpty() || (minimal && manualQueueRows.isEmpty())
+        val updated =
+            historySection +
+                (if (currentTrack != null) listOf(Mp3QueueEntry.CurrentTrack) else emptyList()) +
+                Mp3QueueEntry.HistoryDivider + manualQueueRows +
+                (if (showUpNextTitle) listOf(Mp3QueueEntry.UpNextDivider) else emptyList()) +
+                upNextRows +
+                (if (manualQueueRows.isEmpty() && upNextRows.isEmpty()) listOf(Mp3QueueEntry.EmptyQueue) else emptyList())
         if (rows.toList() != updated) {
-            rows.clear()
-            rows.addAll(updated)
+            Snapshot.withMutableSnapshot {
+                rows.clear()
+                rows.addAll(updated)
+            }
+        }
+        queueItemHeights.keys.retainAll(updated.map { it.key }.toSet())
+        if (active && !positionedQueue && (minimal || events != null)) {
+            val anchorIndex = when {
+                currentTrack != null -> updated.indexOf(Mp3QueueEntry.CurrentTrack)
+                minimal -> updated.indexOf(Mp3QueueEntry.HistoryTitle)
+                else -> updated.indexOf(Mp3QueueEntry.HistoryDivider)
+            }
+            listState.requestScrollToItem(anchorIndex.coerceAtLeast(0))
+            positionedQueue = true
         }
     }
-    fun chooseMood(index: Int) {
-        if (!isGuest) controls.selectedMood = moods[index.coerceIn(moods.indices)]
+    fun clearManualQueue() {
+        if (isGuest || drag != null) return
+        val player = connection.player
+        rows.dropWhile { it != Mp3QueueEntry.HistoryDivider }.drop(1)
+            .takeWhile { it != Mp3QueueEntry.UpNextDivider }
+            .filterIsInstance<Mp3QueueEntry.Track>()
+            .mapNotNull { it.windowUid }
+            .forEach { uid ->
+                val index = player.indexOfWindow(uid)
+                if (index > player.currentMediaItemIndex) player.removeMediaItem(index)
+                controls.manualQueueOverrides.remove(uid)
+            }
+    }
+    val queueRows = (drag?.initialRows ?: rows).dropWhile { it != Mp3QueueEntry.HistoryDivider }.drop(1)
+    val manualQueueCount =
+        queueRows.takeWhile { it != Mp3QueueEntry.UpNextDivider }.count { it is Mp3QueueEntry.Track }
+    val visibleRows = if (manualQueueCount > 0) rows else rows.filterNot { it == Mp3QueueEntry.HistoryDivider }
+    val entrance = rememberPlayerRows(minimal && !reducedMotion && Mp3QueueEntry.HistoryTitle in visibleRows)
+    val showHistory: () -> Unit = {
+        val historyIndex = (visibleRows.indexOf(Mp3QueueEntry.HistoryTitle) -
+            listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)).coerceAtLeast(0)
+        scope.launch {
+            if (reducedMotion) listState.scrollToItem(historyIndex)
+            else listState.animateScrollToItem(historyIndex)
+        }
+    }
+    val currentTrackListIndex = rows.indexOf(Mp3QueueEntry.CurrentTrack)
+    val density = LocalDensity.current
+    val currentTrackPlacement by remember(
+        listState,
+        currentTrackListIndex,
+        positionedQueue,
+        currentTrack,
+        queueItemHeights,
+        density,
+    ) {
+        derivedStateOf {
+            if (!positionedQueue || currentTrack == null || currentTrackListIndex < 0) {
+                null
+            } else {
+                val layout = listState.layoutInfo
+                val visibleItems = layout.visibleItemsInfo
+                val rowHeight = queueItemHeights[MP3_CURRENT_TRACK]
+                    ?: with(density) { IrideMp3CurrentTrackEstimatedHeight.roundToPx() }
+                val top = layout.viewportStartOffset
+                val bottom = (layout.viewportEndOffset - rowHeight).coerceAtLeast(top)
+                val currentItem = visibleItems.firstOrNull { it.key == MP3_CURRENT_TRACK }
+                when {
+                    currentItem != null -> {
+                        val offset = currentItem.offset
+                        (offset.coerceIn(top, bottom) to (offset < top || offset > bottom))
+                    }
+                    visibleItems.firstOrNull()?.index?.let { currentTrackListIndex < it } == true ->
+                        top to true
+                    visibleItems.lastOrNull()?.index?.let { currentTrackListIndex > it } == true ->
+                        bottom to true
+                    else -> null
+                }
+            }
+        }
     }
     val gestureLock = LocalPlayerSheetGestureLock.current
-    val density = LocalDensity.current
     val scrollConnection =
         remember(sheetState, listState, density, gestureLock, reorder) {
             Mp3QueueScrollConnection(sheetState, with(density) { 56.dp.toPx() }) {
@@ -330,232 +456,400 @@ internal fun IrideMp3Queue(
         }
     DisposableEffect(scrollConnection) { onDispose { scrollConnection.cancel() } }
     Column(Modifier.fillMaxSize().padding(1.dp)) {
-        windows.getOrNull(currentIndex)?.mediaItem?.metadata?.let { current ->
-            IrideMp3CurrentTrack(current, remaining, textScale, onClick = onNowPlaying)
-        }
-        Mp3QueueSectionTitle(stringResource(R.string.mp3_queue_and_history))
-        LazyColumn(
-            state = listState,
-            modifier =
-                Modifier.weight(1f)
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .nestedScroll(scrollConnection)
-                    .irideFolioGestures(listState)
-                    .pointerInput(scrollConnection) {
-                        awaitEachGesture {
-                            awaitFirstDown(
-                                requireUnconsumed = false,
-                                pass = PointerEventPass.Initial,
-                            )
-                            scrollConnection.reset()
-                            do {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                            } while (event.changes.any { it.pressed })
-                        }
-                    },
-            overscrollEffect = null,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            item(key = "moods") {
-                LazyRow(
-                    state = moodsState,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    overscrollEffect = null,
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val queueSectionStart =
+                when {
+                    minimal -> Mp3QueueEntry.HistoryTitle
+                    Mp3QueueEntry.CurrentTrack in rows -> Mp3QueueEntry.CurrentTrack
+                    else -> rows.dropWhile { it != Mp3QueueEntry.HistoryDivider }
+                        .firstOrNull { it in visibleRows }
+                }
+            val queueSection = visibleRows.dropWhile { it != queueSectionStart }
+            val firstTrack = visibleRows.size - queueSection.size + 2 // history title and queue heading
+            val spacingPx = with(density) { 5.dp.roundToPx() }
+            val queueHeight = queueSection.sumOf { entry ->
+                queueItemHeights[entry.key] ?: when (entry) {
+                    is Mp3QueueEntry.Track -> with(density) { 64.dp.roundToPx() }
+                    Mp3QueueEntry.CurrentTrack -> with(density) { IrideMp3CurrentTrackEstimatedHeight.roundToPx() }
+                    Mp3QueueEntry.HistoryTitle, Mp3QueueEntry.HistoryDivider, Mp3QueueEntry.UpNextDivider ->
+                        with(density) { 32.dp.roundToPx() }
+                    Mp3QueueEntry.EmptyQueue -> with(density) { 40.dp.roundToPx() }
+                    else -> 0
+                }
+            } + spacingPx * (queueSection.size - 1).coerceAtLeast(0)
+            // Short queues need enough trailing space to align their heading with the viewport top.
+            val bottomSpace = with(density) {
+                (constraints.maxHeight - queueHeight).coerceAtLeast(0).toDp()
+            }
+            Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = bottomSpace),
                     modifier =
-                        Modifier.fillMaxWidth()
+                        Modifier.fillMaxSize()
                             .clipToBounds()
-                            .rubberBandOverscroll(
-                                androidx.compose.foundation.gestures.Orientation.Horizontal,
-                                moodsState,
-                            ),
-                ) {
-                    itemsIndexed(moods, key = { _, mood -> mood }) { index, mood ->
-                        CompositionLocalProvider(
-                            LocalArtworkContentColor provides Color.White
-                        ) {
-                            IrideFolioChoiceButton(
-                                selected = controls.selectedMood == mood,
-                                compact = true,
-                                enabled = !isGuest,
-                                onClick = { chooseMood(index) },
-                            ) {
-                                Text(mood, fontSize = 10.sp, lineHeight = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-            stickyHeader(key = MP3_QUEUE_TITLE) {
-                Mp3QueueSectionTitle(
-                    stringResource(
-                        if (automaticRecommendations) R.string.mp3_queue_recommended
-                        else R.string.mp3_up_next
-                    )
-                )
-            }
-            if (displayed.isEmpty())
-                item {
-                    Mp3EmptyText(
-                        stringResource(
-                            if (upcoming.isEmpty()) R.string.mp3_queue_empty
-                            else if (
-                                genres.isLoading &&
-                                    controls.selectedMood in
-                                        listOf(AUTOMIX_FILTER_PARTY, AUTOMIX_FILTER_WORKOUT)
-                            )
-                                R.string.mp3_queue_moods_loading
-                            else R.string.mp3_queue_filter_empty
-                        )
-                    )
-                }
-            rows.forEach { entry ->
-                if (entry == Mp3QueueEntry.HistoryDivider) {
-                    stickyHeader(key = entry.key) {
-                        ReorderableItem(reorder, key = entry.key) {
-                            Mp3QueueSectionTitle(stringResource(R.string.history))
-                        }
-                    }
-                    if (rows.lastOrNull() == Mp3QueueEntry.HistoryDivider) {
-                        item(key = "history_empty") {
-                            Mp3EmptyText(stringResource(R.string.mp3_history_empty))
-                        }
-                    }
-                } else if (entry is Mp3QueueEntry.Track) {
-                    item(key = entry.key) {
-                        ReorderableItem(reorder, key = entry.key) { isDragging ->
-                            val lock = LocalPlayerSheetGestureLock.current
-                            val handle =
-                                if (isGuest) Modifier
-                                else
-                                    Modifier.pointerInput(lock) {
-                                            awaitEachGesture {
-                                                awaitFirstDown(
-                                                    requireUnconsumed = false,
-                                                    pass = PointerEventPass.Initial,
-                                                )
-                                                lock.value = true
-                                                try {
-                                                    do {
-                                                        val event =
-                                                            awaitPointerEvent(PointerEventPass.Initial)
-                                                    } while (event.changes.any { it.pressed })
-                                                } finally {
-                                                    lock.value = false
-                                                }
-                                            }
-                                        }
-                                        .draggableHandle(
-                                            onDragStarted = { draggedWindowUid = entry.windowUid },
-                                            onDragStopped = ::finishDrag,
-                                        )
-                            val dismiss = rememberSwipeToDismissBoxState()
-                            LaunchedEffect(dismiss.settledValue, isGuest) {
-                                // currentValue changes while dragging; settledValue waits for release.
-                                if (
-                                    dismiss.settledValue == SwipeToDismissBoxValue.StartToEnd &&
-                                        !isGuest && entry.windowUid != null
-                                ) {
-                                    val index = connection.player.indexOfWindow(entry.windowUid)
-                                    if (index > connection.player.currentMediaItemIndex)
-                                        connection.player.removeMediaItem(index)
-                                    dismiss.reset()
+                            .nestedScroll(scrollConnection)
+                            .mikasaFolioGestures(listState)
+                            .drawWithContent {
+                                val placement = currentTrackPlacement
+                                if (placement?.second == true) {
+                                    val top = placement.first.toFloat()
+                                    val rowHeight = queueItemHeights[MP3_CURRENT_TRACK]
+                                        ?.toFloat() ?: with(density) { IrideMp3CurrentTrackEstimatedHeight.toPx() }
+                                    clipRect(
+                                        left = 0f,
+                                        top = top,
+                                        right = size.width,
+                                        bottom = top + rowHeight,
+                                        clipOp = ClipOp.Difference,
+                                    ) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                } else {
+                                    drawContent()
                                 }
                             }
-                            SwipeToDismissBox(
-                                state = dismiss,
-                                enableDismissFromStartToEnd =
-                                    !isGuest && entry.windowUid != null && !reorder.isAnyItemDragging,
-                                enableDismissFromEndToStart = false,
-                                backgroundContent = {
-                                    Box(
-                                        Modifier.fillMaxSize()
-                                            .drawWithContent {
-                                                // Transparent rows must expose the action only in the
-                                                // revealed strip.
-                                                if (
-                                                    dismiss.dismissDirection ==
-                                                        SwipeToDismissBoxValue.StartToEnd
-                                                ) {
-                                                    val reveal =
-                                                        abs(dismiss.requireOffset())
-                                                            .coerceIn(0f, size.width)
-                                                    if (layoutDirection == LayoutDirection.Ltr) {
-                                                        clipRect(right = reveal) {
-                                                            this@drawWithContent.drawContent()
-                                                        }
-                                                    } else {
-                                                        clipRect(left = size.width - reveal) {
-                                                            this@drawWithContent.drawContent()
+                            .pointerInput(scrollConnection) {
+                                awaitEachGesture {
+                                    awaitFirstDown(
+                                        requireUnconsumed = false,
+                                        pass = PointerEventPass.Initial,
+                                    )
+                                    scrollConnection.reset()
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    } while (event.changes.any { it.pressed })
+                                }
+                            },
+                    overscrollEffect = null,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                visibleRows.forEachIndexed { index, entry ->
+                    when (entry) {
+                        Mp3QueueEntry.EmptyHistory, Mp3QueueEntry.EmptyQueue -> {
+                            item(key = entry.key) {
+                                val message = if (entry == Mp3QueueEntry.EmptyHistory) {
+                                    R.string.mp3_history_empty
+                                } else {
+                                    R.string.mp3_queue_empty
+                                }
+                                Box(
+                                    Modifier.animateItem()
+                                        .onSizeChanged { queueItemHeights[entry.key] = it.height }
+                                        .maskQueueRowBehindDrag(draggedRowBounds, isDragged = false),
+                                ) {
+                                    if (entry == Mp3QueueEntry.EmptyQueue) {
+                                        ReorderableItem(reorder, key = entry.key, enabled = !isGuest && !draggingFromQueue) {
+                                            Mp3EmptyText(stringResource(message))
+                                        }
+                                    } else {
+                                        Mp3EmptyText(stringResource(message))
+                                    }
+                                }
+                            }
+                        }
+                        Mp3QueueEntry.HistoryTitle -> {
+                            item(key = entry.key) {
+                                Box(
+                                    Modifier.animateItem()
+                                        .onSizeChanged { queueItemHeights[entry.key] = it.height }
+                                        .maskQueueRowBehindDrag(draggedRowBounds, isDragged = false),
+                                ) {
+                                    Mp3QueueSectionTitle(
+                                        stringResource(R.string.history),
+                                        showDivider = !minimal,
+                                        onShowHistory = showHistory.takeIf { minimal },
+                                    )
+                                }
+                            }
+                        }
+                        Mp3QueueEntry.HistoryDivider -> {
+                            item(key = entry.key) {
+                                ReorderableItem(
+                                    reorder,
+                                    key = entry.key,
+                                    enabled = !isGuest && !draggingFromQueue,
+                                    modifier = Modifier
+                                        .onSizeChanged { queueItemHeights[entry.key] = it.height }
+                                        .maskQueueRowBehindDrag(draggedRowBounds, isDragged = false),
+                                ) {
+                                    Mp3QueueSectionTitle(
+                                        stringResource(R.string.mp3_manual_queue),
+                                        actionText = if (manualQueueCount > 0 && !isGuest) {
+                                            stringResource(R.string.mp3_clear_queue)
+                                        } else null,
+                                        onAction = ::clearManualQueue,
+                                    )
+                                }
+                            }
+                        }
+                        Mp3QueueEntry.UpNextDivider -> {
+                            item(key = entry.key) {
+                                ReorderableItem(
+                                    reorder,
+                                    key = entry.key,
+                                    enabled = !isGuest,
+                                    modifier = Modifier
+                                        .onSizeChanged { queueItemHeights[entry.key] = it.height }
+                                        .maskQueueRowBehindDrag(draggedRowBounds, isDragged = false),
+                                ) {
+                                    Mp3QueueSectionTitle(
+                                        stringResource(
+                                            if (minimal && manualQueueCount == 0) R.string.mp3_manual_queue
+                                            else R.string.mp3_up_next,
+                                        ),
+                                        showDivider = !minimal || manualQueueCount == 0,
+                                    )
+                                }
+                            }
+                        }
+                        Mp3QueueEntry.CurrentTrack -> {
+                            item(key = entry.key) {
+                                Box(
+                                    Modifier.animateItem()
+                                        .fillMaxWidth()
+                                        .onSizeChanged { queueItemHeights[entry.key] = it.height }
+                                        .maskQueueRowBehindDrag(draggedRowBounds, isDragged = false),
+                                ) {
+                                    if (currentTrackPlacement?.second == true || currentTrack == null) {
+                                        val height = queueItemHeights[entry.key]
+                                        Spacer(Modifier.height(height?.let { with(density) { it.toDp() } } ?: IrideMp3CurrentTrackEstimatedHeight))
+                                    } else {
+                                        IrideMp3CurrentTrack(
+                                            metadata = currentTrack,
+                                            remaining = remaining,
+                                            selected = false,
+                                            onClick = onNowPlaying,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        is Mp3QueueEntry.Track -> {
+                            item(key = entry.key) {
+                                ReorderableItem(
+                                    reorder,
+                                    key = entry.key,
+                                    enabled = !isGuest && (!draggingFromQueue || entry.windowUid != null),
+                                    modifier = Modifier.onSizeChanged { queueItemHeights[entry.key] = it.height },
+                                    animateItemModifier = if (reducedMotion) Modifier else Modifier.animateItem(),
+                                ) { isDragging ->
+                                    val menuSong = remember(entry.metadata) {
+                                        Song(
+                                            song = entry.metadata.toSongEntity(),
+                                            artists = entry.metadata.artists.mapNotNull { artist ->
+                                                artist.id?.let { ArtistEntity(id = it, name = artist.name) }
+                                            },
+                                        )
+                                    }
+                                    val lock = LocalPlayerSheetGestureLock.current
+                                    val handle =
+                                        if (isGuest) Modifier
+                                        else
+                                            Modifier.pointerInput(lock) {
+                                                    awaitEachGesture {
+                                                        awaitFirstDown(
+                                                            requireUnconsumed = false,
+                                                            pass = PointerEventPass.Initial,
+                                                        )
+                                                        lock.value = true
+                                                        try {
+                                                            do {
+                                                                val event =
+                                                                    awaitPointerEvent(PointerEventPass.Initial)
+                                                            } while (event.changes.any { it.pressed })
+                                                        } finally {
+                                                            lock.value = false
                                                         }
                                                     }
                                                 }
+                                                .draggableHandle(
+                                                    onDragStarted = {
+                                                        draggedRowBounds.value = null
+                                                        drag = Mp3QueueDrag(entry, rows.toList())
+                                                    },
+                                                    onDragStopped = ::finishDrag,
+                                                )
+                                    val dismiss = rememberSwipeToDismissBoxState()
+                                    LaunchedEffect(dismiss.settledValue, isGuest) {
+                                        // currentValue changes while dragging; settledValue waits for release.
+                                        if (
+                                            dismiss.settledValue == SwipeToDismissBoxValue.StartToEnd &&
+                                                !isGuest && entry.windowUid != null
+                                        ) {
+                                            val index = connection.player.indexOfWindow(entry.windowUid)
+                                            if (index > connection.player.currentMediaItemIndex)
+                                                connection.player.removeMediaItem(index)
+                                            controls.manualQueueOverrides.remove(entry.windowUid)
+                                            dismiss.reset()
+                                        }
+                                    }
+                                    SwipeToDismissBox(
+                                        state = dismiss,
+                                        modifier = Modifier.clipToBounds(),
+                                        gesturesEnabled = drag == null,
+                                        enableDismissFromStartToEnd =
+                                            !isGuest && entry.windowUid != null,
+                                        enableDismissFromEndToStart = false,
+                                        backgroundContent = {
+                                            Box(
+                                                Modifier.fillMaxSize()
+                                                    .drawWithContent {
+                                                        // Transparent rows expose the action only in the revealed strip.
+                                                        if (
+                                                            dismiss.dismissDirection ==
+                                                                SwipeToDismissBoxValue.StartToEnd
+                                                        ) {
+                                                            val reveal =
+                                                                abs(dismiss.requireOffset())
+                                                                    .coerceIn(0f, size.width)
+                                                            if (layoutDirection == LayoutDirection.Ltr) {
+                                                                clipRect(right = reveal) {
+                                                                    this@drawWithContent.drawContent()
+                                                                }
+                                                            } else {
+                                                                clipRect(left = size.width - reveal) {
+                                                                    this@drawWithContent.drawContent()
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    .clip(FolioShape(8.dp))
+                                                    .background(Color.White.copy(alpha = 0.10f)),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                Icon(
+                                                    painterResource(R.drawable.delete),
+                                                    stringResource(R.string.mp3_remove_queue),
+                                                    tint = Color.White.copy(alpha = 0.85f),
+                                                    modifier = Modifier.padding(start = 12.dp).size(24.dp),
+                                                )
                                             }
-                                            .clip(FolioShape(8.dp))
-                                            .background(Color.White.copy(alpha = 0.10f)),
-                                        contentAlignment = Alignment.CenterStart,
+                                        },
                                     ) {
-                                        Icon(
-                                            painterResource(R.drawable.delete),
-                                            stringResource(R.string.mp3_remove_queue),
-                                            tint = Color.White.copy(alpha = 0.85f),
-                                            modifier = Modifier.padding(start = 12.dp).size(24.dp),
+                                        val addToQueueLabel = stringResource(R.string.add_to_queue)
+                                        Mp3QueueRow(
+                                            entry.metadata,
+                                            modifier =
+                                                Modifier.playerRowEntrance(if (isDragging) null else entrance, index - firstTrack)
+                                                    .clip(FolioShape(8.dp))
+                                                    .maskQueueRowBehindDrag(draggedRowBounds, isDragging)
+                                                    .drawWithContent {
+                                                        val swiping =
+                                                            dismiss.dismissDirection != SwipeToDismissBoxValue.Settled
+                                                        if (swiping) drawRect(Color.White.copy(alpha = 0.06f))
+                                                        drawContent()
+                                                    }
+                                                    .semantics(mergeDescendants = true) {
+                                                        if (!isGuest && entry.windowUid == null) {
+                                                            customActions = listOf(
+                                                                CustomAccessibilityAction(addToQueueLabel) {
+                                                                    connection.addToQueue(
+                                                                        entry.metadata.toMediaItem()
+                                                                    )
+                                                                    true
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                    .mikasaFolioCombinedClickable(
+                                                        onClick = {
+                                                            if (!isGuest) {
+                                                                if (entry.windowUid != null) {
+                                                                    val index = connection.player.indexOfWindow(entry.windowUid)
+                                                                    if (index > connection.player.currentMediaItemIndex)
+                                                                        connection.playQueueItem(index)
+                                                                } else {
+                                                                    connection.playNext(entry.metadata.toMediaItem())
+                                                                    val player = connection.player
+                                                                    val next = player.currentMediaItemIndex + 1
+                                                                    val index =
+                                                                        if (
+                                                                            next < player.mediaItemCount &&
+                                                                                player.getMediaItemAt(next).mediaId == entry.metadata.id
+                                                                        ) next
+                                                                        else player.currentMediaItemIndex
+                                                                    connection.playQueueItem(index)
+                                                                }
+                                                            }
+                                                        },
+                                                        onLongClick = {
+                                                            menuState.show(anchored = true) {
+                                                                SongMenu(
+                                                                    originalSong = menuSong,
+                                                                    navController = navController,
+                                                                    onDismiss = menuState::dismiss,
+                                                                    sourceMetadata = entry.metadata,
+                                                                )
+                                                            }
+                                                        },
+                                                    ),
+                                            handle = handle,
+                                            showReorderHandle = !isGuest,
                                         )
                                     }
-                                },
-                            ) {
-                                val addToQueueLabel = stringResource(R.string.add_to_queue)
-                                Mp3QueueRow(
-                                    entry.metadata,
-                                    modifier =
-                                        Modifier.clip(FolioShape(8.dp))
-                                            .background(
-                                                if (isDragging) Color.White.copy(alpha = .10f)
-                                                else Color.Transparent
-                                            )
-                                            .semantics(mergeDescendants = true) {
-                                                if (!isGuest && entry.windowUid == null) {
-                                                    customActions = listOf(
-                                                        CustomAccessibilityAction(addToQueueLabel) {
-                                                            connection.addToQueue(
-                                                                entry.metadata.toMediaItem()
-                                                            )
-                                                            true
-                                                        }
-                                                    )
-                                                }
-                                            },
-                                    handle = handle,
-                                    showReorderHandle = !isGuest,
-                                    enabled = !isGuest,
-                                    onClick = {
-                                        if (!isGuest) {
-                                            if (entry.windowUid != null) {
-                                                val index =
-                                                    connection.player.indexOfWindow(entry.windowUid)
-                                                if (index > connection.player.currentMediaItemIndex)
-                                                    connection.playQueueItem(index)
-                                            } else {
-                                                connection.playNext(entry.metadata.toMediaItem())
-                                                val player = connection.player
-                                                val next = player.currentMediaItemIndex + 1
-                                                val index =
-                                                    if (
-                                                        next < player.mediaItemCount &&
-                                                            player.getMediaItemAt(next).mediaId ==
-                                                                entry.metadata.id
-                                                    ) next
-                                                    else player.currentMediaItemIndex
-                                                connection.playQueueItem(index)
-                                            }
-                                        }
-                                    },
-                                )
+                                }
                             }
                         }
                     }
                 }
+            }
+                currentTrackPlacement?.takeIf { it.second }?.let { (offset, _) ->
+                    currentTrack?.let {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .offset { IntOffset(0, offset) }
+                                .onSizeChanged { queueItemHeights[MP3_CURRENT_TRACK] = it.height }
+                                .maskQueueRowBehindDrag(draggedRowBounds, isDragged = false),
+                        ) {
+                            IrideMp3CurrentTrack(
+                                metadata = it,
+                                remaining = remaining,
+                                selected = false,
+                                onClick = onNowPlaying,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class Mp3DraggedRow(
+    val coordinates: LayoutCoordinates,
+    val bounds: Rect,
+)
+
+private fun Modifier.maskQueueRowBehindDrag(
+    draggedBounds: androidx.compose.runtime.MutableState<Mp3DraggedRow?>,
+    isDragged: Boolean,
+): Modifier = composed {
+    var rowCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    onGloballyPositioned { coordinates ->
+        rowCoordinates = coordinates
+        if (isDragged && coordinates.isAttached) {
+            draggedBounds.value = Mp3DraggedRow(coordinates, coordinates.boundsInRoot())
+        }
+    }.drawWithContent {
+        val dragged = draggedBounds.value
+        val coordinates = rowCoordinates
+        if (isDragged || dragged == null || coordinates == null || !coordinates.isAttached) {
+            drawContent()
+        } else {
+            val topLeft = coordinates.localPositionOf(dragged.coordinates, Offset.Zero)
+            val bottomRight = coordinates.localPositionOf(
+                dragged.coordinates,
+                Offset(dragged.coordinates.size.width.toFloat(), dragged.coordinates.size.height.toFloat()),
+            )
+            clipRect(
+                left = minOf(topLeft.x, bottomRight.x),
+                top = minOf(topLeft.y, bottomRight.y),
+                right = maxOf(topLeft.x, bottomRight.x),
+                bottom = maxOf(topLeft.y, bottomRight.y),
+                clipOp = ClipOp.Difference,
+            ) {
+                this@drawWithContent.drawContent()
             }
         }
     }
@@ -622,20 +916,54 @@ private class Mp3QueueScrollConnection(
 }
 
 @Composable
-private fun Mp3QueueSectionTitle(text: String) {
+private fun Mp3QueueSectionTitle(
+    text: String,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+    showDivider: Boolean = true,
+    onShowHistory: (() -> Unit)? = null,
+) {
     Column(
         Modifier.fillMaxWidth().semantics { heading() }
     ) {
-        HorizontalDivider(color = Color.White.copy(alpha = .12f))
-        Text(
-            text,
-            color = Color.White.copy(alpha = .65f),
-            fontFamily = IBMPlexMonoFontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-        )
+        if (showDivider) HorizontalDivider(color = Color.White.copy(alpha = .12f))
+        Row(
+            Modifier.fillMaxWidth().then(
+                if (onShowHistory == null) Modifier else Modifier.clickable(onClick = onShowHistory),
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onShowHistory != null) {
+                Icon(
+                    painterResource(R.drawable.expand_more),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = .65f),
+                    modifier = Modifier.padding(start = 4.dp)
+                        .size(16.dp).graphicsLayer { rotationZ = 180f },
+                )
+            }
+            Text(
+                text,
+                modifier = Modifier.weight(1f).padding(start = 6.dp, top = 8.dp, bottom = 8.dp),
+                color = Color.White.copy(alpha = .65f),
+                fontFamily = IBMPlexMonoFontFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+            )
+            if (actionText != null && onAction != null) {
+                Text(
+                    actionText,
+                    modifier =
+                        Modifier.clickable(onClickLabel = actionText, onClick = onAction)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    color = Color.White.copy(alpha = .55f),
+                    fontFamily = IBMPlexMonoFontFamily,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                )
+            }
+        }
     }
 }
 
@@ -645,34 +973,21 @@ private fun Mp3QueueRow(
     modifier: Modifier = Modifier,
     handle: Modifier = Modifier,
     showReorderHandle: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 54.dp),
+        modifier.fillMaxWidth().heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showReorderHandle) {
-            Box(handle.size(width = 40.dp, height = 54.dp), contentAlignment = Alignment.Center) {
-                Icon(
-                    painterResource(R.drawable.drag_handle),
-                    stringResource(R.string.mp3_reorder),
-                    tint = Color.White.copy(alpha = .4f),
-                    modifier = Modifier.size(25.dp),
-                )
-            }
-        }
         Row(
-            Modifier.weight(1f).clip(FolioShape(7.dp))
-                .clickable(enabled = enabled, onClick = onClick).padding(3.dp),
+            Modifier.weight(1f).clip(FolioShape(7.dp)).padding(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AsyncImage(
-                irideFolioPlayerArtworkRequest(LocalContext.current, metadata.thumbnailUrl),
+                mikasaFolioPlayerArtworkRequest(LocalContext.current, metadata.thumbnailUrl),
                 null,
                 contentScale = ContentScale.Crop,
                 modifier =
-                    Modifier.size(34.dp)
+                    Modifier.size(52.dp)
                         .irideArtworkOverlayBorder(
                             IrideSoftBorderWidth,
                             MaterialTheme.colorScheme.strokeItemSoft,
@@ -681,24 +996,35 @@ private fun Mp3QueueRow(
                         .clip(IrideMp3ArtworkShape),
             )
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                Text(
-                    metadata.title,
+                ExplicitBadgeText(
+                    title = metadata.title,
+                    explicit = metadata.explicit,
+                    color = Color.White,
                     fontFamily = IBMPlexMonoFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = Color.White,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     metadata.artists.joinToString { it.name },
                     fontFamily = IBMPlexMonoFontFamily,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     color = Color.White.copy(alpha = .55f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (showReorderHandle) {
+            Box(handle.size(width = 36.dp, height = 64.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(R.drawable.drag_handle),
+                    stringResource(R.string.mp3_reorder),
+                    tint = Color.White.copy(alpha = .4f),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -719,10 +1045,16 @@ internal fun IrideMp3Lyrics(
     onOptions: () -> Unit,
     onKeepControlsVisible: (Boolean) -> Unit,
     onInteraction: () -> Unit,
+    lyricsGestures: Modifier = Modifier,
+    playerBackdrop: FrostBackdrop? = null,
+    onTranslate: () -> Unit = { controller.translateAction() },
+    separateControls: Boolean = false,
+    usePlayerBackground: Boolean = false,
+    fullscreen: Boolean = expansion == 1f,
+    rubberBandScroll: Boolean = false,
 ) {
     val lyricsStyle by rememberEnumPreference(Mp3LyricsStyleKey, Mp3LyricsStyle.GRADIENT)
     val lyricsViewModel: LyricsViewModel = hiltViewModel()
-    val context = LocalContext.current
     val connection = LocalPlayerConnection.current
     val metadata by connection?.mediaMetadata?.collectAsState() ?: remember { mutableStateOf(null) }
     val vocalState by
@@ -731,8 +1063,7 @@ internal fun IrideMp3Lyrics(
                 mutableStateOf(com.mikasa.music.playback.vocals.VocalSeparationState())
             }
     var showVocalPanel by remember(metadata?.id) { mutableStateOf(false) }
-    val fullscreen = expansion == 1f
-    LaunchedEffect(fullscreen) { if (!fullscreen) showVocalPanel = false }
+    LaunchedEffect(fullscreen) { if (!usePlayerBackground && !fullscreen) showVocalPanel = false }
     DisposableEffect(connection, showVocalPanel) {
         connection?.service?.setKaraokeControlsVisible(showVocalPanel)
         onDispose { connection?.service?.setKaraokeControlsVisible(false) }
@@ -745,76 +1076,53 @@ internal fun IrideMp3Lyrics(
             controller.scrollAction = {}
         }
     }
-    val reducedMotion = rememberReducedMotion()
-    var displayedBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var incomingBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    val artworkProgress = remember { Animatable(0f) }
-    LaunchedEffect(metadata?.id, metadata?.thumbnailUrl, lyricsStyle) {
-        if (lyricsStyle != Mp3LyricsStyle.GRADIENT) return@LaunchedEffect
-        incomingBitmap = null
-        artworkProgress.snapTo(0f)
-        val thumbnail = metadata?.thumbnailUrl
-        val bitmap =
-            if (thumbnail != null)
-                withContext(Dispatchers.IO) {
-                    context.imageLoader
-                        .execute(
-                            ImageRequest.Builder(context)
-                                .data(thumbnail)
-                                .size(100, 100)
-                                .allowHardware(false)
-                                .memoryCacheKey("gradient_${metadata?.id}")
-                                .build()
-                        )
-                        .image
-                        ?.toBitmap()
-                }
-            else null
-        if (!reducedMotion && displayedBitmap != null && bitmap != null) {
-            incomingBitmap = bitmap
-            artworkProgress.animateTo(1f, tween(700))
-        }
-        displayedBitmap = bitmap
-        incomingBitmap = null
-        artworkProgress.snapTo(0f)
-    }
-    val backdrop = rememberFrostBackdrop(backgroundColor = IrideMp3BackgroundColor)
+    val backdrop = if (usePlayerBackground) playerBackdrop
+        else rememberFrostBackdrop(backgroundColor = IrideMp3BackgroundColor)
     val density = LocalDensity.current
     val cutoutTop = with(density) { WindowInsets.displayCutout.getTop(this).toDp() } * expansion
-    val actionsOpacity = expansion * controlsOpacity
+    val inlineActions = usePlayerBackground
+    val actionsOpacity = if (inlineActions) controlsOpacity else expansion * controlsOpacity
+    val actionsEnabled = if (inlineActions) controlsOpacity > .5f else fullscreen && controlsOpacity > .5f
+    val lyricsTopInset = when {
+        inlineActions -> MikasaFolio.ButtonMinHeight + MikasaFolio.ControlsTopSpacing * 2
+        separateControls -> MikasaFolio.PlayerOverlayHeight * actionsOpacity
+        else -> 0.dp
+    }
     CompositionLocalProvider(LocalFolioButtonBackdrop provides backdrop) {
-        Box(Modifier.fillMaxSize().background(IrideMp3BackgroundColor)) {
-            Box(
-                Modifier.fillMaxSize()
-                    .recordFrostBackdrop(backdrop, enabled = (backdrop?.recordingRequests ?: 0) > 0)
-            ) {
-                if (lyricsStyle == Mp3LyricsStyle.GRADIENT)
-                    BetterAnimatedGradientBackground(
-                        thumbnail = displayedBitmap,
-                        incomingThumbnail = incomingBitmap,
-                        crossfadeProgress = artworkProgress.value,
-                        grainOpacity = IrideFolio.LyricsGrainOpacity,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+        Box(Modifier.fillMaxSize()) {
+            if (!usePlayerBackground) {
+                Box(
+                    Modifier.fillMaxSize().background(IrideMp3BackgroundColor)
+                        .recordFrostBackdrop(backdrop, enabled = (backdrop?.recordingRequests ?: 0) > 0)
+                ) {
+                    if (lyricsStyle == Mp3LyricsStyle.GRADIENT) {
+                        val covers = connection?.playbackArtwork?.covers?.collectAsState()?.value
+                        val cover = metadata?.let { track ->
+                            covers?.get(track.id)?.takeIf { it.source == track.thumbnailUrl }?.url ?: track.thumbnailUrl
+                        }
+                        Mp3LyricsGradient(metadata, artworkUrl = cover)
+                    }
+                }
             }
             // Erase only the foreground text behind the actions, preserving the live background.
             Box(
                 Modifier.fillMaxSize()
                     .padding(top = cutoutTop)
+                    .then(lyricsGestures)
                     .graphicsLayer {
                         compositingStrategy =
                             androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                     }
                     .drawWithContent {
                         drawContent()
-                        if (actionsOpacity > 0f)
+                        if (!inlineActions && actionsOpacity > 0f)
                             drawRect(
                                 brush =
                                     androidx.compose.ui.graphics.Brush.verticalGradient(
                                         0f to Color.Black.copy(alpha = actionsOpacity),
                                         .6f to Color.Black.copy(alpha = actionsOpacity),
                                         1f to Color.Transparent,
-                                        endY = IrideFolio.PlayerOverlayHeight.toPx(),
+                                        endY = MikasaFolio.PlayerOverlayHeight.toPx(),
                                     ),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstOut,
                             )
@@ -826,12 +1134,12 @@ internal fun IrideMp3Lyrics(
                         controller = controller,
                         viewModel = lyricsViewModel,
                         onOptions = onOptions,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(top = lyricsTopInset),
                     )
                 else
                     Lyrics(
                         sliderPositionProvider = { null },
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp).padding(top = lyricsTopInset),
                         showLyrics = true,
                         lyricsViewModel = lyricsViewModel,
                         showPills = false,
@@ -841,74 +1149,48 @@ internal fun IrideMp3Lyrics(
                         textScale = 1.15f - .15f * expansion,
                         fullness = { expansion },
                         morphing = { expansion > 0f && expansion < 1f },
+                        rubberBandScroll = rubberBandScroll,
                     )
             }
-            if (expansion > 0f)
+            if (inlineActions || expansion > 0f)
                 Box(
                     Modifier.align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(
-                            top = cutoutTop + IrideFolio.PlayerOverlayTopSpacing,
-                            start = 12.dp,
-                            end = 12.dp,
-                        )
+                        .padding(top = cutoutTop + MikasaFolio.ControlsTopSpacing)
+                        .graphicsLayer {
+                            alpha = actionsOpacity
+                            translationY = 12.dp.toPx() * (1f - actionsOpacity)
+                        }
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().graphicsLayer { alpha = actionsOpacity },
-                        verticalAlignment = Alignment.CenterVertically,
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MikasaFolio.CollectionPanelButtonSpacing),
                     ) {
-                        IconButton(
-                            onClick = {
-                                onInteraction()
-                                controller.selectionAction()
-                            },
-                            enabled =
-                                fullscreen && controlsOpacity > .5f && controller.canSelectLyrics,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.share),
-                                stringResource(R.string.share_lyrics),
-                                tint =
-                                    Color.White.copy(
-                                        alpha = if (controller.canSelectLyrics) .75f else .25f
-                                    ),
-                                modifier = Modifier.size(IrideFolio.PlayerActionIconSize),
-                            )
+                        @Composable
+                        fun Action(icon: Int, label: Int, enabled: Boolean = true, click: () -> Unit) {
+                            MikasaFolioFrostedButton(
+                                onClick = {
+                                    onInteraction()
+                                    click()
+                                },
+                                enabled = actionsEnabled && enabled,
+                                grouped = true,
+                                modifier = Modifier.weight(1f)
+                                    .height(MikasaFolio.ButtonMinHeight - 4.dp)
+                                    .irideMinimalPlayerControlSurface(backdrop, MikasaFolio.ControlsShape),
+                                contentPadding = PaddingValues(0.dp),
+                            ) {
+                                Icon(painterResource(icon), stringResource(label), Modifier.size(MikasaFolio.PlayerActionIconSize))
+                            }
                         }
-                        IconButton(
-                            onClick = {
-                                onInteraction()
-                                controller.translateAction()
-                            },
-                            enabled = fullscreen && controlsOpacity > .5f,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.translate),
-                                stringResource(R.string.mp3_translate),
-                                tint = Color.White.copy(alpha = .75f),
-                                modifier = Modifier.size(IrideFolio.PlayerActionIconSize),
-                            )
+                        Action(R.drawable.share, R.string.share_lyrics, controller.canSelectLyrics) {
+                            controller.selectionAction()
                         }
-                        IconButton(
-                            onClick = {
-                                onInteraction()
-                                showVocalPanel = !showVocalPanel
-                            },
-                            enabled = fullscreen && controlsOpacity > .5f,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.mic),
-                                stringResource(R.string.vocal_voice_level),
-                                tint = Color.White.copy(alpha = .75f),
-                                modifier = Modifier.size(IrideFolio.PlayerActionIconSize),
-                            )
-                        }
+                        Action(R.drawable.translate, R.string.mp3_translate, click = onTranslate)
+                        Action(R.drawable.mic, R.string.vocal_voice_level) { showVocalPanel = !showVocalPanel }
                     }
                     CompositionLocalProvider(
-                        LocalArtworkContentColor provides Color.White,
+                        LocalArtworkContentColor provides IrideMp3InfoActionColor,
                         LocalArtworkBackgroundColor provides IrideMp3BackgroundColor,
                     ) {
                         LyricsVocalPanel(

@@ -101,18 +101,6 @@ fun AddToCategorySheet(
     AnimatedBottomSheet(
         isVisible = isVisible,
         onDismissRequest = onDismissRequest,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.textPrimary,
-        shape = FolioShape(topStart = 16.dp, topEnd = 16.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .size(width = 40.dp, height = 4.dp)
-                    .clip(FolioShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)),
-            )
-        },
         modifier = Modifier.fillMaxHeight(fraction = 0.7f),
     ) {
         Column(
@@ -153,7 +141,7 @@ fun AddToCategorySheet(
             }
             Spacer(Modifier.height(12.dp))
             val enabled = selectedIds.value.isNotEmpty()
-            IrideFolioPrimaryButton(
+            MikasaFolioPrimaryButton(
                 onClick = { onConfirm(selectedIds.value.toList()) },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
@@ -218,7 +206,7 @@ private fun CategoryRow(
             color = MaterialTheme.colorScheme.textSecondary,
         )
         Spacer(Modifier.width(12.dp))
-        SelectionIndicator(selected = selected, onClick = onToggle, size = 20.dp)
+        IrideCheckbox(checked = selected, onCheckedChange = null, size = 20.dp, interactionSource = interactionSource)
     }
 }
 

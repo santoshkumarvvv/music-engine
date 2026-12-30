@@ -9,43 +9,31 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.DiscordTokenKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
-import com.mikasa.music.models.MediaMetadata
-import com.mikasa.music.ui.component.IrideFolioWebView
+import com.mikasa.music.ui.component.MikasaFolioWebView
 import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageHeaderLayout
-import com.mikasa.music.ui.component.TopScreenGradientBackground
-import com.mikasa.music.ui.component.rememberIrideFolioWebState
+import com.mikasa.music.ui.component.rememberMikasaFolioWebState
 import com.mikasa.music.ui.component.rememberScrollState
-import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -64,20 +52,7 @@ fun DiscordLoginScreen(navController: NavController) {
     var discordToken by rememberPreference(DiscordTokenKey, "")
     var webView: WebView? = null
 
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
-
-    val folioWebState = rememberIrideFolioWebState()
+    val folioWebState = rememberMikasaFolioWebState()
     IridePageHeaderLayout(
         title = stringResource(R.string.action_login),
         scrollState = folioWebState.rememberScrollState(),
@@ -86,14 +61,6 @@ fun DiscordLoginScreen(navController: NavController) {
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
             AndroidView(
                 modifier =
                     Modifier.windowInsetsPadding(
@@ -103,7 +70,7 @@ fun DiscordLoginScreen(navController: NavController) {
                         )
                         .fillMaxSize(),
                 factory = { context ->
-                    IrideFolioWebView(context).apply {
+                    MikasaFolioWebView(context).apply {
                         folioWebState.attach(this)
                         layoutParams =
                             ViewGroup.LayoutParams(

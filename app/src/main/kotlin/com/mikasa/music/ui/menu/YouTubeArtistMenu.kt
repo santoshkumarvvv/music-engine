@@ -3,49 +3,20 @@ package com.mikasa.music.ui.menu
 import android.content.Intent
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import com.iride.innertube.models.ArtistItem
-import com.mikasa.music.LocalDatabase
 import com.mikasa.music.R
-import com.mikasa.music.db.entities.ArtistEntity
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.folioLibraryAction
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
 import com.mikasa.music.ui.component.folioMenuAction
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YouTubeArtistMenu(artist: ArtistItem, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val database = LocalDatabase.current
-    val libraryArtist by database.artist(artist.id).collectAsState(initial = null)
 
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
         items =
             buildList {
-                add(
-                    folioLibraryAction(
-                        saved = libraryArtist?.artist?.bookmarkedAt != null,
-                        onClick = {
-                            database.query {
-                                val saved = libraryArtist
-                                if (saved != null) update(saved.artist.toggleLike())
-                                else
-                                    insert(
-                                        ArtistEntity(
-                                                id = artist.id,
-                                                name = artist.title,
-                                                channelId = artist.channelId,
-                                                thumbnailUrl = artist.thumbnail,
-                                            )
-                                            .toggleLike()
-                                    )
-                            }
-                        },
-                    )
-                )
-
                 add(
                     folioMenuAction(
                         R.string.share,

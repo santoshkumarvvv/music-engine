@@ -1,17 +1,17 @@
 package com.mikasa.music.ui.screens.settings
 
-import com.mikasa.music.ui.component.IrideFolioChoiceMenu
-import com.mikasa.music.ui.component.IrideFolioMenuAction
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.MikasaFolioChoiceMenu
+import com.mikasa.music.ui.component.MikasaFolioMenuAction
 
-import com.mikasa.music.ui.component.IrideFolioAlertDialog
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioAlertDialog
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,14 +49,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.mikasa.music.LocalPlayerAwareWindowInsets
-import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.AdvancedModeKey
 import com.mikasa.music.constants.AppLanguageKey
@@ -66,21 +65,21 @@ import com.mikasa.music.constants.CountryCodeToName
 import com.mikasa.music.constants.EnableBetterLyricsKey
 import com.mikasa.music.constants.EnableBetterLyricsSillabaKey
 import com.mikasa.music.constants.EnableBetterLyricsUnisonKey
+import com.mikasa.music.constants.EnableITunesCatalogKey
 import com.mikasa.music.constants.EnableKugouKey
 import com.mikasa.music.constants.EnableLrcLibKey
 import com.mikasa.music.constants.EnableLyricsPlus
+import com.mikasa.music.constants.FullyTranslatedAppLanguageNames
 import com.mikasa.music.constants.EnablePaxsenixKey
 import com.mikasa.music.constants.HideExplicitKey
 import com.mikasa.music.constants.HideVideoOnlyResultsKey
 import com.mikasa.music.constants.HideVideoSongsKey
+import com.mikasa.music.constants.ShowExplicitBadgeKey
 import com.mikasa.music.constants.HideVideosInLibraryKey
 import com.mikasa.music.constants.LanguageCodeToName
 import com.mikasa.music.constants.LyricsClickKey
 import com.mikasa.music.constants.LyricsProviderOrderKey
 import com.mikasa.music.constants.LyricsScrollKey
-import com.mikasa.music.constants.MainTopGradientKey
-import com.mikasa.music.constants.PlayerBackgroundStyle
-import com.mikasa.music.constants.PlayerBackgroundStyleKey
 import com.mikasa.music.constants.ProxyEnabledKey
 import com.mikasa.music.constants.ProxyPasswordKey
 import com.mikasa.music.constants.ProxyTypeKey
@@ -93,7 +92,6 @@ import com.mikasa.music.constants.RespectAgentPositioningKey
 import com.mikasa.music.constants.SYSTEM_DEFAULT
 import com.mikasa.music.constants.TopSize
 import com.mikasa.music.lyrics.LyricsProviderRegistry
-import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.ui.component.DraggableLyricsProviderItem
 import com.mikasa.music.ui.component.DraggableLyricsProviderList
 import com.mikasa.music.ui.component.EnumDialog
@@ -104,25 +102,32 @@ import com.mikasa.music.ui.component.IrideSlider
 import com.mikasa.music.ui.component.IrideSwitch
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
-import com.mikasa.music.ui.component.TopScreenGradientBackground
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import java.net.Proxy
-import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContentSettings(navController: NavController) {
     val context = LocalContext.current
+    val displayLocale = LocalConfiguration.current.locales[0]
     val (appLanguage, onAppLanguageChange) =
         rememberPreference(key = AppLanguageKey, defaultValue = SYSTEM_DEFAULT)
+    val selectedAppLanguage =
+        appLanguage.takeIf { it == SYSTEM_DEFAULT || it in FullyTranslatedAppLanguageNames }
+            ?: SYSTEM_DEFAULT
 
     val (contentLanguage, onContentLanguageChange) =
         rememberPreference(key = ContentLanguageKey, defaultValue = "system")
     val (contentCountry, onContentCountryChange) =
         rememberPreference(key = ContentCountryKey, defaultValue = "system")
+    val (enableITunesCatalog, onEnableITunesCatalogChange) =
+        rememberPreference(key = EnableITunesCatalogKey, defaultValue = false)
     val (hideExplicit, onHideExplicitChange) =
         rememberPreference(key = HideExplicitKey, defaultValue = false)
+    val (showExplicitBadge, onShowExplicitBadgeChange) =
+        rememberPreference(key = ShowExplicitBadgeKey, defaultValue = false)
     val (hideVideoSongs, onHideVideoSongsChange) =
         rememberPreference(key = HideVideoSongsKey, defaultValue = false)
     val (resolveVideoSongs, onResolveVideoSongsChange) =
@@ -202,7 +207,7 @@ fun ContentSettings(navController: NavController) {
             mutableStateOf(proxyUsername.isNotBlank() || proxyPassword.isNotBlank())
         }
 
-        IrideFolioAlertDialog(
+        MikasaFolioAlertDialog(
             onDismissRequest = { showProxyConfigurationDialog = false },
             title = {
                 Text(stringResource(R.string.config_proxy))
@@ -234,10 +239,10 @@ fun ContentSettings(navController: NavController) {
                                     )
                                     .fillMaxWidth(),
                         )
-                        IrideFolioChoiceMenu(
+                        MikasaFolioChoiceMenu(
                             expanded = expandedDropdown, onDismissRequest = { expandedDropdown = false },
                             actions = listOf(Proxy.Type.HTTP, Proxy.Type.SOCKS).map { type ->
-                                IrideFolioMenuAction(label = type.name, selected = type == proxyType,
+                                MikasaFolioMenuAction(label = type.name, selected = type == proxyType,
                                     onClick = { onProxyTypeChange(type) })
                             },
                         )
@@ -287,7 +292,7 @@ fun ContentSettings(navController: NavController) {
                 }
             },
             confirmButton = {
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         onProxyUrlChange(tempProxyUrl)
                         onProxyUsernameChange(if (authEnabled) tempProxyUsername else "")
@@ -299,7 +304,7 @@ fun ContentSettings(navController: NavController) {
                 }
             },
             dismissButton = {
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = {
                         showProxyConfigurationDialog = false
                     }
@@ -345,7 +350,12 @@ fun ContentSettings(navController: NavController) {
             current = contentCountry,
             values = (listOf(SYSTEM_DEFAULT) + CountryCodeToName.keys.toList()),
             valueText = {
-                CountryCodeToName.getOrElse(it) { stringResource(R.string.system_default) }
+                if (it.equals(SYSTEM_DEFAULT, ignoreCase = true) || it.uppercase(Locale.ROOT) !in CountryCodeToName) {
+                    stringResource(R.string.system_default)
+                } else {
+                    Locale.Builder().setRegion(it.uppercase(Locale.ROOT)).build()
+                        .getDisplayCountry(displayLocale).ifBlank { it }
+                }
             },
         )
     }
@@ -362,10 +372,12 @@ fun ContentSettings(navController: NavController) {
                 showAppLanguageDialog = false
             },
             title = stringResource(R.string.app_language),
-            current = appLanguage,
-            values = (listOf(SYSTEM_DEFAULT) + LanguageCodeToName.keys.toList()),
+            current = selectedAppLanguage,
+            values = (listOf(SYSTEM_DEFAULT) + FullyTranslatedAppLanguageNames.keys),
             valueText = {
-                LanguageCodeToName.getOrElse(it) { stringResource(R.string.system_default) }
+                FullyTranslatedAppLanguageNames[it]
+                    ?: LanguageCodeToName[it]
+                    ?: stringResource(R.string.system_default)
             },
         )
     }
@@ -375,7 +387,7 @@ fun ContentSettings(navController: NavController) {
     }
 
     if (showProviderSelectionDialog) {
-        IrideFolioAlertDialog(
+        MikasaFolioAlertDialog(
             onDismissRequest = { showProviderSelectionDialog = false },
             title = { Text(stringResource(R.string.lyrics_provider_selection)) },
             text = {
@@ -603,7 +615,7 @@ fun ContentSettings(navController: NavController) {
                 }
             },
             confirmButton = {
-                IrideFolioPrimaryButton(onClick = { showProviderSelectionDialog = false }) {
+                MikasaFolioPrimaryButton(onClick = { showProviderSelectionDialog = false }) {
                     Text(stringResource(R.string.close))
                 }
             },
@@ -640,7 +652,7 @@ fun ContentSettings(navController: NavController) {
     if (showTopLengthDialog) {
         var tempLength by rememberSaveable { mutableFloatStateOf(lengthTop.toFloat()) }
 
-        IrideFolioAlertDialog(
+        MikasaFolioAlertDialog(
             onDismissRequest = { showTopLengthDialog = false },
             title = { Text(stringResource(R.string.top_length)) },
             text = {
@@ -659,7 +671,7 @@ fun ContentSettings(navController: NavController) {
                 }
             },
             confirmButton = {
-                IrideFolioPrimaryButton(
+                MikasaFolioPrimaryButton(
                     onClick = {
                         onLengthTopChange(tempLength.toInt().toString())
                         showTopLengthDialog = false
@@ -720,7 +732,7 @@ fun ContentSettings(navController: NavController) {
             )
         }
 
-        IrideFolioAlertDialog(
+        MikasaFolioAlertDialog(
             onDismissRequest = { showProviderPriorityDialog = false },
             title = { Text(stringResource(R.string.lyrics_provider_priority)) },
             text = {
@@ -747,7 +759,7 @@ fun ContentSettings(navController: NavController) {
                 }
             },
             confirmButton = {
-                IrideFolioPrimaryButton(onClick = { showProviderPriorityDialog = false }) {
+                MikasaFolioPrimaryButton(onClick = { showProviderPriorityDialog = false }) {
                     Text(stringResource(R.string.close))
                 }
             },
@@ -755,34 +767,12 @@ fun ContentSettings(navController: NavController) {
     }
 
     val contentScrollState = rememberScrollState()
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
-    val playerBackgroundStyle by
-        rememberEnumPreference(
-            PlayerBackgroundStyleKey,
-            defaultValue = PlayerBackgroundStyle.BETTER_ANIMATED_GRADIENT,
-        )
-    val playerConnection = LocalPlayerConnection.current
-    val mediaMetadata by
-        remember(playerConnection) {
-                playerConnection?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null)
-            }
-            .collectAsStateWithLifecycle()
 
     IridePageFrame(
         title = stringResource(R.string.content),
         scrollState = contentScrollState,
         navigationIcon = if (gestureNavigationEnabled()) null else ({ IridePageBackButton(navController) }),
         modifier = Modifier.fillMaxSize(),
-        background = {
-            if (mainTopGradient) {
-                TopScreenGradientBackground(
-                    mediaMetadata = mediaMetadata,
-                    playerBackground = playerBackgroundStyle,
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-            }
-        },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -816,9 +806,8 @@ fun ContentSettings(navController: NavController) {
                                     title = { Text(stringResource(R.string.app_language)) },
                                     description = {
                                         Text(
-                                            LanguageCodeToName.getOrElse(appLanguage) {
-                                                stringResource(R.string.system_default)
-                                            }
+                                        FullyTranslatedAppLanguageNames[selectedAppLanguage]
+                                            ?: stringResource(R.string.system_default)
                                         )
                                     },
                                     onClick = { showAppLanguageDialog = true },
@@ -841,12 +830,55 @@ fun ContentSettings(navController: NavController) {
                                 title = { Text(stringResource(R.string.content_country)) },
                                 description = {
                                     Text(
-                                        CountryCodeToName.getOrElse(contentCountry) {
-                                            stringResource(R.string.system_default)
-                                        }
+                                            if (contentCountry.equals(SYSTEM_DEFAULT, ignoreCase = true) ||
+                                                contentCountry.uppercase(Locale.ROOT) !in CountryCodeToName
+                                            ) {
+                                                stringResource(R.string.system_default)
+                                            } else {
+                                                Locale.Builder().setRegion(contentCountry.uppercase(Locale.ROOT)).build()
+                                                    .getDisplayCountry(displayLocale).ifBlank { contentCountry }
+                                            }
                                     )
                                 },
                                 onClick = { showContentCountryDialog = true },
+                            ),
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.album),
+                                title = { Text(stringResource(R.string.itunes_catalog_setting)) },
+                                description = { Text(stringResource(R.string.itunes_catalog_setting_description)) },
+                                trailingContent = {
+                                    IrideSwitch(
+                                        checked = enableITunesCatalog,
+                                        onCheckedChange = onEnableITunesCatalogChange,
+                                    )
+                                },
+                                onClick = { onEnableITunesCatalogChange(!enableITunesCatalog) },
+                            ),
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.explicit),
+                                title = { Text(stringResource(R.string.show_explicit_badge)) },
+                                description = {
+                                    Text(stringResource(R.string.show_explicit_badge_desc))
+                                },
+                                trailingContent = {
+                                    IrideSwitch(
+                                        checked = showExplicitBadge,
+                                        onCheckedChange = onShowExplicitBadgeChange,
+                                        thumbContent = {
+                                            Icon(
+                                                painter =
+                                                    painterResource(
+                                                        id =
+                                                            if (showExplicitBadge) R.drawable.check
+                                                            else R.drawable.close
+                                                    ),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        },
+                                    )
+                                },
+                                onClick = { onShowExplicitBadgeChange(!showExplicitBadge) },
                             ),
                             Material3SettingsItem(
                                 icon = painterResource(R.drawable.explicit),
@@ -920,25 +952,6 @@ fun ContentSettings(navController: NavController) {
                                     )
                                 },
                                 onClick = { onResolveVideoSongsChange(!resolveVideoSongs) },
-                            ),
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.group_outlined),
-                                title = { Text(stringResource(R.string.together)) },
-                                description = {
-                                    Text(
-                                        stringResource(R.string.listen_together_description),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.navigate_next),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = { navController.navigate("listen_together") },
                             ),
                         ),
                 )
@@ -1099,7 +1112,7 @@ fun ContentSettings(navController: NavController) {
                                                 modifier = Modifier.size(18.dp),
                                             )
                                         },
-                                        onClick = { navController.navigate("settings/ai") },
+                                        onClick = { navController.navigate(AppRoutes.SettingsAi) },
                                     ),
                                     Material3SettingsItem(
                                         icon = painterResource(R.drawable.lyrics),

@@ -1,13 +1,27 @@
 package com.mikasa.music.ui.screens.search
 
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.db.entities.GeneratedPlaylist
+import com.mikasa.music.discovery.WelcomeGenre
+import com.mikasa.music.discovery.welcomeFirst
+
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.isExplicitSong
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
+import com.mikasa.music.ui.component.navigateSearchSection
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,15 +37,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavController
@@ -58,27 +81,38 @@ import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
+import com.mikasa.music.constants.ListThumbnailSize
 import com.mikasa.music.constants.MiniPlayerBottomSpacing
 import com.mikasa.music.constants.MiniPlayerHeight
 import com.mikasa.music.constants.NavigationBarHeight
 import com.mikasa.music.constants.PauseSearchHistoryKey
 import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.queues.YouTubeQueue
+import com.mikasa.music.ui.theme.IrideDesignTokens
 import com.mikasa.music.ui.component.EmptyPlaceholder
 import com.mikasa.music.ui.component.IridePageLayout
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.MikasaFolioFilter
+import com.mikasa.music.ui.component.MikasaFolioSection
+import com.mikasa.music.ui.component.MikasaFolioSectionSkeleton
+import com.mikasa.music.ui.component.MikasaFolioSectionEntranceOrder
+import com.mikasa.music.ui.component.LocalFolioSectionEntranceOrder
+import com.mikasa.music.ui.component.FolioEffect
+import com.mikasa.music.ui.component.LocalFolioSectionEffect
+import com.mikasa.music.ui.component.LocalFolioSectionFastReveal
+import com.mikasa.music.ui.component.LocalArtworkContentColor
+import com.mikasa.music.ui.component.gestureNavigationEnabled
+import com.mikasa.music.ui.component.rememberMikasaFolioFlingBehavior
+import com.mikasa.music.ui.component.rubberBandOverscroll
+import androidx.compose.foundation.gestures.Orientation
 import com.mikasa.music.ui.component.LibraryPageMenuAction
 import com.mikasa.music.ui.component.LocalItemHorizontalPadding
 import com.mikasa.music.ui.component.LocalLibraryTextColor
-import com.mikasa.music.ui.component.LocalArtworkBackgroundColor
 import com.mikasa.music.ui.component.LocalMenuState
-import com.mikasa.music.ui.component.SongMenuIconButton
 import com.mikasa.music.ui.component.NavigationTitle
-import com.mikasa.music.ui.component.SharedQuickPicksCarousel
 import com.mikasa.music.ui.component.YouTubeGridItem
 import com.mikasa.music.ui.component.YouTubeListItem
-import com.mikasa.music.ui.component.shimmer.GridItemPlaceHolder
-import com.mikasa.music.ui.component.shimmer.ListItemPlaceHolder
-import com.mikasa.music.ui.component.shimmer.ShimmerHost
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.menu.YouTubeAlbumMenu
 import com.mikasa.music.ui.menu.YouTubeArtistMenu
 import com.mikasa.music.ui.menu.YouTubePlaylistMenu
@@ -87,8 +121,11 @@ import com.mikasa.music.utils.recordSearchHistoryOpen
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.OnlineSearchViewModel
 import java.net.URLDecoder
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+
+internal fun PlaylistItem.searchPlaylistRoute() =
+    if (WelcomeGenre.fromId(id) != null) AppRoutes.localPlaylist(id) else AppRoutes.onlinePlaylist(id)
 
 private fun filterSectionTitleRes(filter: YouTube.SearchFilter): Int =
     when (filter) {
@@ -104,24 +141,102 @@ private fun filterSectionTitleRes(filter: YouTube.SearchFilter): Int =
         else -> R.string.filter_all
     }
 
-@Composable
-private fun SearchResultsStyle(content: @Composable () -> Unit) {
-    if (LocalArtworkBackgroundColor.current != null) {
-        content()
-        return
+private enum class SearchCategory(val label: Int, val sections: List<YouTube.SearchFilter>) {
+    Discovery(R.string.filter_discovery, emptyList()),
+    All(R.string.filter_all, emptyList()),
+    Songs(R.string.filter_songs, listOf(FILTER_SONG)),
+    Artists(R.string.filter_artists, listOf(FILTER_ARTIST)),
+    Albums(R.string.filter_albums, listOf(FILTER_ALBUM)),
+    Playlists(R.string.filter_playlists, listOf(FILTER_COMMUNITY_PLAYLIST, FILTER_FEATURED_PLAYLIST));
+
+    fun accepts(item: YTItem): Boolean = when (this) {
+        Discovery -> false
+        All -> true
+        Songs -> item is SongItem && !item.isVideoSong && !item.isEpisode
+        Artists -> item is ArtistItem && !item.isProfile
+        Albums -> item is AlbumItem
+        Playlists -> item is PlaylistItem
     }
+}
+
+@Composable
+internal fun YTItem.searchSubtitle(): String? = when (this) {
+    is AlbumItem -> {
+        val artist = artists.orEmpty().take(2).joinToString { it.name }
+        if (artist.isBlank()) stringResource(R.string.album)
+        else "$artist · ${stringResource(R.string.album)}"
+    }
+    is PlaylistItem -> if (WelcomeGenre.fromId(id) != null) {
+        "Mikasa · ${stringResource(R.string.search_result_playlist)}"
+    } else {
+        stringResource(R.string.search_result_playlist)
+    }
+    is ArtistItem -> stringResource(if (isProfile) R.string.search_result_profile else R.string.search_result_artist)
+    is PodcastItem -> stringResource(R.string.search_result_podcast)
+    is EpisodeItem -> stringResource(R.string.search_result_episode)
+    is SongItem -> if (isVideoSong) stringResource(R.string.search_result_video) else null
+}
+
+@Composable
+private fun SearchFilters(
+    categories: List<SearchCategory>,
+    selected: SearchCategory,
+    onSelect: (SearchCategory) -> Unit,
+) {
+    LazyRow(
+        modifier = searchResultBackPullModifier().selectableGroup(),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        flingBehavior = rememberMikasaFolioFlingBehavior(),
+    ) {
+        items(categories, key = { it.name }) { category ->
+            MikasaFolioFilter(
+                label = stringResource(category.label),
+                selected = category == selected,
+                onClick = { onSelect(category) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SearchSectionTitle(title: String, useIrideStyle: Boolean) {
+    NavigationTitle(
+        title = title,
+        modifier = Modifier.semantics { heading() },
+        useIrideStyle = useIrideStyle,
+        prominentTitle = true,
+        showDivider = false,
+        topPadding = 28.dp,
+        bottomPadding = 12.dp,
+    )
+}
+
+@Composable
+internal fun SearchResultsStyle(featured: Boolean = false, content: @Composable () -> Unit) {
+    val secondary = Color.White.copy(alpha = 0.68f)
+    val typography = MaterialTheme.typography
     MaterialTheme(
+        typography = typography.copy(
+            bodyLarge = typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 22.sp),
+            bodyMedium = typography.bodyMedium.copy(
+                fontSize = if (featured) 20.sp else 16.sp,
+                lineHeight = if (featured) 25.sp else 21.sp,
+            ),
+            bodySmall = typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+        ),
         colorScheme = MaterialTheme.colorScheme.copy(
             primary = Color.White,
-            secondary = Color.White,
+            secondary = secondary,
             tertiary = Color.White,
             onSurface = Color.White,
-            onSurfaceVariant = Color.White,
+            onSurfaceVariant = secondary,
         ),
     ) {
         CompositionLocalProvider(
+            LocalArtworkContentColor provides Color.White,
             LocalContentColor provides Color.White,
-            LocalLibraryTextColor provides Color.White,
+            LocalLibraryTextColor provides secondary,
             content = content,
         )
     }
@@ -172,6 +287,8 @@ fun OnlineSearchResultsBody(
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+    var lastScrollResetQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastScrollResetRevision by rememberSaveable { mutableIntStateOf(Int.MIN_VALUE) }
     LaunchedEffect(lazyListState) {
         snapshotFlow { lazyListState.firstVisibleItemIndex > 0 }.collect(onScrollChanged)
     }
@@ -181,15 +298,20 @@ fun OnlineSearchResultsBody(
     val isUrlQuery = remember(searchQuery) { YouTubeUrlParser.parse(searchQuery) != null }
     LaunchedEffect(searchQuery, isUrlQuery) {
         if (isUrlQuery) return@LaunchedEffect
-        if (searchQuery != viewModel.query && searchQuery.isNotEmpty()) delay(300)
-        viewModel.search(searchQuery)
+        if (searchQuery != viewModel.query) viewModel.search(searchQuery)
         viewModel.loadSmartSearch()
     }
     LaunchedEffect(viewModel.query, viewModel.searchRevision) {
+        if (lastScrollResetQuery == viewModel.query &&
+            lastScrollResetRevision == viewModel.searchRevision
+        ) return@LaunchedEffect
         lazyListState.scrollToItem(0)
+        lastScrollResetQuery = viewModel.query
+        lastScrollResetRevision = viewModel.searchRevision
     }
-    val ytItemContent: @Composable (YTItem, Modifier, Boolean) -> Unit = { item, itemModifier, isSwipeable ->
-        val longClick = {
+    fun itemMenu(item: YTItem): (() -> Unit)? {
+        if (item is PlaylistItem && WelcomeGenre.fromId(item.id) != null) return null
+        return {
             menuState.show(
                 anchored = true,
             ) {
@@ -229,9 +351,26 @@ fun OnlineSearchResultsBody(
                 }
             }
         }
+    }
+    val ytItemContent: @Composable (YTItem, Boolean) -> Unit = { item, featured ->
+        val artworkInset = IrideDesignTokens.ListThumbnailPadding
+        val verticalPadding = if (featured) 12.dp else 5.dp
+        val longClick = itemMenu(item)
         CompositionLocalProvider(LocalItemHorizontalPadding provides false) {
             YouTubeListItem(
                 item = item,
+                subtitleOverride = item.searchSubtitle(),
+                badges = {
+                    if (item is PlaylistItem && WelcomeGenre.fromId(item.id) != null) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_verified_badge),
+                            contentDescription = stringResource(R.string.playlist_verified),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                },
+                thumbnailSize = if (featured) 84.dp else ListThumbnailSize,
+                titleMaxLines = 2,
                 isActive =
                     when (item) {
                         is SongItem -> mediaMetadata?.id == item.id
@@ -240,33 +379,38 @@ fun OnlineSearchResultsBody(
                         else -> false
                     },
                 isPlaying = isPlaying,
-                isSwipeable = isSwipeable,
+                isSwipeable = item is SongItem,
                 showDivider = false,
                 trailingContent = {
-                    if (item is ArtistItem) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_forward),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        SongMenuIconButton(onClick = longClick) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        if (item is ArtistItem || item is AlbumItem || item is PlaylistItem) {
                             Icon(
-                                painter = painterResource(R.drawable.more_vert),
-                                contentDescription = stringResource(R.string.more_options),
+                                painter = painterResource(R.drawable.arrow_forward),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp).rotate(-45f),
                             )
+                        } else {
+                            IconButton(onClick = requireNotNull(longClick)) {
+                                TrackOverflowIcon()
+                            }
                         }
                     }
                 },
                 modifier =
-                    itemModifier
-                        .irideFolioCombinedClickable(
+                    Modifier.mikasaFolioCombinedClickable(
+                            explicitTrack = item.isExplicitSong(),
                             onClick = {
-                                if (!pauseSearchHistory)
-                                    database.recordSearchHistoryOpen(viewModel.query, item)
+                                    if (!pauseSearchHistory) {
+                                        coroutineScope.launch {
+                                            database.recordSearchHistoryOpen(viewModel.query, item)
+                                        }
+                                    }
                                 when (item) {
                                     is SongItem -> {
-                                        if (item.id == mediaMetadata?.id)
+                                        if (item.isVideoSong)
+                                            playerConnection.videoPlayback.playSearchResultVideo(item.toMediaMetadata(), "search")
+                                        else if (item.id == mediaMetadata?.id)
                                             playerConnection.togglePlayPause()
                                         else
                                             playerConnection.playQueue(
@@ -276,12 +420,12 @@ fun OnlineSearchResultsBody(
                                                 )
                                             )
                                     }
-                                    is AlbumItem -> navController.navigate("album/${item.id}")
-                                    is ArtistItem -> navController.navigate("artist/${item.id}")
+                                    is AlbumItem -> navController.navigateSearchSection(AppRoutes.album(item.id))
+                                    is ArtistItem -> navController.navigateSearchSection(AppRoutes.artist(item.id), simpleMotion = false)
                                     is PlaylistItem ->
-                                        navController.navigate("online_playlist/${item.id}")
+                                        navController.navigateSearchSection(item.searchPlaylistRoute(), simpleMotion = false)
                                     is PodcastItem ->
-                                        navController.navigate("online_podcast/${item.id}")
+                                        navController.navigate(AppRoutes.onlinePodcast(item.id))
                                     is EpisodeItem -> {
                                         if (item.id == mediaMetadata?.id)
                                             playerConnection.togglePlayPause()
@@ -296,21 +440,48 @@ fun OnlineSearchResultsBody(
                                 }
                             },
                             onLongClick = longClick,
+                        ).padding(
+                            start = (if (featured) 16.dp else 20.dp) - artworkInset,
+                            end = if (featured) 12.dp else 20.dp,
+                            top = verticalPadding,
+                            bottom = verticalPadding,
                         ),
             )
         }
     }
 
     val searchResultRow: @Composable (List<YTItem>) -> Unit = { rowItems ->
-        LazyRow(contentPadding = PaddingValues(start = 16.dp, end = 8.dp)) {
+        val orderedItems = rememberSearchRowItems(rowItems) { it.id }
+        val rowState = rememberLazyListState()
+        val overscan = LocalSearchResultBackPull.current != null
+        CompositionLocalProvider(LocalItemHorizontalPadding provides false) {
+        LazyRow(
+            state = rowState,
+            flingBehavior = rememberMikasaFolioFlingBehavior(),
+            overscrollEffect = null,
+            modifier = (if (overscan) Modifier.searchBackRowOverscan() else Modifier)
+                .rubberBandOverscroll(Orientation.Horizontal, rowState),
+            contentPadding = PaddingValues(horizontal = 20.dp + if (overscan) SearchBackRowOverscan else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             items(
-                items = rowItems,
+                items = orderedItems,
                 key = { it.id },
             ) { rowItem ->
                 val isAlbum = rowItem is AlbumItem
                 val isVideo = rowItem is SongItem && rowItem.isVideoSong
                 YouTubeGridItem(
                     item = rowItem,
+                    subtitleOverride = rowItem.searchSubtitle(),
+                    badges = if (rowItem is PlaylistItem && WelcomeGenre.fromId(rowItem.id) != null) {
+                        {
+                            Image(
+                                painter = painterResource(R.drawable.ic_verified_badge),
+                                contentDescription = stringResource(R.string.playlist_verified),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else null,
                     isActive =
                         when (rowItem) {
                             is SongItem -> mediaMetadata?.id == rowItem.id
@@ -329,13 +500,19 @@ fun OnlineSearchResultsBody(
                             else -> 148.dp
                         },
                     modifier =
-                        Modifier.irideFolioCombinedClickable(
+                        Modifier.mikasaFolioCombinedClickable(
+                                explicitTrack = rowItem.isExplicitSong(),
                                 onClick = {
-                                    if (!pauseSearchHistory)
-                                        database.recordSearchHistoryOpen(viewModel.query, rowItem)
+                                    if (!pauseSearchHistory) {
+                                        coroutineScope.launch {
+                                            database.recordSearchHistoryOpen(viewModel.query, rowItem)
+                                        }
+                                    }
                                     when (rowItem) {
                                         is SongItem -> {
-                                            if (rowItem.id == mediaMetadata?.id)
+                                            if (rowItem.isVideoSong)
+                                                playerConnection.videoPlayback.playSearchResultVideo(rowItem.toMediaMetadata(), "search")
+                                            else if (rowItem.id == mediaMetadata?.id)
                                                 playerConnection.togglePlayPause()
                                             else
                                                 playerConnection.playQueue(
@@ -346,13 +523,13 @@ fun OnlineSearchResultsBody(
                                                 )
                                         }
                                         is AlbumItem ->
-                                            navController.navigate("album/${rowItem.id}")
+                                            navController.navigateSearchSection(AppRoutes.album(rowItem.id), simpleMotion = false)
                                         is ArtistItem ->
-                                            navController.navigate("artist/${rowItem.id}")
+                                            navController.navigateSearchSection(AppRoutes.artist(rowItem.id), simpleMotion = false)
                                         is PlaylistItem ->
-                                            navController.navigate("online_playlist/${rowItem.id}")
+                                            navController.navigateSearchSection(rowItem.searchPlaylistRoute(), simpleMotion = false)
                                         is PodcastItem ->
-                                            navController.navigate("online_podcast/${rowItem.id}")
+                                            navController.navigate(AppRoutes.onlinePodcast(rowItem.id))
                                         is EpisodeItem -> {
                                             if (rowItem.id == mediaMetadata?.id)
                                                 playerConnection.togglePlayPause()
@@ -366,215 +543,163 @@ fun OnlineSearchResultsBody(
                                         }
                                     }
                                 },
-                                onLongClick = {
-                                    menuState.show(
-                                        anchored = true,
-                                    ) {
-                                        when (rowItem) {
-                                            is SongItem ->
-                                                YouTubeSongMenu(
-                                                    song = rowItem,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            is AlbumItem ->
-                                                YouTubeAlbumMenu(
-                                                    albumItem = rowItem,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            is ArtistItem ->
-                                                YouTubeArtistMenu(
-                                                    artist = rowItem,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            is PlaylistItem ->
-                                                YouTubePlaylistMenu(
-                                                    playlist = rowItem,
-                                                    coroutineScope = coroutineScope,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            is PodcastItem ->
-                                                YouTubePlaylistMenu(
-                                                    playlist = rowItem.asPlaylistItem(),
-                                                    coroutineScope = coroutineScope,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            is EpisodeItem ->
-                                                YouTubeSongMenu(
-                                                    song = rowItem.asSongItem(),
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                        }
-                                    }
-                                },
-                            )
-                            .animateItem(),
+                                onLongClick = itemMenu(rowItem),
+                            ),
                 )
             }
         }
-    }
-
-    val searchResultRowPlaceholder: @Composable () -> Unit = {
-        Row(modifier = Modifier.padding(start = 4.dp)) {
-            repeat(3) { GridItemPlaceHolder() }
         }
     }
 
-    val resultsListContent: LazyListScope.() -> Unit = {
-        val order = viewModel.smartSearchOrder
-        val topResult = viewModel.topResult
-        var isFirstSection = true
-        if (viewModel.query == searchQuery && order.isNotEmpty()) {
-            topResult?.let { top ->
-                val titleTopPadding = if (header != null) 0.dp else null
-                isFirstSection = false
-                item(key = "smart_top_title") {
-                    SearchResultsStyle {
-                        NavigationTitle(
-                            top.title,
-                            useIrideStyle = useIrideStyle,
-                            showDivider = false,
-                            topPadding = titleTopPadding,
-                        )
-                    }
-                }
-                items(
-                    items = top.items,
-                    key = { "smart_top_${it.id}" },
-                ) { item ->
-                    SearchResultsStyle {
-                        ytItemContent(item, Modifier.padding(horizontal = 16.dp).animateItem(), true)
-                    }
+    val presentedSections = remember { mutableSetOf<String>() }
+    val entranceOrder = remember { MikasaFolioSectionEntranceOrder() }
+    val revision = "${viewModel.query}:${viewModel.searchRevision}"
+    val rap = GeneratedPlaylist.GENRE_DISCOVERY_ENABLED && searchQuery.equals("Rap", ignoreCase = true)
+    var selectedCategory by rememberSaveable(searchQuery) {
+        mutableStateOf(if (rap) SearchCategory.Discovery else SearchCategory.All)
+    }
+    val order = viewModel.smartSearchOrder
+    val welcome = remember(searchQuery) { WelcomeGenre.forQuery(searchQuery)?.asPlaylistItem() }
+    val top = welcomeFirst(welcome, viewModel.topResult?.items.orEmpty())
+    val categories = SearchCategory.entries.filter { category ->
+        (rap && category == SearchCategory.Discovery) || category == SearchCategory.All || category.sections.any { it in order }
+    }
+    val category = selectedCategory.takeIf { it in categories } ?: SearchCategory.All
+    val sections = if (category == SearchCategory.All) order else category.sections.filter { it in order }
+    // Include promoted results, which are omitted from the section pages.
+    val candidates = (top + sections.flatMap(viewModel::sectionItems)).filter(category::accepts).distinctBy { it.id }
+    val resultsListContent: LazyListScope.() -> Unit = content@{
+        if (rap || (viewModel.query == searchQuery && (order.isNotEmpty() || top.isNotEmpty()))) {
+            item(key = "search_filters_$revision") {
+                SearchResultsStyle {
+                    SearchFilters(categories, category) { selectedCategory = it }
                 }
             }
 
-            order.forEach { sectionFilter ->
+            if (category == SearchCategory.Discovery) {
+                item(key = "rap_discovery_$revision") {
+                    SearchResultsStyle { RapDiscoveryRows(navController, useIrideStyle) }
+                }
+                if (header == null) item(key = "bottom_spacer") {
+                    Spacer(Modifier.height(MiniPlayerHeight + MiniPlayerBottomSpacing + NavigationBarHeight))
+                }
+                return@content
+            }
+            val showAll = category == SearchCategory.All
+            val ranked = when {
+                !showAll -> candidates
+                // welcomeFirst puts the official genre playlist before the four matches.
+                welcome != null -> candidates.filterIsInstance<PlaylistItem>().take(5)
+                // Generic text searches must not turn the Matches list into playlist results.
+                else -> top.filterNot { it is PlaylistItem }
+            }
+            val loading = sections.any { viewModel.viewStateMap[it.value] == null }
+            val primary = ranked.firstOrNull()
+            if (primary != null) {
+                item(key = "smart_top") {
+                    SearchResultsStyle(featured = true) {
+                        MikasaFolioSection(
+                            sectionKey = "search:top",
+                            presentedSections = presentedSections,
+                            artwork = listOf(primary.thumbnail),
+                            modifier = searchResultBackPullModifier(travelScale = 1.12f),
+                        ) {
+                            SearchSectionTitle(stringResource(R.string.search_top_result), useIrideStyle)
+                            Box(
+                                Modifier.padding(horizontal = 20.dp)
+                                    .clip(MikasaFolio.ControlsShape)
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
+                            ) {
+                                key(primary.id) { ytItemContent(primary, true) }
+                            }
+                        }
+                    }
+                }
+                if (ranked.size > 1) {
+                    item(key = "search_matches") {
+                        SearchResultsStyle {
+                            Box(searchResultBackPullModifier()) {
+                                SearchSectionTitle(stringResource(R.string.search_matches), useIrideStyle)
+                            }
+                        }
+                    }
+                    items(ranked.drop(1), key = { "match_${it.id}" }) { match ->
+                        SearchResultsStyle {
+                            Box(searchResultBackPullModifier()) { ytItemContent(match, false) }
+                        }
+                    }
+                }
+            } else if (loading) {
+                item { MikasaFolioSectionSkeleton(148.dp, songs = true, songRows = 5) }
+            } else if (!showAll || order.all { viewModel.sectionItems(it).isEmpty() }) {
+                item { SearchResultsStyle { EmptyPlaceholder(R.drawable.search, stringResource(R.string.no_results_found)) } }
+            }
+
+            val showFollowingSections = showAll && (welcome != null || top.size >= MAIN_SEARCH_RESULT_LIMIT ||
+                viewModel.viewStateMap[FILTER_SONG.value] != null)
+            if (showFollowingSections) order.filter { it != FILTER_SONG }.forEach { sectionFilter ->
                 val page = viewModel.viewStateMap[sectionFilter.value]
                 val discovery = viewModel.songDiscovery
-                if (sectionFilter == FILTER_ARTIST && discovery != null &&
-                    (discovery.artists.isNotEmpty() || discovery.similarArtists.isNotEmpty())
-                ) {
-                    listOf(
-                        "credited" to (R.string.search_track_artists to discovery.artists),
-                        "similar" to (R.string.search_similar_artists to discovery.similarArtists),
-                    ).forEach { (sectionKey, section) ->
-                        val (titleRes, artists) = section
-                        if (artists.isNotEmpty()) {
-                            val titleTopPadding = if (header != null && isFirstSection) 0.dp else null
-                            isFirstSection = false
-                            item(key = "smart_title_$sectionKey") {
-                                SearchResultsStyle {
-                                    NavigationTitle(
-                                        title = stringResource(titleRes),
-                                        useIrideStyle = useIrideStyle,
-                                        showDivider = false,
-                                        topPadding = titleTopPadding,
-                                    )
-                                }
-                            }
-                            item(key = "smart_row_$sectionKey") {
-                                SearchResultsStyle {
-                                    key(viewModel.query, viewModel.searchRevision) { searchResultRow(artists) }
-                                }
-                            }
-                        }
-                    }
-                    return@forEach
-                }
-                val sectionItems = viewModel.sectionItems(sectionFilter)
+                val sectionItems = welcomeFirst(
+                    welcome.takeIf { sectionFilter == FILTER_FEATURED_PLAYLIST },
+                    viewModel.sectionItems(sectionFilter),
+                )
                 if (page != null && sectionItems.isEmpty()) return@forEach
-                val titleTopPadding = if (header != null && isFirstSection) 0.dp else null
-                isFirstSection = false
-                item(key = "smart_title_${sectionFilter.value}") {
-                    val titleRes = when {
-                        sectionFilter == FILTER_SONG && discovery?.recommendations?.isNotEmpty() == true ->
-                            R.string.search_songs_recommendations
-                        sectionFilter == FILTER_ALBUM && discovery?.albums?.isNotEmpty() == true ->
-                            R.string.search_albums_to_explore
-                        sectionFilter == FILTER_COMMUNITY_PLAYLIST && discovery?.playlists?.isNotEmpty() == true ->
-                            R.string.search_playlists_to_explore
-                        else -> filterSectionTitleRes(sectionFilter)
-                    }
-                    SearchResultsStyle {
-                        NavigationTitle(
-                            title = stringResource(titleRes),
-                            useIrideStyle = useIrideStyle,
-                            showDivider = false,
-                            topPadding = titleTopPadding,
-                        )
-                    }
+                val titleRes = when {
+                    sectionFilter == FILTER_ARTIST && discovery != null -> R.string.search_similar_artists
+                    sectionFilter == FILTER_ALBUM && discovery != null -> R.string.search_albums_to_explore
+                    sectionFilter == FILTER_COMMUNITY_PLAYLIST && discovery != null -> R.string.search_playlists_to_explore
+                    else -> filterSectionTitleRes(sectionFilter)
                 }
-                item(key = "smart_row_${sectionFilter.value}") {
+                item(key = "smart_section_$revision:${sectionFilter.value}") {
                     SearchResultsStyle {
-                        key(viewModel.query, viewModel.searchRevision) {
-                            if (sectionFilter == FILTER_SONG) {
-                                SharedQuickPicksCarousel(
-                                    items = viewModel.songs,
-                                    key = { it.id },
-                                    loading = page == null && sectionItems.isEmpty(),
-                                    contentPadding = 16.dp,
-                                    usePager = true,
-                                ) { song, itemWidth ->
-                                    ytItemContent(song, Modifier.width(itemWidth), false)
-                                }
-                            } else if (page != null || sectionItems.isNotEmpty()) {
-                                searchResultRow(sectionItems)
-                            } else {
-                                searchResultRowPlaceholder()
-                            }
+                        MikasaFolioSection(
+                            sectionKey = "search:${sectionFilter.value}",
+                            ready = sectionItems.isNotEmpty(), presentedSections = presentedSections,
+                            artwork = sectionItems.take(4).map { it.thumbnail },
+                            placeholder = { MikasaFolioSectionSkeleton(if (sectionFilter == FILTER_ALBUM) 180.dp else 148.dp) },
+                            modifier = searchResultBackPullModifier(),
+                        ) {
+                            SearchSectionTitle(stringResource(titleRes), useIrideStyle)
+                            searchResultRow(sectionItems)
                         }
-                    }
-                }
-            }
-
-            val allResolved = order.all { viewModel.viewStateMap[it.value] != null }
-            val allEmpty =
-                allResolved &&
-                    topResult == null &&
-                    order.all { viewModel.viewStateMap[it.value]?.items.isNullOrEmpty() }
-            if (allEmpty) {
-                item {
-                    SearchResultsStyle {
-                        EmptyPlaceholder(
-                            icon = R.drawable.search,
-                            text = stringResource(R.string.no_results_found),
-                        )
                     }
                 }
             }
         } else {
-            item {
-                ShimmerHost {
-                    repeat(8) { ListItemPlaceHolder() }
-                }
-            }
+            item { MikasaFolioSectionSkeleton(148.dp, songs = true, songRows = 5) }
         }
-        if (header == null) {
-            item(key = "bottom_spacer") {
-                Spacer(
-                    modifier =
-                        Modifier.height(
-                            MiniPlayerHeight + MiniPlayerBottomSpacing + NavigationBarHeight
-                        )
-                )
-            }
+        if (header == null) item(key = "bottom_spacer") {
+            Spacer(Modifier.height(MiniPlayerHeight + MiniPlayerBottomSpacing + NavigationBarHeight))
         }
     }
 
-    if (header != null) {
+    CompositionLocalProvider(
+        LocalFolioSectionFastReveal provides true,
+        LocalFolioSectionEffect provides FolioEffect.Search,
+        LocalFolioSectionEntranceOrder provides entranceOrder,
+    ) {
+    if (header != null && searchQuery.isNotBlank()) {
+        IridePageLayout(
+            titleRes = R.string.search,
+            state = lazyListState,
+            showTopBar = true,
+            showTopScrim = true,
+            contentTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                if (gestureNavigationEnabled()) MikasaFolio.TitleTopSpacing else MikasaFolio.TitleAfterControls,
+            contentHorizontalPadding = 0.dp,
+            bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
+            modifier = modifier,
+            menuSections = pageMenuSections,
+        ) {
+            item(key = "search_header") { header() }
+            resultsListContent()
+        }
+    } else if (header != null) {
         OnlineSearchScreen(
-            query = submittedQuery,
-            onQueryChange = onQueryChange,
-            navController = navController,
-            onSearch = onSearch,
-            onDismiss = onDismissSuggestions,
-            pureBlack = pureBlack,
-            isFocused = isSearchFocused,
-            header = header,
-            resultsContent = resultsListContent,
-            pageMenuSections = pageMenuSections,
+            query = submittedQuery, onQueryChange = onQueryChange, navController = navController,
+            onSearch = onSearch, onDismiss = onDismissSuggestions, pureBlack = pureBlack,
+            isFocused = isSearchFocused, header = header, pageMenuSections = pageMenuSections,
             lazyListState = lazyListState,
         )
     } else if (searchQuery.isEmpty() || isUrlQuery) {
@@ -598,5 +723,6 @@ fun OnlineSearchResultsBody(
         ) {
             resultsListContent()
         }
+    }
     }
 }

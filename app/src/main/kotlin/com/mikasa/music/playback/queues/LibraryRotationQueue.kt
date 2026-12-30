@@ -1,4 +1,4 @@
-﻿package com.mikasa.music.playback.queues
+package com.mikasa.music.playback.queues
 
 import androidx.media3.common.MediaItem
 import com.mikasa.music.db.MusicDatabase

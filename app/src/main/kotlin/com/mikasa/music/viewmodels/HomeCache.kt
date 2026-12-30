@@ -7,8 +7,26 @@ import com.mikasa.music.db.entities.Song
 import com.mikasa.music.models.DischiPerTeItem
 import com.mikasa.music.models.ForYouShelfItem
 import com.mikasa.music.models.SimilarRecommendation
+import com.mikasa.music.utils.PlatformLock
+import kotlin.time.Clock
 
 object HomeCache {
+    private val lifecycleLock = PlatformLock()
+    private var viewModelCreatedInProcess = false
+    private var homeSessionRefreshStarted = false
+
+    fun markViewModelCreated(): Boolean = lifecycleLock.withLock {
+        val first = !viewModelCreatedInProcess
+        viewModelCreatedInProcess = true
+        first
+    }
+
+    fun markHomeSessionRefreshStarted(): Boolean = lifecycleLock.withLock {
+        if (homeSessionRefreshStarted) return@withLock false
+        homeSessionRefreshStarted = true
+        true
+    }
+
     var homePage: HomePage? = null
     var quickPicks: List<Song>? = null
     var keepListening: List<LocalItem>? = null
@@ -21,7 +39,9 @@ object HomeCache {
     var explorePage: ExplorePage? = null
     var lastLoadedAt: Long = 0L
     private const val CACHE_TTL_MS = 15 * 60 * 1000L
-    fun isStale() = System.currentTimeMillis() - lastLoadedAt > CACHE_TTL_MS
+
+    fun isStale(): Boolean = Clock.System.now().toEpochMilliseconds() - lastLoadedAt > CACHE_TTL_MS
+
     fun clear() {
         homePage = null
         quickPicks = null

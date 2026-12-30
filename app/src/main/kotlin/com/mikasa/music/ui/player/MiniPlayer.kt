@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -89,14 +88,20 @@ import com.mikasa.music.models.MediaMetadata
 import com.mikasa.music.playback.CastConnectionHandler
 import com.mikasa.music.playback.PlayerConnection
 import com.mikasa.music.ui.component.BottomSheetState
+import com.mikasa.music.ui.component.cleanTrackTitle
+import com.mikasa.music.ui.component.formatTrackArtistCredits
+import com.mikasa.music.ui.component.Icon as MIcon
+import com.mikasa.music.ui.component.iridePunchScale
+import com.mikasa.music.ui.component.rememberIridePunchAnimation
 import com.mikasa.music.ui.screens.settings.DarkMode
 import com.mikasa.music.ui.utils.resize
+import com.mikasa.music.utils.joinByBullet
+import com.mikasa.music.utils.makeTimeString
 import com.mikasa.music.utils.rememberEnumPreference
 import com.mikasa.music.utils.rememberPreference
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
-import com.mikasa.music.ui.component.Icon as MIcon
 import com.mikasa.music.constants.MiniPlayerBackgroundStyle
 import com.mikasa.music.constants.MiniPlayerBackgroundStyleKey
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +116,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.mikasa.music.ui.theme.PlayerColorExtractor
 import com.mikasa.music.ui.component.PillShimmerSkeleton
+import androidx.compose.foundation.border
 
 /**
  * Stable wrapper for progress state - reads values only during draw phase
@@ -207,6 +213,12 @@ private fun NewMiniPlayer(
     // Player states - only collect what's needed at this level
     val playbackState by playerConnection.playbackState.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val videoPlaybackState by playerConnection.videoPlayback.state.collectAsState()
+    val displayMetadata = if (videoPlaybackState.isVideo) {
+        videoPlaybackState.audioMetadata ?: mediaMetadata
+    } else {
+        mediaMetadata
+    }
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
 
@@ -256,17 +268,17 @@ private fun NewMiniPlayer(
             (600 / (1f + kotlin.math.exp(-(-11.44748 * swipeSensitivity + 9.04945)))).roundToInt()
         }
 
-    LaunchedEffect(mediaMetadata?.id, miniPlayerBackground) {
+    LaunchedEffect(displayMetadata?.id, miniPlayerBackground) {
         gradientColors = emptyList()
         if (miniPlayerBackground == MiniPlayerBackgroundStyle.GRADIENT) {
-            val url = mediaMetadata?.thumbnailUrl
+            val url = displayMetadata?.thumbnailUrl
             if (url != null) {
                 withContext(Dispatchers.IO) {
                     val request = ImageRequest.Builder(context)
                         .data(url)
                         .size(100, 100)
                         .allowHardware(false)
-                        .memoryCacheKey("gradient_${mediaMetadata?.id}")
+                        .memoryCacheKey("gradient_${displayMetadata?.id}")
                         .build()
                     val result = runCatching { context.imageLoader.execute(request) }.getOrNull()
                     val bitmap = result?.image?.toBitmap()
@@ -419,7 +431,7 @@ private fun NewMiniPlayer(
                 // Play button with progress - isolated composable
                 NewMiniPlayerPlayButton(
                     progressState = progressState,
-                    mediaMetadata = mediaMetadata,
+                    mediaMetadata = displayMetadata,
                     // Always white regardless of theme/background, so the progress ring stays
                     // legible instead of blending into whatever accent color is active.
                     primaryColor = Color.White,
@@ -431,7 +443,7 @@ private fun NewMiniPlayer(
 
                 // Song info - isolated composable
                 NewMiniPlayerSongInfo(
-                    mediaMetadata = mediaMetadata,
+                    mediaMetadata = displayMetadata,
                     onSurfaceColor = onSurfaceColor,
                     errorColor = errorColor,
                     modifier = Modifier.weight(1f),
@@ -443,7 +455,7 @@ private fun NewMiniPlayer(
                 if (isCasting) {
                     Icon(
                         painter = painterResource(R.drawable.cast_connected),
-                        contentDescription = "Casting",
+                        contentDescription = stringResource(R.string.current_casting),
                         tint = primaryColor,
                         modifier = Modifier.size(20.dp),
                     )
@@ -560,27 +572,46 @@ private fun NewMiniPlayerSongInfo(
         verticalArrangement = Arrangement.Center,
     ) {
         mediaMetadata?.let { metadata ->
-            Text(
-                text = metadata.title,
-                color = onSurfaceColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1200, velocity = 30.dp),
+            val database = LocalDatabase.current
+            val localSong by remember(database, metadata.id) { database.song(metadata.id) }
+                .collectAsState(initial = null)
+            val metadataArtistNames = metadata.artists.map { it.name }.filter(String::isNotBlank)
+            val localArtistNames = localSong?.orderedArtists?.map { it.name }
+                ?.filter(String::isNotBlank).orEmpty()
+            val artistNames =
+                if (localArtistNames.size > metadataArtistNames.size) localArtistNames
+                else metadataArtistNames
+            val subtitle = joinByBullet(
+                formatTrackArtistCredits(artistNames, metadata.title),
+                makeTimeString(metadata.duration * 1000L),
             )
-            if (metadata.explicit) MIcon.Explicit()
 
-            AnimatedVisibility(visible = error != null, enter = fadeIn(), exit = fadeOut()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.error_playing),
-                    color = errorColor,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
+                    text = cleanTrackTitle(metadata.title),
+                    color = onSurfaceColor,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.weight(1f)
+                        .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
                 )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (metadata.explicit) MIcon.Explicit(size = 13.dp, endPadding = 4.dp)
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = onSurfaceColor.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                PlaybackErrorIndicator(hasPlaybackError = error != null)
             }
         }
     }
@@ -603,16 +634,15 @@ private fun PlayPauseIconButton(
     val castIsPlaying by castHandler?.castIsPlaying?.collectAsState() ?: remember { mutableStateOf(false) }
     val effectiveIsPlaying = if (isCasting) castIsPlaying else isPlaying
     val isListenTogetherGuest = listenTogetherManager?.let { it.isInRoom && !it.isHost } ?: false
+    val playPausePunch = rememberIridePunchAnimation()
 
     IconButton(
         modifier = Modifier.clip(CircleShape),
+        enabled = !isListenTogetherGuest,
         onClick = {
-            if (isListenTogetherGuest) return@IconButton
+            playPausePunch.play()
             if (isCasting) {
                 if (castIsPlaying) castHandler?.pause() else castHandler?.play()
-            } else if (playbackState == Player.STATE_ENDED) {
-                playerConnection.player.seekTo(0, 0)
-                playerConnection.player.playWhenReady = true
             } else {
                 playerConnection.togglePlayPause()
             }
@@ -620,15 +650,11 @@ private fun PlayPauseIconButton(
     ) {
         Icon(
             painter = painterResource(
-                when {
-                    playbackState == Player.STATE_ENDED -> R.drawable.replay
-                    effectiveIsPlaying -> R.drawable.pause
-                    else -> R.drawable.play
-                },
+                if (effectiveIsPlaying) R.drawable.mini_player_pause_bold else R.drawable.play,
             ),
-            contentDescription = null,
+            contentDescription = stringResource(if (effectiveIsPlaying) R.string.pause else R.string.play),
             tint = onSurfaceColor,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(28.dp).iridePunchScale(playPausePunch),
         )
     }
 }
@@ -655,4 +681,3 @@ private fun SkipNextIconButton(
         )
     }
 }
-

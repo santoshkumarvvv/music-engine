@@ -1,9 +1,15 @@
 # Mikasa
 
-Android music player and streaming client.
+Mikasa is an Android music player built in Kotlin and Jetpack Compose with YouTube Music playback, synced and translated lyrics, parametric equalizer, Android Auto support, home screen widgets, and custom playback engine stability.
 
-## Features
-- YouTube Music catalog browsing, search, home shelves, daily charts, albums, artists, and podcasts
-- Synchronized and translated lyrics (BetterLyrics, LrcLib, KuGou, Paxsenix)
-- Parametric equalizer, sleep timer, alarm scheduler, backup & restore
-- Audio recognition, Discord Rich Presence, Last.fm scrobbling, Listen Together, Android Auto, and home screen widgets
+## Downloads
+
+Latest APK releases are published directly in [GitHub Releases](https://github.com/santoshkumarvvv/music-engine/releases).
+
+## Building
+
+Open the project in Android Studio or build via Gradle:
+
+```bash
+./gradlew :app:assembleRelease
+```

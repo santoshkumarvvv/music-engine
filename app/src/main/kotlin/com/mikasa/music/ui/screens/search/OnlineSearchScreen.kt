@@ -1,7 +1,12 @@
 package com.mikasa.music.ui.screens.search
 
+import android.os.SystemClock
+import com.mikasa.music.navigation.AppRoutes
+import com.mikasa.music.ui.component.isExplicitSong
 import com.mikasa.music.ui.component.CollectionExpansionKind
+import com.mikasa.music.ui.component.PlaylistArtwork
 import com.mikasa.music.ui.component.rememberCollectionExpansionTile
+import com.mikasa.music.ui.component.rememberArtistPortraitTile
 
 import androidx.compose.foundation.shape.CircleShape
 
@@ -9,7 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -34,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import com.mikasa.music.ui.theme.CollectionArtworkShape
 import com.mikasa.music.ui.theme.FolioShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,20 +65,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.edit
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -82,23 +88,25 @@ import com.iride.innertube.models.EpisodeItem
 import com.iride.innertube.models.PlaylistItem
 import com.iride.innertube.models.PodcastItem
 import com.iride.innertube.models.SongItem
+import com.iride.innertube.models.YTItem
 import com.iride.innertube.models.WatchEndpoint
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.ListThumbnailSize
-import com.mikasa.music.constants.MainTopGradientKey
 import com.mikasa.music.constants.PauseSearchHistoryKey
 import com.mikasa.music.constants.SuggestionItemHeight
 import com.mikasa.music.models.toMediaMetadata
 import com.mikasa.music.playback.queues.YouTubeQueue
 import com.mikasa.music.ui.component.IridePageLayout
-import com.mikasa.music.ui.component.searchGenreChipsGridItems
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.gestureNavigationEnabled
 import com.mikasa.music.ui.component.LibraryListPage
 import com.mikasa.music.ui.component.LocalArtworkBackgroundColor
 import com.mikasa.music.ui.component.LibraryPageMenuAction
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.YouTubeListItem
 import com.mikasa.music.ui.menu.YouTubeAlbumMenu
@@ -109,28 +117,19 @@ import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.ui.theme.fillSubtle
 import com.mikasa.music.ui.theme.strokeCard
 import com.mikasa.music.ui.theme.strokeHairline
-import com.mikasa.music.ui.theme.textPrimary
 import com.mikasa.music.ui.theme.textSecondary
 import com.mikasa.music.ui.theme.textTertiary
 import com.mikasa.music.ui.utils.resize
-import com.mikasa.music.utils.GenreProvider
-import com.mikasa.music.utils.dataStore
-import com.mikasa.music.utils.get
 import com.mikasa.music.utils.recordSearchHistoryOpen
+import com.mikasa.music.utils.recordArtistSearchHistoryOpen
+import com.mikasa.music.utils.distinctSearchHistoryEntries
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.OnlineSearchSuggestionViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import org.json.JSONObject
 
 @OptIn(
     ExperimentalFoundationApi::class,
@@ -152,7 +151,7 @@ fun OnlineSearchScreen(
     onScrollChanged: (Boolean) -> Unit = {},
     pageMenuSections: List<List<LibraryPageMenuAction>> = emptyList(),
     lazyListState: LazyListState = rememberLazyListState(),
-    viewModel: OnlineSearchSuggestionViewModel = hiltViewModel(),
+    viewModel: OnlineSearchSuggestionViewModel? = null,
 ) {
     val database = LocalDatabase.current
     val context = LocalContext.current
@@ -163,92 +162,34 @@ fun OnlineSearchScreen(
 
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
-    val viewState by viewModel.viewState.collectAsState()
+    val suggestionModel = if (header == null) viewModel ?: hiltViewModel() else null
+    val viewState = suggestionModel?.viewState?.collectAsState()?.value
+        ?: remember { com.mikasa.music.viewmodels.SearchSuggestionViewState() }
 
-    var listeningGenreScores by
-        remember(context) {
-            mutableStateOf(
-                decodeGenreListeningScores(
-                    context.dataStore[SearchGenrePersonalization.listeningScoresKey]
-                )
-            )
-        }
-    var tappedGenreScores by
-        remember(context) {
-            mutableStateOf(
-                decodeGenreTapScores(context.dataStore[SearchGenrePersonalization.tapScoresKey])
-            )
-        }
-    val searchGenres =
-        remember(listeningGenreScores, tappedGenreScores) {
-            SearchGenrePersonalization.rank(listeningGenreScores, tappedGenreScores)
-        }
-
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
 
     LaunchedEffect(lazyListState) {
         snapshotFlow { lazyListState.firstVisibleItemIndex > 0 }.collect(onScrollChanged)
     }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query, suggestionModel) {
+        val model = suggestionModel ?: return@LaunchedEffect
+        var lastNonBlankQueryAt: Long? = null
         snapshotFlow { query }
-            .debounce(300L)
+            .debounce { draft ->
+                if (draft.isBlank()) {
+                    lastNonBlankQueryAt = null
+                    0L
+                } else {
+                    val now = SystemClock.elapsedRealtime()
+                    val previous = lastNonBlankQueryAt
+                    lastNonBlankQueryAt = now
+                    if (previous == null || now - previous >= 1_000L) 0L else 400L
+                }
+            }
             .collectLatest {
-                viewModel.query.value = it
+                model.query.value = it
             }
-    }
-
-    LaunchedEffect(database, query.isEmpty(), isFocused) {
-        if (query.isNotEmpty() || isFocused) return@LaunchedEffect
-        val preferences = context.dataStore.data.first()
-        tappedGenreScores =
-            decodeGenreTapScores(preferences[SearchGenrePersonalization.tapScoresKey])
-        listeningGenreScores =
-            decodeGenreListeningScores(preferences[SearchGenrePersonalization.listeningScoresKey])
-
-        val songs =
-            runCatching {
-                    database
-                        .mostPlayedSongs(0L, limit = SearchGenrePersonalization.MAX_LISTENING_SEEDS)
-                        .first()
-                }
-                .getOrDefault(emptyList())
-        if (songs.isEmpty()) return@LaunchedEffect
-        val semaphore = Semaphore(3)
-        val listening = coroutineScope {
-            songs
-                .map { song ->
-                    async {
-                        val tags =
-                            try {
-                                semaphore.withPermit {
-                                    GenreProvider.getGenres(
-                                        songId = song.id,
-                                        title = song.title,
-                                        artist = song.orderedArtists.firstOrNull()?.name,
-                                    )
-                                }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                        SearchGenreListening(tags, song.song.totalPlayTime)
-                    }
-                }
-                .map { it.await() }
-        }
-        val freshScores = SearchGenrePersonalization.listeningScores(listening)
-        if (freshScores.isNotEmpty()) {
-            listeningGenreScores = freshScores
-            runCatching {
-                context.dataStore.edit {
-                    it[SearchGenrePersonalization.listeningScoresKey] =
-                        JSONObject(freshScores).toString()
-                }
-            }
-        }
     }
 
     val suggestionContent: LazyListScope.() -> Unit = {
@@ -257,30 +198,16 @@ fun OnlineSearchScreen(
         }
         if (query.isNotEmpty() && !viewState.isUrlQuery) {
             resultsContent()
-        } else if (query.isEmpty()) {
-            searchGenreChipsGridItems(
-                genres = searchGenres.map { it.name },
-                onGenreClick = { genreName ->
-                    coroutineScope.launch {
-                        var updated = tappedGenreScores
-                        context.dataStore.edit {
-                            val latest =
-                                decodeGenreTapScores(
-                                    it[SearchGenrePersonalization.tapScoresKey]
-                                )
-                            updated =
-                                latest + (genreName to ((latest[genreName] ?: 0) + 1))
-                            it[SearchGenrePersonalization.tapScoresKey] =
-                                JSONObject(updated).toString()
-                        }
-                        tappedGenreScores = updated
-                        onQueryChange(
-                            TextFieldValue(genreName, TextRange(genreName.length))
-                        )
-                        onSearch(genreName)
-                    }
-                },
-            )
+        } else if (query.isEmpty() && !isFocused) {
+            if (header != null) {
+                item(key = "search_genre_header_spacing") {
+                    Spacer(Modifier.height(5.dp))
+                }
+            }
+            searchGenreGrid {
+                onQueryChange(TextFieldValue(it.name, TextRange(it.name.length)))
+                onSearch(it.name)
+            }
         } else {
 
             if (viewState.isUrlQuery && viewState.parsedUrlItem != null) {
@@ -302,6 +229,7 @@ fun OnlineSearchScreen(
                     val item = viewState.parsedUrlItem!!
                     YouTubeListItem(
                         item = item,
+                        subtitleOverride = item.searchSubtitle(),
                         isActive =
                             when (item) {
                                 is SongItem -> mediaMetadata?.id == item.id
@@ -385,17 +313,18 @@ fun OnlineSearchScreen(
                                     }
                                 }
                             ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = null,
-                                )
+                                TrackOverflowIcon()
                             }
                         },
                         modifier =
-                            Modifier.irideFolioCombinedClickable(
+                            Modifier.mikasaFolioCombinedClickable(
+                                    explicitTrack = item.isExplicitSong(),
                                     onClick = {
-                                        if (!pauseSearchHistory)
-                                            database.recordSearchHistoryOpen(query, item)
+                                        if (!pauseSearchHistory) {
+                                            coroutineScope.launch {
+                                                database.recordSearchHistoryOpen(query, item)
+                                            }
+                                        }
                                         when (item) {
                                             is SongItem -> {
                                                 if (item.id == mediaMetadata?.id) {
@@ -409,22 +338,22 @@ fun OnlineSearchScreen(
                                             }
 
                                             is AlbumItem -> {
-                                                navController.navigate("album/${item.id}")
+                                                navController.navigate(AppRoutes.album(item.id))
                                                 onDismiss()
                                             }
 
                                             is ArtistItem -> {
-                                                navController.navigate("artist/${item.id}")
+                                                navController.navigate(AppRoutes.artist(item.id))
                                                 onDismiss()
                                             }
 
                                             is PlaylistItem -> {
-                                                navController.navigate("online_playlist/${item.id}")
+                                                navController.navigate(AppRoutes.onlinePlaylist(item.id))
                                                 onDismiss()
                                             }
 
                                             is PodcastItem -> {
-                                                navController.navigate("online_podcast/${item.id}")
+                                                navController.navigate(AppRoutes.onlinePodcast(item.id))
                                                 onDismiss()
                                             }
 
@@ -529,15 +458,16 @@ fun OnlineSearchScreen(
                 }
             }
 
-            items(viewState.history, key = { "history_${it.query}" }) { history ->
+            items(viewState.history.distinctSearchHistoryEntries(), key = { "history_${it.query}" }) { history ->
+                val itemId = history.itemId
                 val collectionTile = when {
-                    history.itemId == null -> Modifier to Modifier
+                    itemId == null -> Modifier to Modifier
                     history.itemType == "album" -> rememberCollectionExpansionTile(
-                        CollectionExpansionKind.Album, history.itemId,
+                        CollectionExpansionKind.Album, itemId,
                         artworkUrl = history.thumbnailUrl, title = history.title ?: history.query,
                     )
                     history.itemType == "playlist" -> rememberCollectionExpansionTile(
-                        CollectionExpansionKind.Playlist, history.itemId,
+                        CollectionExpansionKind.Playlist, itemId,
                         artworkUrl = history.thumbnailUrl, title = history.title ?: history.query,
                     )
                     else -> Modifier to Modifier
@@ -547,6 +477,15 @@ fun OnlineSearchScreen(
                     online = false,
                     thumbnailUrl = history.thumbnailUrl,
                     isArtistThumbnail = history.itemType == "artist",
+                    isCollectionThumbnail = history.itemType == "album",
+                    playlistId = itemId.takeIf { history.itemType == "playlist" },
+                    leadingIcon = when (history.itemType) {
+                        "artist" -> R.drawable.artist
+                        "album" -> R.drawable.album
+                        "playlist" -> R.drawable.playlist_play
+                        "song" -> R.drawable.music_note
+                        else -> R.drawable.history
+                    },
                     onClick = {
                         when (history.itemType) {
                             "song" -> {
@@ -560,15 +499,26 @@ fun OnlineSearchScreen(
                                 onDismiss()
                             }
                             "album" -> {
-                                navController.navigate("album/${history.itemId}")
+                                history.itemId?.let { navController.navigate(AppRoutes.album(it)) }
                                 onDismiss()
                             }
                             "artist" -> {
-                                navController.navigate("artist/${history.itemId}")
-                                onDismiss()
+                                val artistId = history.itemId
+                                if (!artistId.isNullOrBlank()) {
+                                    val artistName = history.title?.takeIf(String::isNotBlank) ?: history.query
+                                    coroutineScope.launch {
+                                        database.recordArtistSearchHistoryOpen(artistId, artistName, history.thumbnailUrl)
+                                    }
+                                    onDismiss()
+                                    onSearch(artistName)
+                                    navController.navigate(AppRoutes.artist(artistId))
+                                } else {
+                                    onSearch(history.title ?: history.query)
+                                    onDismiss()
+                                }
                             }
                             "playlist" -> {
-                                navController.navigate("online_playlist/${history.itemId}")
+                                history.itemId?.let { navController.navigate(AppRoutes.onlinePlaylist(it)) }
                                 onDismiss()
                             }
                             else -> {
@@ -578,8 +528,8 @@ fun OnlineSearchScreen(
                         }
                     },
                     onDelete = {
-                        database.query {
-                            delete(history)
+                        coroutineScope.launch {
+                            database.searchHistoryRepository.delete(history)
                         }
                     },
                     onFillTextField = {
@@ -613,7 +563,7 @@ fun OnlineSearchScreen(
 
             if (
                 viewState.items.isNotEmpty() &&
-                    viewState.history.size + viewState.suggestions.size > 0
+                    viewState.history.distinctSearchHistoryEntries().size + viewState.suggestions.size > 0
             ) {
                 item(key = "search_divider") {
                     HorizontalDivider(
@@ -629,6 +579,7 @@ fun OnlineSearchScreen(
             items(viewState.items, key = { "item_${it.id}" }) { item ->
                 YouTubeListItem(
                     item = item,
+                    subtitleOverride = item.searchSubtitle(),
                     isActive =
                         when (item) {
                             is SongItem -> mediaMetadata?.id == item.id
@@ -712,17 +663,17 @@ fun OnlineSearchScreen(
                                 }
                             }
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.more_vert),
-                                contentDescription = null,
-                            )
+                            TrackOverflowIcon()
                         }
                     },
                     modifier =
-                        Modifier.irideFolioCombinedClickable(
+                        Modifier.mikasaFolioCombinedClickable(
+                                explicitTrack = item.isExplicitSong(),
                                 onClick = {
                                     if (!pauseSearchHistory)
-                                        database.recordSearchHistoryOpen(query, item)
+                                        coroutineScope.launch {
+                                            database.recordSearchHistoryOpen(query, item)
+                                        }
                                     when (item) {
                                         is SongItem -> {
                                             if (item.id == mediaMetadata?.id) {
@@ -736,22 +687,22 @@ fun OnlineSearchScreen(
                                         }
 
                                         is AlbumItem -> {
-                                            navController.navigate("album/${item.id}")
+                                            navController.navigate(AppRoutes.album(item.id))
                                             onDismiss()
                                         }
 
                                         is ArtistItem -> {
-                                            navController.navigate("artist/${item.id}")
+                                            navController.navigate(AppRoutes.artist(item.id))
                                             onDismiss()
                                         }
 
                                         is PlaylistItem -> {
-                                            navController.navigate("online_playlist/${item.id}")
+                                            navController.navigate(AppRoutes.onlinePlaylist(item.id))
                                             onDismiss()
                                         }
 
                                         is PodcastItem -> {
-                                            navController.navigate("online_podcast/${item.id}")
+                                            navController.navigate(AppRoutes.onlinePodcast(item.id))
                                             onDismiss()
                                         }
 
@@ -860,7 +811,6 @@ fun OnlineSearchScreen(
                 when {
                         header != null && LocalArtworkBackgroundColor.current != null -> Color.Transparent
                         pureBlack -> Color.Black
-                        mainTopGradient -> Color.Transparent
                         else -> MaterialTheme.colorScheme.background
                 }
             )
@@ -868,9 +818,12 @@ fun OnlineSearchScreen(
         IridePageLayout(
             titleRes = R.string.search,
             state = lazyListState,
+            showTopScrim = true,
             bottomPadding =
-                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 16.dp,
+                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
             showTopBar = true,
+            contentTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                if (gestureNavigationEnabled()) MikasaFolio.TitleTopSpacing else MikasaFolio.TitleAfterControls,
             modifier = pageModifier,
             contentHorizontalPadding = 0.dp,
             menuSections = pageMenuSections,
@@ -880,8 +833,9 @@ fun OnlineSearchScreen(
         IridePageLayout(
             titleRes = R.string.search,
             state = lazyListState,
+            showTopScrim = true,
             bottomPadding =
-                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 16.dp,
+                LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
             modifier = pageModifier,
             content = suggestionContent,
         )
@@ -889,52 +843,6 @@ fun OnlineSearchScreen(
 }
 
 private object DiscoveryWeeklyPending
-
-@Composable
-private fun SearchGenreCard(
-    genre: SearchGenre,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        contentAlignment = Alignment.BottomStart,
-        modifier =
-            modifier
-                .height(72.dp)
-                .clip(FolioShape(18.dp))
-                .background(MaterialTheme.colorScheme.fillSubtle)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(12.dp),
-    ) {
-        Text(
-            text = genre.name,
-            style =
-                MaterialTheme.typography.labelLarge.copy(
-                    fontFamily = IBMPlexMonoFontFamily,
-                    fontSize = 13.sp,
-                    letterSpacing = (-0.1).sp,
-                ),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.textPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-private fun decodeGenreListeningScores(encoded: String?): Map<String, Float> =
-    runCatching {
-            val json = JSONObject(encoded ?: "{}")
-            json.keys().asSequence().associateWith { json.optDouble(it).toFloat() }
-        }
-        .getOrDefault(emptyMap())
-
-private fun decodeGenreTapScores(encoded: String?): Map<String, Int> =
-    runCatching {
-            val json = JSONObject(encoded ?: "{}")
-            json.keys().asSequence().associateWith { json.optInt(it) }
-        }
-        .getOrDefault(emptyMap())
 
 @Composable
 private fun DiscoveryWeeklyCard(
@@ -965,7 +873,7 @@ private fun DiscoveryWeeklyCard(
                             FolioShape(18.dp),
                         )
                 )
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(onClick = onClick)
     ) {
         if (mosaicThumbnails.isNotEmpty()) {
             Box(
@@ -1078,10 +986,52 @@ fun SuggestionItem(
     pureBlack: Boolean,
     useIrideStyle: Boolean = false,
     thumbnailUrl: String? = null,
+    subtitle: String? = null,
     isArtistThumbnail: Boolean = false,
+    isCollectionThumbnail: Boolean = false,
+    playlistId: String? = null,
+    searchItem: YTItem? = null,
+    historyItemId: String? = null,
+    historyItemType: String? = null,
+    leadingIcon: Int = if (online) R.drawable.search else R.drawable.history,
     showDelete: Boolean = !online && !useIrideStyle,
     thumbnailModifier: Modifier = Modifier,
 ) {
+    val artistItem = searchItem as? ArtistItem
+    val opensHistoryDestination = !historyItemId.isNullOrBlank() &&
+        historyItemType in setOf("artist", "album", "playlist")
+    val transitionArtistId = artistItem?.id ?: historyItemId.takeIf { historyItemType == "artist" }
+    val artistTile = if (transitionArtistId != null) {
+        rememberArtistPortraitTile(
+            artistId = transitionArtistId,
+            name = artistItem?.title ?: query,
+            url = artistItem?.thumbnail ?: thumbnailUrl,
+            channelId = artistItem?.channelId,
+            externalEnabled = artistItem?.let { !it.isProfile } ?: transitionArtistId.startsWith("UC"),
+        )
+    } else Modifier to Modifier
+    val albumItem = searchItem as? AlbumItem
+    val songAlbum = (searchItem as? SongItem)?.album
+    val transitionAlbumId = albumItem?.id ?: songAlbum?.id
+        ?: historyItemId.takeIf { historyItemType == "album" }
+    val albumTile = if (transitionAlbumId != null) {
+        rememberCollectionExpansionTile(
+            kind = CollectionExpansionKind.Album,
+            id = transitionAlbumId,
+            artworkUrl = albumItem?.thumbnail ?: (searchItem as? SongItem)?.thumbnail ?: thumbnailUrl,
+            title = albumItem?.title ?: songAlbum?.name ?: query,
+        )
+    } else Modifier to Modifier
+    val playlistItem = searchItem as? PlaylistItem
+    val transitionPlaylistId = playlistItem?.id ?: historyItemId.takeIf { historyItemType == "playlist" }
+    val playlistTile = if (transitionPlaylistId != null) {
+        rememberCollectionExpansionTile(
+            kind = CollectionExpansionKind.Playlist,
+            id = transitionPlaylistId,
+            artworkUrl = playlistItem?.thumbnail ?: thumbnailUrl,
+            title = playlistItem?.title ?: query,
+        )
+    } else Modifier to Modifier
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
@@ -1095,10 +1045,24 @@ fun SuggestionItem(
                         else -> MaterialTheme.colorScheme.surface
                     }
                 )
-                .clickable(role = Role.Button, onClick = onClick)
+                .then(artistTile.first)
+                .then(albumTile.first)
+                .then(playlistTile.first)
+                .clickable(onClick = onClick)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {
-        if (thumbnailUrl != null) {
+        if (playlistId != null) {
+            PlaylistArtwork(
+                title = query,
+                thumbnailUrl = thumbnailUrl,
+                playlistId = playlistId,
+                modifier = Modifier.padding(start = if (useIrideStyle) 20.dp else 12.dp, end = 12.dp)
+                    .size(ListThumbnailSize)
+                    .then(thumbnailModifier)
+                    .then(playlistTile.second),
+                showBadge = false,
+            )
+        } else if (thumbnailUrl != null) {
             AsyncImage(
                 model =
                     ImageRequest.Builder(LocalContext.current)
@@ -1113,10 +1077,21 @@ fun SuggestionItem(
                     Modifier.padding(start = if (useIrideStyle) 20.dp else 12.dp, end = 12.dp)
                         .size(ListThumbnailSize)
                         .then(thumbnailModifier)
-                        .clip(if (isArtistThumbnail) CircleShape else FolioShape(4.dp)),
+                    .clip(if (isArtistThumbnail) CircleShape else if (isCollectionThumbnail) CollectionArtworkShape else FolioShape(4.dp))
+                    .then(artistTile.second)
+                    .then(albumTile.second)
+                    .then(playlistTile.second),
             )
         } else if (useIrideStyle) {
-            Spacer(modifier = Modifier.width(20.dp))
+            Icon(
+                painter = painterResource(leadingIcon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.textSecondary,
+                modifier = Modifier.padding(start = 20.dp, end = 12.dp)
+                    .size(ListThumbnailSize)
+                    .padding(4.dp)
+                    .alpha(0.7f),
+            )
         } else {
             Icon(
                 painterResource(if (online) R.drawable.search else R.drawable.history),
@@ -1126,24 +1101,34 @@ fun SuggestionItem(
             )
         }
 
-        Text(
-            text = query,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style =
-                if (useIrideStyle) {
-                    MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = IBMPlexMonoFontFamily,
-                        fontSize = 13.sp,
-                    )
-                } else {
-                    MaterialTheme.typography.bodyLarge
-                },
-            color =
-                if (useIrideStyle) MaterialTheme.colorScheme.textSecondary
-                else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f).padding(end = if (useIrideStyle) 12.dp else 0.dp),
-        )
+        Column(Modifier.weight(1f).padding(end = if (useIrideStyle) 12.dp else 0.dp)) {
+            Text(
+                text = query,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style =
+                    if (useIrideStyle) {
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = IBMPlexMonoFontFamily,
+                            fontSize = 15.sp,
+                        )
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                color =
+                    if (useIrideStyle) MaterialTheme.colorScheme.textSecondary
+                    else MaterialTheme.colorScheme.onSurface,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.textTertiary,
+                )
+            }
+        }
 
         if (showDelete) {
             IconButton(
@@ -1161,15 +1146,17 @@ fun SuggestionItem(
         }
 
         IconButton(
-            onClick = onFillTextField,
+            onClick = if (opensHistoryDestination) onClick else onFillTextField,
             modifier = Modifier.alpha(if (useIrideStyle) 1f else 0.5f),
         ) {
             Icon(
-                painter = painterResource(R.drawable.arrow_top_left),
+                painter = painterResource(if (opensHistoryDestination) R.drawable.arrow_forward else R.drawable.navigate_next),
                 contentDescription = null,
                 tint =
                     if (useIrideStyle) MaterialTheme.colorScheme.textTertiary
                     else LocalContentColor.current,
+                modifier = Modifier.size(if (opensHistoryDestination) 20.dp else 16.dp)
+                    .then(if (opensHistoryDestination) Modifier.rotate(-45f) else Modifier),
             )
         }
     }

@@ -15,6 +15,7 @@ import android.graphics.Shader
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.mikasa.music.utils.OfflineArtwork
 import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -22,7 +23,8 @@ import coil3.request.crossfade
 import coil3.toBitmap
 import com.mikasa.music.MainActivity
 import com.mikasa.music.R
-import com.mikasa.music.db.DatabaseDao
+import com.mikasa.music.db.MusicDatabase
+import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.entities.RecognitionHistory
 import com.mikasa.music.recognition.MusicRecognitionService
 import com.iride.shazamkit.models.RecognitionStatus
@@ -30,7 +32,6 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,7 +48,7 @@ import timber.log.Timber
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface RecognizerWidgetEntryPoint {
-    fun databaseDao(): DatabaseDao
+    fun database(): MusicDatabase
 }
 
 /**
@@ -63,7 +64,7 @@ class MusicRecognizerWidgetService : Service() {
     private var pulseJob: Job? = null
 
     private val imageLoader by lazy {
-        ImageLoader.Builder(this).crossfade(false).build()
+        OfflineArtwork.configure(ImageLoader.Builder(this), this).crossfade(false).build()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -105,7 +106,7 @@ class MusicRecognizerWidgetService : Service() {
             .setContentText(getString(R.string.widget_recognizer_notification_text))
             .setContentIntent(openAppIntent)
             .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
+                android.android.R.drawable.ic_menu_close_clear_cancel,
                 getString(android.R.string.cancel),
                 stopIntent
             )
@@ -160,7 +161,7 @@ class MusicRecognizerWidgetService : Service() {
                             val dao = EntryPointAccessors.fromApplication(
                                 applicationContext,
                                 RecognizerWidgetEntryPoint::class.java
-                            ).databaseDao()
+                            ).database()
                             dao.insert(
                                 RecognitionHistory(
                                     trackId = result.result.trackId,
@@ -177,7 +178,7 @@ class MusicRecognizerWidgetService : Service() {
                                     spotifyUrl = result.result.spotifyUrl,
                                     isrc = result.result.isrc,
                                     youtubeVideoId = result.result.youtubeVideoId,
-                                    recognizedAt = LocalDateTime.now()
+                                    recognizedAt = currentLocalDateTime()
                                 )
                             )
                             MusicRecognitionService.resultSavedExternally = true

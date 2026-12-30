@@ -1,13 +1,21 @@
 package com.mikasa.music.viewmodels
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.iride.innertube.YouTube
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.iride.innertube.models.SongItem
 import com.mikasa.music.db.MusicDatabase
+import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.entities.PlaylistEntity
 import com.mikasa.music.db.entities.PlaylistSongMap
 import com.mikasa.music.models.toMediaMetadata
@@ -16,6 +24,8 @@ import com.mikasa.music.utils.spotify.SpotifyExportPlaylist
 import com.mikasa.music.utils.spotify.SpotifyExportTooLargeException
 import com.mikasa.music.utils.spotify.SpotifyExportTrack
 import com.mikasa.music.utils.spotify.SpotifyTrackMatcher
+import com.mikasa.music.utils.spotify.findSpotifySong
+import com.mikasa.music.utils.spotify.mapSpotifyTracks
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -26,6 +36,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
@@ -38,41 +49,12 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
-import java.time.LocalDateTime
+import java.net.URI
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
-
-enum class SpotifyImportPhase { PENDING, RESOLVING, READY, FAILED, SAVED }
-
-enum class SpotifyImportError { INVALID_FILE, FILE_TOO_LARGE, READ_FAILED, SAVE_FAILED }
-
-data class SpotifyImportPlaylist(
-    val id: String,
-    val name: String,
-    val total: Int,
-    val processed: Int = 0,
-    val matched: Int = 0,
-    val unmatched: Int = 0,
-    val failed: Int = 0,
-    val thumbnail: String? = null,
-    val thumbnails: List<String> = emptyList(),
-    val phase: SpotifyImportPhase = SpotifyImportPhase.PENDING,
-    val savedPlaylistId: String? = null,
-)
-
-data class SpotifyImportUiState(
-    val playlists: List<SpotifyImportPlaylist> = emptyList(),
-    val reading: Boolean = false,
-    val saving: Boolean = false,
-    val error: SpotifyImportError? = null,
-    val savedCount: Int = 0,
-) {
-    val canSave: Boolean
-        get() = !reading && !saving && playlists.none {
-            it.phase == SpotifyImportPhase.PENDING || it.phase == SpotifyImportPhase.RESOLVING
-        } && playlists.any { it.phase == SpotifyImportPhase.READY && it.matched > 0 }
-}
+import kotlin.math.min
 
 @HiltViewModel
 class SpotifyImportViewModel @Inject constructor(
@@ -84,21 +66,18 @@ class SpotifyImportViewModel @Inject constructor(
 
     private data class StagedPlaylist(
         val export: SpotifyExportPlaylist,
-        val outcomes: MutableList<TrackOutcome?>,
+        val outcomes: MutableList<SpotifyImportTrackOutcome?>,
     )
-
-    private sealed interface TrackOutcome {
-        data class Matched(val song: SongItem) : TrackOutcome
-        data object Unmatched : TrackOutcome
-        data object Failed : TrackOutcome
-    }
 
     // Staging mutates only on the main dispatcher. Searches alone run on IO.
     private val staged = mutableMapOf<String, StagedPlaylist>()
     private val playlistJobs = mutableMapOf<String, Job>()
-    private val searchCache = mutableMapOf<String, Deferred<TrackOutcome>>()
+    private val playlistRetryJobs = mutableMapOf<String, Job>()
+    private val artworkByPlaylistName = mutableMapOf<String, String>()
+    private val searchCache = mutableMapOf<String, Deferred<SpotifyImportTrackOutcome>>()
     private val cacheMutex = Mutex()
-    private val searchPermits = Semaphore(3)
+    private val searchConcurrency = 8
+    private val searchPermits = Semaphore(searchConcurrency)
     private val consecutiveSearchFailures = AtomicInteger()
     private var activeReads = 0
 
@@ -138,7 +117,11 @@ class SpotifyImportViewModel @Inject constructor(
                 name = if (export.name.trim().equals("Liked", ignoreCase = true)) {
                     context.getString(com.mikasa.music.R.string.spotify_exportify_liked_playlist_name)
                 } else export.name,
+                sourceName = export.name,
                 total = export.tracks.size,
+                coverThumbnails = export.tracks.take(4).mapNotNull { it.albumArtworkUrl },
+                spotifyArtworkUrl = artworkByPlaylistName[playlistNameKey(export.name)],
+                tracks = previewTracks(staged.getValue(id)),
                 phase = if (export.invalid) SpotifyImportPhase.FAILED else SpotifyImportPhase.PENDING,
             )
         }
@@ -192,111 +175,127 @@ class SpotifyImportViewModel @Inject constructor(
         playlistJobs[id]?.cancel()
         playlistJobs[id] = viewModelScope.launch {
             updateCard(id) { it.copy(phase = SpotifyImportPhase.RESOLVING) }
-            playlist.export.tracks.forEachIndexed { index, track ->
-                if (playlist.outcomes[index] == null) {
-                    val outcome = resolveTrack(track)
+            playlist.export.tracks.indices.filter { playlist.outcomes[it] == null }.asFlow()
+                .mapSpotifyTracks(searchConcurrency) { index -> index to resolveTrack(playlist.export.tracks[index]) }
+                .collect { (index, outcome) ->
                     playlist.outcomes[index] = outcome
                     updateCard(id) {
-                        it.copy(
-                            processed = it.processed + 1,
-                            matched = it.matched + if (outcome is TrackOutcome.Matched) 1 else 0,
-                            unmatched = it.unmatched + if (outcome == TrackOutcome.Unmatched) 1 else 0,
-                            failed = it.failed + if (outcome == TrackOutcome.Failed) 1 else 0,
-                            thumbnail = it.thumbnail ?: (outcome as? TrackOutcome.Matched)?.song?.thumbnail,
-                            thumbnails =
-                                playlist.outcomes
-                                    .filterIsInstance<TrackOutcome.Matched>()
-                                    .mapNotNull { matched -> matched.song.thumbnail }
-                                    .take(4),
+                        SpotifyImportStatePolicy.recordResolvedTrack(
+                            current = it,
+                            sourceTracks = playlist.export.tracks,
+                            outcomes = playlist.outcomes,
+                            index = index,
                         )
                     }
                 }
-            }
             updateCard(id) { it.copy(phase = SpotifyImportPhase.READY) }
+            if (playlist.outcomes.any { it !is SpotifyImportTrackOutcome.Matched }) {
+                scheduleUnmatchedRetries(id)
+            }
         }
     }
 
-    private fun publishProgress(id: String, playlist: StagedPlaylist) {
-        val outcomes = playlist.outcomes
-        updateCard(id) {
-            it.copy(
-                processed = outcomes.count { outcome -> outcome != null },
-                matched = outcomes.count { outcome -> outcome is TrackOutcome.Matched },
-                unmatched = outcomes.count { outcome -> outcome == TrackOutcome.Unmatched },
-                failed = outcomes.count { outcome -> outcome == TrackOutcome.Failed },
-                thumbnail = outcomes.firstNotNullOfOrNull { outcome -> (outcome as? TrackOutcome.Matched)?.song?.thumbnail },
-                thumbnails =
-                    outcomes.filterIsInstance<TrackOutcome.Matched>()
-                        .mapNotNull { outcome -> outcome.song.thumbnail }
-                        .take(4),
+    private fun scheduleUnmatchedRetries(id: String) {
+        if (playlistRetryJobs[id]?.isActive == true) return
+        playlistRetryJobs[id] = viewModelScope.launch {
+            var pause = 3_000L
+            while (true) {
+                delay(pause)
+                val playlist = staged[id] ?: return@launch
+                val retryGroups = playlist.outcomes.indices
+                    .filter { playlist.outcomes[it] !is SpotifyImportTrackOutcome.Matched }
+                    .groupBy { trackKey(playlist.export.tracks[it]) }
+                    .values.toList()
+                if (retryGroups.isEmpty()) return@launch
+                consecutiveSearchFailures.set(0)
+                retryGroups.asFlow().mapSpotifyTracks(searchConcurrency) { indices ->
+                    indices to resolveTrack(playlist.export.tracks[indices.first()], retry = true)
+                }.collect { (indices, outcome) ->
+                    indices.forEach { index -> playlist.outcomes[index] = outcome }
+                    updateCard(id) { current ->
+                        SpotifyImportStatePolicy.refreshResolvedTracks(
+                            current = current,
+                            sourceTracks = playlist.export.tracks,
+                            outcomes = playlist.outcomes,
+                        )
+                    }
+                    if (outcome is SpotifyImportTrackOutcome.Matched) {
+                        persistResolvedTrack(id, indices.first(), outcome.song)
+                    }
+                }
+                pause = (pause * 2).coerceAtMost(300_000L)
+            }
+        }
+    }
+
+    fun setPlaylistArtwork(playlistName: String, artworkUrl: String) {
+        if (!isSpotifyArtworkUrl(artworkUrl)) return
+        val key = playlistNameKey(playlistName)
+        if (key.isBlank()) return
+        artworkByPlaylistName[key] = artworkUrl
+        mutableUiState.update { state ->
+            state.copy(
+                playlists = state.playlists.map { playlist ->
+                    if (playlistNameKey(playlist.sourceName) == key) {
+                        playlist.copy(spotifyArtworkUrl = artworkUrl)
+                    } else playlist
+                },
             )
         }
     }
 
-    private suspend fun resolveTrack(track: SpotifyExportTrack): TrackOutcome {
-        if (track.title.isBlank() || track.artists.isEmpty()) return TrackOutcome.Unmatched
+    private fun previewTracks(playlist: StagedPlaylist): List<SpotifyImportTrack> =
+        SpotifyImportStatePolicy.previewTracks(playlist.export.tracks, playlist.outcomes)
+
+    private fun playlistNameKey(name: String) =
+        name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+
+    private suspend fun resolveTrack(track: SpotifyExportTrack, retry: Boolean = false): SpotifyImportTrackOutcome {
+        if (track.title.isBlank() || track.artists.isEmpty()) return SpotifyImportTrackOutcome.Unmatched
         val key = trackKey(track)
         val deferred = cacheMutex.withLock {
+            if (retry && searchCache[key]?.isCompleted == true) searchCache.remove(key)
             searchCache.getOrPut(key) {
                 viewModelScope.async(Dispatchers.IO) {
-                    searchPermits.withPermit { search(track) }
+                    searchPermits.withPermit { search(track, titleFirst = retry) }
                 }
             }
         }
         return deferred.await()
     }
 
-    private suspend fun search(track: SpotifyExportTrack): TrackOutcome {
+    private suspend fun persistResolvedTrack(playlistId: String, position: Int, song: SongItem) {
+        val savedId = mutableUiState.value.playlists.firstOrNull { it.id == playlistId }?.savedPlaylistId ?: return
+        database.withTransaction {
+            if (playlistSongMaps(savedId, 0).none { it.songId == song.id }) {
+                insert(song.toMediaMetadata())
+                insert(PlaylistSongMap(playlistId = savedId, songId = song.id, position = position))
+            }
+        }
+    }
+
+    private suspend fun search(track: SpotifyExportTrack, titleFirst: Boolean): SpotifyImportTrackOutcome {
         // Stop thousands of doomed requests when connectivity or the search service fails.
-        if (consecutiveSearchFailures.get() >= 6) return TrackOutcome.Failed
+        if (consecutiveSearchFailures.get() >= 6) return SpotifyImportTrackOutcome.Failed
         repeat(2) { attempt ->
             try {
-                val candidates = YouTube.search(
-                    "${track.title} ${track.artists.first()}",
-                    YouTube.SearchFilter.FILTER_SONG,
-                ).getOrThrow().items.filterIsInstance<SongItem>()
-                val song = candidates.mapNotNull { candidate ->
-                    if (candidate.isEpisode) null else SpotifyTrackMatcher.score(
-                        track, candidate.title, candidate.artists.map { it.name }, candidate.duration,
-                    )?.let { candidate to it }
-                }.maxByOrNull { it.second }?.first
+                val song = findSpotifySong(track, titleFirst = titleFirst)
                 consecutiveSearchFailures.set(0)
-                delay(180)
-                return song?.let { TrackOutcome.Matched(it) } ?: TrackOutcome.Unmatched
+                return song?.let { SpotifyImportTrackOutcome.Matched(it) } ?: SpotifyImportTrackOutcome.Unmatched
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
-                if (attempt == 0) delay(900)
+                if (attempt == 0) delay(250)
             }
         }
         consecutiveSearchFailures.incrementAndGet()
-        return TrackOutcome.Failed
-    }
-
-    fun retryFailures(id: String) {
-        if (mutableUiState.value.saving) return
-        val playlist = staged[id] ?: return
-        val card = mutableUiState.value.playlists.firstOrNull { it.id == id } ?: return
-        if (card.phase != SpotifyImportPhase.READY) return
-        updateCard(id) { it.copy(phase = SpotifyImportPhase.PENDING) }
-        viewModelScope.launch {
-            consecutiveSearchFailures.set(0)
-            cacheMutex.withLock {
-                playlist.outcomes.forEachIndexed { index, outcome ->
-                    if (outcome == TrackOutcome.Failed || outcome == TrackOutcome.Unmatched) {
-                        searchCache.remove(trackKey(playlist.export.tracks[index]))
-                        playlist.outcomes[index] = null
-                    }
-                }
-            }
-            publishProgress(id, playlist)
-            resolve(id)
-        }
+        return SpotifyImportTrackOutcome.Failed
     }
 
     fun remove(id: String) {
         if (mutableUiState.value.saving) return
         playlistJobs.remove(id)?.cancel()
+        playlistRetryJobs.remove(id)?.cancel()
         staged.remove(id)
         mutableUiState.update { it.copy(playlists = it.playlists.filterNot { card -> card.id == id }) }
         if (staged.isEmpty()) {
@@ -317,21 +316,24 @@ class SpotifyImportViewModel @Inject constructor(
         mutableUiState.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
-                val saved = cards.associate { card -> card.id to PlaylistEntity(
-                    name = card.name,
-                    isLocal = true,
-                    bookmarkedAt = LocalDateTime.now(),
-                    thumbnailUrl = card.thumbnail,
-                ) }
+                val saved = mutableMapOf<String, PlaylistEntity>()
+                cards.forEach { card ->
+                    saved[card.id] = PlaylistEntity(
+                        name = card.name,
+                        isLocal = true,
+                        bookmarkedAt = currentLocalDateTime(),
+                        thumbnailUrl = cachePlaylistArtwork(card),
+                    )
+                }
                 database.withTransaction {
                     cards.forEach { card ->
                         val entity = saved.getValue(card.id)
                         insert(entity)
-                        staged.getValue(card.id).outcomes.filterIsInstance<TrackOutcome.Matched>()
-                            .forEachIndexed { index, outcome ->
-                                insert(outcome.song.toMediaMetadata())
-                                insert(PlaylistSongMap(playlistId = entity.id, songId = outcome.song.id, position = index))
-                            }
+                        staged.getValue(card.id).outcomes.forEachIndexed { index, result ->
+                            val outcome = result as? SpotifyImportTrackOutcome.Matched ?: return@forEachIndexed
+                            insert(outcome.song.toMediaMetadata())
+                            insert(PlaylistSongMap(playlistId = entity.id, songId = outcome.song.id, position = index))
+                        }
                     }
                 }
                 // The save flag blocks edits/imports until the transaction and UI state agree.
@@ -352,6 +354,71 @@ class SpotifyImportViewModel @Inject constructor(
         }
     }
 
+    private suspend fun cachePlaylistArtwork(playlist: SpotifyImportPlaylist): String? = withContext(Dispatchers.IO) {
+        val artwork = playlist.spotifyArtworkUrl?.let { url -> loadSpotifyArtwork(url) }
+            ?: createTrackMosaic(playlist.coverThumbnails)
+        if (artwork == null) return@withContext null
+
+        val directory = File(context.filesDir, "playlist_covers")
+        if (!directory.exists() && !directory.mkdirs()) return@withContext null
+        val file = File(directory, "spotify_${playlist.id}.jpg")
+        try {
+            file.outputStream().buffered().use { output ->
+                check(artwork.compress(Bitmap.CompressFormat.JPEG, 92, output))
+            }
+            Uri.fromFile(file).toString()
+        } catch (error: CancellationException) {
+            file.delete()
+            throw error
+        } catch (_: Exception) {
+            file.delete()
+            null
+        }
+    }
+
+    private suspend fun loadSpotifyArtwork(url: String): Bitmap? {
+        if (!isSpotifyArtworkUrl(url)) return null
+        return try {
+            context.imageLoader.execute(
+                ImageRequest.Builder(context)
+                    .data(url)
+                    .allowHardware(false)
+                    .build(),
+            ).image?.toBitmap()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun createTrackMosaic(urls: List<String>): Bitmap? {
+        if (urls.isEmpty()) return null
+        val images = mutableListOf<Bitmap>()
+        for (url in urls.take(4)) loadSpotifyArtwork(url)?.let(images::add)
+        if (images.isEmpty()) return null
+
+        val size = 512
+        val cellSize = size / 2
+        val mosaic = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(mosaic)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        repeat(4) { index ->
+            val image = images[index % images.size]
+            val side = min(image.width, image.height)
+            val source = Rect(
+                (image.width - side) / 2,
+                (image.height - side) / 2,
+                (image.width + side) / 2,
+                (image.height + side) / 2,
+            )
+            val left = (index % 2) * cellSize
+            val top = (index / 2) * cellSize
+            canvas.drawBitmap(image, source, Rect(left, top, left + cellSize, top + cellSize), paint)
+        }
+        return mosaic
+    }
+
     private fun updateCard(id: String, transform: (SpotifyImportPlaylist) -> SpotifyImportPlaylist) {
         mutableUiState.update { state ->
             state.copy(playlists = state.playlists.map { if (it.id == id) transform(it) else it })
@@ -359,4 +426,11 @@ class SpotifyImportViewModel @Inject constructor(
     }
 
     private fun trackKey(track: SpotifyExportTrack) = SpotifyTrackMatcher.cacheKey(track)
+
+    private fun isSpotifyArtworkUrl(value: String): Boolean {
+        val uri = runCatching { URI(value) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+        return uri.scheme.equals("https", ignoreCase = true) &&
+            (host == "scdn.co" || host.endsWith(".scdn.co") || host.endsWith(".spotifycdn.com"))
+    }
 }

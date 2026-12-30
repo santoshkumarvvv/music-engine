@@ -22,7 +22,6 @@ data class ContinuationItemRenderer(
     }
 }
 
-/** Reply continuations can be nested in a button instead of continuationEndpoint (SimpMusic, GPL-3.0). */
 internal fun ContinuationItemRenderer.commentContinuationToken(): String? {
     fun JsonElement.findToken(): String? = when (this) {
         is JsonObject -> (get("token") as? JsonPrimitive)?.content

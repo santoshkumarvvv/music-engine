@@ -7,33 +7,53 @@ import androidx.compose.ui.platform.LocalContext
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.R
 import com.mikasa.music.db.entities.Artist
-import com.mikasa.music.ui.component.IrideFolioContextMenu
-import com.mikasa.music.ui.component.folioLibraryAction
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
 import com.mikasa.music.ui.component.folioMenuAction
 import kotlinx.coroutines.CoroutineScope
 
 @Composable
-fun ArtistMenu(originalArtist: Artist, coroutineScope: CoroutineScope, onDismiss: () -> Unit) {
+fun ArtistMenu(
+    originalArtist: Artist,
+    coroutineScope: CoroutineScope,
+    onDismiss: () -> Unit,
+    onSelectLibraryView: ((Boolean) -> Unit)? = null,
+    libraryViewActive: Boolean = false,
+) {
     val context = LocalContext.current
     val database = LocalDatabase.current
     val artistState = database.artist(originalArtist.id).collectAsState(initial = originalArtist)
     val artist = artistState.value ?: originalArtist
 
-    IrideFolioContextMenu(
+    MikasaFolioContextMenu(
         items =
             buildList {
-                add(
-                    folioLibraryAction(
-                        saved = artist.artist.bookmarkedAt != null,
-                        onClick = { database.transaction { update(artist.artist.toggleLike()) } },
+                if (onSelectLibraryView != null) {
+                    add(
+                        folioMenuAction(
+                            label = R.string.online,
+                            icon = R.drawable.language,
+                            onClick = { onSelectLibraryView(false) },
+                            selected = !libraryViewActive,
+                            section = R.string.filter_library,
+                        )
                     )
-                )
+                    add(
+                        folioMenuAction(
+                            label = R.string.filter_library,
+                            icon = if (libraryViewActive) R.drawable.bookmark_filled else R.drawable.bookmark_outlined,
+                            onClick = { onSelectLibraryView(true) },
+                            selected = libraryViewActive,
+                            section = R.string.filter_library,
+                        )
+                    )
+                }
 
                 if (artist.artist.isYouTubeArtist)
                     add(
                         folioMenuAction(
                             R.string.share,
                             R.drawable.share,
+                            section = R.string.share,
                             onClick = {
                                 context.startActivity(
                                     Intent.createChooser(

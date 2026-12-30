@@ -14,8 +14,8 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 115
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.115"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 116
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.116"
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField "String", "LASTFM_API_KEY", "\"\""
@@ -32,6 +32,7 @@ android {
                 exclude '**/MikasaApplication.kt'
             }
             kotlin {
+                srcDirs += 'src/main/rendering'
                 exclude '**/MikasaApplication.kt'
             }
         }
@@ -122,7 +123,7 @@ dependencies {
     // Untouched v1.0.42 engine dependency
     implementation 'com.github.MetrolistGroup.innertubex:innertubex:v0.14.0'
 
-    // Iride library modules
+    // Mikasa library modules
     implementation project(':iride-innertube')
     implementation project(':iride-kugou')
     implementation project(':iride-lrclib')

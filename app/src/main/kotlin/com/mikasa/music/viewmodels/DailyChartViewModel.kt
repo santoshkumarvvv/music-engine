@@ -4,46 +4,23 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mikasa.music.data.remote.ChartMarket
-import com.mikasa.music.data.remote.ChartTrack
 import com.mikasa.music.playback.queues.DailyChartQueue
 import com.mikasa.music.playback.queues.Queue
 import com.mikasa.music.repository.DailyChartRepository
-import com.mikasa.music.repository.ChartDirectoryRepository
+import com.mikasa.music.repository.ChartPlaylistIdentity
 import com.mikasa.music.repository.SavedChartPlaylistRepository
-import com.mikasa.music.data.remote.ChartMarkets
+import com.mikasa.music.repository.ChartRowLoader
+import com.mikasa.music.utils.NetworkConnectivityObserver
+import com.mikasa.music.navigation.AppRoutes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-@HiltViewModel
-class DailyChartsHomeViewModel @Inject constructor(
-    private val repository: DailyChartRepository,
-    private val directory: ChartDirectoryRepository,
-) : ViewModel() {
-    val charts = repository.charts
-    val markets = directory.state.map { if (it.hasSourceCatalog) it.markets else ChartMarkets.bootstrap }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChartMarkets.bootstrap)
-    private var refreshJob: Job? = null
-
-    suspend fun refreshMarket(market: ChartMarket) = repository.refresh(market)
-
-    suspend fun refreshCatalog() = directory.refresh()
-
-    fun refresh() {
-        if (refreshJob?.isActive == true) return
-        refreshJob = viewModelScope.launch {
-            coroutineScope { ChartMarket.home.forEach { market -> launch { repository.refresh(market) } } }
-        }
-    }
-}
 
 enum class ChartPlaybackError { UNAVAILABLE, NETWORK }
 
@@ -52,10 +29,18 @@ class DailyChartViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: DailyChartRepository,
     private val savedPlaylists: SavedChartPlaylistRepository,
+    connectivity: NetworkConnectivityObserver,
 ) : ViewModel() {
-    val market = ChartMarket(checkNotNull(savedStateHandle.get<String>("market")))
+    val market = checkNotNull(
+        savedStateHandle.get<String>("market")?.let(::ChartMarket)
+            ?: savedStateHandle.get<String>("playlistId")?.let(ChartPlaylistIdentity::market),
+    )
     val charts = repository.charts
     val tracks = repository.tracks
+    val online = connectivity.networkStatus
+    val rowLoader = ChartRowLoader(viewModelScope) { track, retry ->
+        repository.resolve(track, retry, cacheOnly = !online.value) != null
+    }
     val savedPlaylist = savedPlaylists.playlist(market)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val mutableSaving = MutableStateFlow(false)
@@ -67,6 +52,8 @@ class DailyChartViewModel @Inject constructor(
     val startingRank = mutableStartingRank.asStateFlow()
     private val mutablePlaybackError = MutableStateFlow<ChartPlaybackError?>(null)
     val playbackError = mutablePlaybackError.asStateFlow()
+
+    suspend fun watchChart() = repository.watchCharts(setOf(market))
 
     fun refresh(force: Boolean = false) {
         if (refreshJob?.isActive == true) return
@@ -98,16 +85,6 @@ class DailyChartViewModel @Inject constructor(
         }.distinctBy { it.id }
     }
 
-    suspend fun loadTrack(track: ChartTrack) {
-        try {
-            repository.resolve(track)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // The repository publishes a retryable row state; scrolling must not cancel siblings.
-        }
-    }
-
     fun play(rank: Int?, title: String, hideExplicit: Boolean, shuffle: Boolean = false, onReady: (Queue) -> Unit) {
         val chart = repository.charts.value[market.code]?.chart ?: return
         val request = ++playbackRequest
@@ -122,7 +99,8 @@ class DailyChartViewModel @Inject constructor(
                     val song = repository.resolve(track, retry = true)
                         ?.takeUnless { hideExplicit && it.explicit } ?: continue
                     onReady(DailyChartQueue(
-                        sourceRoute = "daily_chart/${market.code}",
+                        marketCode = market.code,
+                        sourceRoute = AppRoutes.dailyChart(market.code),
                         title = title,
                         tracks = orderedTracks.dropWhile { it.spotifyId != track.spotifyId }.drop(1),
                         firstSong = song,

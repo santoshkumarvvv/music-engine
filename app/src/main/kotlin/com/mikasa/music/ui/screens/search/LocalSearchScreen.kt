@@ -1,9 +1,10 @@
 package com.mikasa.music.ui.screens.search
 
+import com.mikasa.music.navigation.AppRoutes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import com.mikasa.music.ui.component.irideFolioCombinedClickable
+import com.mikasa.music.ui.component.mikasaFolioCombinedClickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -32,7 +32,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -41,7 +40,6 @@ import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.LocalPlayerConnection
 import com.mikasa.music.R
 import com.mikasa.music.constants.CONTENT_TYPE_LIST
-import com.mikasa.music.constants.MainTopGradientKey
 import com.mikasa.music.db.entities.Album
 import com.mikasa.music.db.entities.Artist
 import com.mikasa.music.db.entities.Playlist
@@ -55,11 +53,13 @@ import com.mikasa.music.ui.component.ArtistListItem
 import com.mikasa.music.ui.component.ChipsRow
 import com.mikasa.music.ui.component.EmptyPlaceholder
 import com.mikasa.music.ui.component.IridePageLayout
-import com.mikasa.music.ui.component.searchGenreChipsGridItems
-import com.mikasa.music.ui.component.DefaultSearchGenreChips
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.gestureNavigationEnabled
+import androidx.compose.foundation.layout.statusBars
 import com.mikasa.music.ui.component.LibraryListPage
 import com.mikasa.music.ui.component.LibraryPageMenuAction
 import com.mikasa.music.ui.component.SongMenuIconButton
+import com.mikasa.music.ui.component.TrackOverflowIcon
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.NavigationTitle
 import com.mikasa.music.ui.component.PlaylistGridItem
@@ -70,7 +70,6 @@ import com.mikasa.music.ui.menu.AlbumMenu
 import com.mikasa.music.ui.menu.ArtistMenu
 import com.mikasa.music.ui.menu.PlaylistMenu
 import com.mikasa.music.ui.menu.SongMenu
-import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.LocalFilter
 import com.mikasa.music.viewmodels.LocalSearchViewModel
 import kotlinx.coroutines.flow.collect
@@ -88,7 +87,6 @@ fun LocalSearchScreen(
     onScrollChanged: (Boolean) -> Unit = {},
     pageMenuSections: List<List<LibraryPageMenuAction>> = emptyList(),
     lazyListState: LazyListState = rememberLazyListState(),
-    onSelectGenre: ((String) -> Unit)? = null,
     viewModel: LocalSearchViewModel = hiltViewModel(),
 ) {
     val queueSearchedSongsStr = stringResource(R.string.queue_searched_songs)
@@ -103,8 +101,6 @@ fun LocalSearchScreen(
 
     val searchFilter by viewModel.filter.collectAsState()
     val result by viewModel.result.collectAsState()
-
-    val mainTopGradient by rememberPreference(MainTopGradientKey, defaultValue = true)
 
     LaunchedEffect(lazyListState) {
         snapshotFlow { lazyListState.firstVisibleItemIndex > 0 }.collect(onScrollChanged)
@@ -148,19 +144,18 @@ fun LocalSearchScreen(
         IridePageLayout(
             titleRes = R.string.search,
             state = lazyListState,
+            showTopScrim = true,
             bottomPadding =
                 LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
             showTopBar = true,
+            contentTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+                if (gestureNavigationEnabled()) MikasaFolio.TitleTopSpacing else MikasaFolio.TitleAfterControls,
             contentHorizontalPadding = 0.dp,
             menuSections = pageMenuSections,
             modifier =
                 Modifier.fillMaxSize()
                     .background(
-                        when {
-                            pureBlack -> Color.Black
-                            mainTopGradient -> Color.Transparent
-                            else -> MaterialTheme.colorScheme.background
-                        }
+                        if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
                     )
                     .let { base ->
                         if (isLandscape) {
@@ -174,12 +169,6 @@ fun LocalSearchScreen(
         ) {
             item(key = "search_header") { header() }
             item(key = "local_search_chips") { chipsRow() }
-            if (query.isBlank() && onSelectGenre != null) {
-                searchGenreChipsGridItems(
-                    genres = DefaultSearchGenreChips,
-                    onGenreClick = onSelectGenre,
-                )
-            }
             localSearchResultItems(
                 result = result,
                 navController = navController,
@@ -202,14 +191,11 @@ fun LocalSearchScreen(
     IridePageLayout(
         titleRes = R.string.search,
         state = lazyListState,
+        showTopScrim = true,
         modifier =
             Modifier.fillMaxSize()
                 .background(
-                    when {
-                        pureBlack -> Color.Black
-                        mainTopGradient -> Color.Transparent
-                        else -> MaterialTheme.colorScheme.background
-                    }
+                    if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
                 )
                 .let { base ->
                     if (isLandscape) {
@@ -278,7 +264,8 @@ private fun LazyListScope.localSearchResultItems(
                 )
             }
 
-            item(key = "row_$filter") {
+            item(key = "row_${result.query}:$filter") {
+                val orderedItems = rememberSearchRowItems(items) { it.id }
                 LazyRow(
                     contentPadding =
                         PaddingValues(
@@ -287,7 +274,7 @@ private fun LazyListScope.localSearchResultItems(
                         )
                 ) {
                     items(
-                        items = items.distinctBy { it.id },
+                        items = orderedItems,
                         key = { "search_local_grid_${it.id}" },
                     ) { item ->
                         when (item) {
@@ -297,17 +284,14 @@ private fun LazyListScope.localSearchResultItems(
                                     isActive = item.id == mediaMetadata?.id,
                                     isPlaying = isPlaying,
                                     modifier =
-                                        Modifier.irideFolioCombinedClickable(
+                                        Modifier.mikasaFolioCombinedClickable(
+                                            explicitTrack = item.song.explicit,
                                             onClick = {
                                                 if (item.id == mediaMetadata?.id) {
                                                     playerConnection.togglePlayPause()
                                                 } else {
                                                     val songs =
-                                                        result.map
-                                                            .getOrDefault(
-                                                                LocalFilter.SONG,
-                                                                emptyList(),
-                                                            )
+                                                        orderedItems
                                                             .filterIsInstance<Song>()
                                                             .map { it.toMediaItem() }
                                                     playerConnection.playQueue(
@@ -345,10 +329,10 @@ private fun LazyListScope.localSearchResultItems(
                                     isPlaying = isPlaying,
                                     coroutineScope = coroutineScope,
                                     modifier =
-                                        Modifier.irideFolioCombinedClickable(
+                                        Modifier.mikasaFolioCombinedClickable(
                                             onClick = {
                                                 onDismiss()
-                                                navController.navigate("album/${item.id}")
+                                                navController.navigate(AppRoutes.album(item.id))
                                             },
                                             onLongClick = {
                                                 menuState.show(anchored = true) {
@@ -366,10 +350,10 @@ private fun LazyListScope.localSearchResultItems(
                                 ArtistGridItem(
                                     artist = item,
                                     modifier =
-                                        Modifier.irideFolioCombinedClickable(
+                                        Modifier.mikasaFolioCombinedClickable(
                                             onClick = {
                                                 onDismiss()
-                                                navController.navigate("artist/${item.id}")
+                                                navController.navigate(AppRoutes.artist(item.id))
                                             },
                                             onLongClick = {
                                                 menuState.show(anchored = true) {
@@ -387,10 +371,10 @@ private fun LazyListScope.localSearchResultItems(
                                 PlaylistGridItem(
                                     playlist = item,
                                     modifier =
-                                        Modifier.irideFolioCombinedClickable(
+                                        Modifier.mikasaFolioCombinedClickable(
                                             onClick = {
                                                 onDismiss()
-                                                navController.navigate("local_playlist/${item.id}")
+                                                navController.navigate(AppRoutes.localPlaylist(item.id))
                                             },
                                             onLongClick = {
                                                 menuState.show(anchored = true) {
@@ -448,14 +432,12 @@ private fun LazyListScope.localSearchResultItems(
                                     }
                                 }
                             ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = null,
-                                )
+                                TrackOverflowIcon()
                             }
                         },
                         modifier =
-                            Modifier.irideFolioCombinedClickable(
+                            Modifier.mikasaFolioCombinedClickable(
+                                    explicitTrack = item.song.explicit,
                                     onClick = {
                                         if (item.id == mediaMetadata?.id) {
                                             playerConnection.togglePlayPause()
@@ -503,7 +485,7 @@ private fun LazyListScope.localSearchResultItems(
                         modifier =
                             Modifier.clickable {
                                     onDismiss()
-                                    navController.navigate("album/${item.id}")
+                                    navController.navigate(AppRoutes.album(item.id))
                                 }
                                 .animateItem(),
                     )
@@ -515,7 +497,7 @@ private fun LazyListScope.localSearchResultItems(
                         modifier =
                             Modifier.clickable {
                                     onDismiss()
-                                    navController.navigate("artist/${item.id}")
+                                    navController.navigate(AppRoutes.artist(item.id))
                                 }
                                 .animateItem(),
                     )
@@ -527,7 +509,7 @@ private fun LazyListScope.localSearchResultItems(
                         modifier =
                             Modifier.clickable {
                                     onDismiss()
-                                    navController.navigate("local_playlist/${item.id}")
+                                    navController.navigate(AppRoutes.localPlaylist(item.id))
                                 }
                                 .animateItem(),
                     )

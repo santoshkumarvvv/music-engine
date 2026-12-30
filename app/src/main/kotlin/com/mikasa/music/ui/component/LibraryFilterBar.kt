@@ -72,10 +72,10 @@ fun <T> LibrarySortRow(
                 expanded = menuExpanded,
                 onClick = { menuExpanded = true },
             )
-            IrideFolioChoiceMenu(
+            MikasaFolioChoiceMenu(
                 expanded = menuExpanded, onDismissRequest = { menuExpanded = false },
                 actions = sortOptions.map { (type, label) ->
-                    IrideFolioMenuAction(label = label, selected = type == currentSort,
+                    MikasaFolioMenuAction(label = label, selected = type == currentSort,
                         onClick = { onSortChange(type) })
                 },
             )

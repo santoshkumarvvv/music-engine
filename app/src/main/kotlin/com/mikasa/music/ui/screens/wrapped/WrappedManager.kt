@@ -4,17 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.iride.innertube.YouTube
-import com.iride.innertube.models.AccountInfo
 import com.mikasa.music.constants.ArtistSongSortType
-import com.mikasa.music.db.DatabaseDao
-import com.mikasa.music.db.entities.Artist
+import com.mikasa.music.db.MusicDatabase
+import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.entities.PlaylistEntity
-import com.mikasa.music.db.entities.SongWithStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -24,18 +21,11 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
-import java.time.LocalDateTime
 import java.util.Calendar
 import java.util.UUID
 
-sealed class PlaylistCreationState {
-    object Idle : PlaylistCreationState()
-    object Creating : PlaylistCreationState()
-    object Success : PlaylistCreationState()
-}
-
 class WrappedManager(
-    private val databaseDao: DatabaseDao,
+    private val database: MusicDatabase,
     private val context: Context
 ) {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -56,7 +46,7 @@ class WrappedManager(
                     val toTimestamp = Calendar.getInstance().apply {
                         set(WrappedConstants.YEAR, Calendar.DECEMBER, 31, 23, 59, 59)
                     }.timeInMillis
-                    val allSongs = databaseDao.mostPlayedSongsStats(fromTimestamp, toTimeStamp = toTimestamp, limit = -1).first()
+                    val allSongs = database.mostPlayedSongsStats(fromTimestamp, toTimeStamp = toTimestamp, limit = -1).first()
 
                     val playlistId = UUID.randomUUID().toString()
 
@@ -71,15 +61,15 @@ class WrappedManager(
                         id = playlistId,
                         name = WrappedConstants.PLAYLIST_NAME,
                         thumbnailUrl = file.toURI().toString(),
-                        bookmarkedAt = LocalDateTime.now(),
+                        bookmarkedAt = currentLocalDateTime(),
                         isEditable = true
                     )
-                    databaseDao.insert(newPlaylist)
+                    database.insert(newPlaylist)
 
-                    val createdPlaylist = databaseDao.playlist(playlistId).first()
+                    val createdPlaylist = database.playlist(playlistId).first()
                     if (createdPlaylist != null) {
                         val songIds = allSongs.map { it.id }
-                        databaseDao.addSongToPlaylist(createdPlaylist, songIds)
+                        database.addSongToPlaylist(createdPlaylist, songIds)
                     } else {
                         Timber.tag("WrappedManager")
                             .e("Failed to retrieve created playlist with id: $playlistId")
@@ -103,27 +93,15 @@ class WrappedManager(
         }
 
         withContext(Dispatchers.IO) {
-            val playlistMap = mutableMapOf<WrappedScreenType, String>()
-
-            val introSongPool = topSongs.subList(5, topSongs.size)
-            val introSong = introSongPool.randomOrNull()?.id ?: topSongs.last().id
-            playlistMap[WrappedScreenType.Welcome] = introSong
-            playlistMap[WrappedScreenType.MinutesTease] = introSong
-            playlistMap[WrappedScreenType.MinutesReveal] = introSong
-
+            val topSongIds = topSongs.map { it.id }
+            val introSong = WrappedTrackPolicy.selectIntroSong(topSongIds)
             val topSong = topSongs.first()
-            playlistMap[WrappedScreenType.TotalSongs] = topSong.id
-            playlistMap[WrappedScreenType.TopSongReveal] = topSong.id
-            playlistMap[WrappedScreenType.Top5Songs] = topSong.id
 
             val topAlbum = _state.value.topAlbum
             val albumSong = topAlbum?.let { album ->
-                val albumSongs = databaseDao.albumSongs(album.id).first()
-                albumSongs.randomOrNull()?.id
+                val albumSongs = database.albumSongs(album.id).first()
+                WrappedTrackPolicy.selectAlbumSong(topSong.id, albumSongs.map { it.id })
             } ?: topSong.id
-            playlistMap[WrappedScreenType.TotalAlbums] = albumSong
-            playlistMap[WrappedScreenType.TopAlbumReveal] = albumSong
-            playlistMap[WrappedScreenType.Top5Albums] = albumSong
 
             val topArtist = topArtists.firstOrNull()
             val fromTimestamp = Calendar.getInstance().apply {
@@ -134,32 +112,24 @@ class WrappedManager(
             }.timeInMillis
 
             val artistSong = topArtist?.let { artist ->
-                val artistTopSongs = databaseDao.artistSongs(
+                val artistTopSongs = database.artistSongs(
                     artistId = artist.id,
                     sortType = ArtistSongSortType.PLAY_TIME,
                     descending = true,
                     fromTimeStamp = fromTimestamp,
                     toTimeStamp = toTimestamp
                 ).first()
-                if (artistTopSongs.isNotEmpty()) {
-                    val artistTopSong = artistTopSongs.first()
-                    if (artistTopSong.id == topSong.id) {
-                        artistTopSongs.getOrNull(1)?.id ?: artistTopSongs.filter { it.id != topSong.id }.randomOrNull()?.id ?: artistTopSong.id
-                    } else {
-                        artistTopSong.id
-                    }
-                } else {
-                    topSong.id
-                }
+                WrappedTrackPolicy.selectArtistSong(topSong.id, artistTopSongs.map { it.id })
             } ?: topSong.id
-            playlistMap[WrappedScreenType.TotalArtists] = artistSong
-            playlistMap[WrappedScreenType.TopArtistReveal] = artistSong
-            playlistMap[WrappedScreenType.Top5Artists] = artistSong
 
-            val endSongPool = topSongs.subList(2, 5)
-            val endSong = endSongPool.randomOrNull()?.id ?: topSongs[2].id
-            playlistMap[WrappedScreenType.Playlist] = endSong
-            playlistMap[WrappedScreenType.Conclusion] = "2-p9DM2Xvsc"
+            val endSong = WrappedTrackPolicy.selectEndSong(topSongIds)
+            val playlistMap = WrappedTrackPolicy.createTrackMap(
+                introSongId = introSong,
+                topSongId = topSong.id,
+                albumSongId = albumSong,
+                artistSongId = artistSong,
+                endSongId = endSong,
+            )
 
             Timber.tag("WrappedManager").d("Generated Playlist Map: $playlistMap")
             _state.update { it.copy(trackMap = playlistMap) }
@@ -180,44 +150,25 @@ class WrappedManager(
 
         withContext(Dispatchers.IO) {
             val accountInfoDeferred = async { YouTube.accountInfo().getOrNull() }
-            val topSongsDeferred = async { databaseDao.mostPlayedSongsStats(fromTimestamp, toTimeStamp = toTimestamp, limit = 30).first() }
-            val topArtistsDeferred = async { databaseDao.mostPlayedArtists(fromTimestamp, toTimeStamp = toTimestamp, limit = 5).first() }
-            val topAlbumsDeferred = async { databaseDao.mostPlayedAlbums(fromTimestamp, toTimeStamp = toTimestamp, limit = 5).first() }
-            val uniqueSongCountDeferred = async { databaseDao.getUniqueSongCountInRange(fromTimestamp, toTimestamp).first() }
-            val uniqueArtistCountDeferred = async { databaseDao.getUniqueArtistCountInRange(fromTimestamp, toTimestamp).first() }
-            val uniqueAlbumCountDeferred = async { databaseDao.getUniqueAlbumCountInRange(fromTimestamp, toTimestamp).first() }
-            val totalPlayTimeMsDeferred = async { databaseDao.getTotalPlayTimeInRange(fromTimestamp, toTimestamp).first() ?: 0L }
+            val topSongsDeferred = async { database.mostPlayedSongsStats(fromTimestamp, toTimeStamp = toTimestamp, limit = 30).first() }
+            val topArtistsDeferred = async { database.mostPlayedArtists(fromTimestamp, toTimeStamp = toTimestamp, limit = 5).first() }
+            val topAlbumsDeferred = async { database.mostPlayedAlbums(fromTimestamp, toTimeStamp = toTimestamp, limit = 5).first() }
+            val uniqueSongCountDeferred = async { database.getUniqueSongCountInRange(fromTimestamp, toTimestamp).first() }
+            val uniqueArtistCountDeferred = async { database.getUniqueArtistCountInRange(fromTimestamp, toTimestamp).first() }
+            val uniqueAlbumCountDeferred = async { database.getUniqueAlbumCountInRange(fromTimestamp, toTimestamp).first() }
+            val totalPlayTimeMsDeferred = async { database.getTotalPlayTimeInRange(fromTimestamp, toTimestamp).first() ?: 0L }
 
-            val results = awaitAll(
-                accountInfoDeferred,
-                topSongsDeferred,
-                topArtistsDeferred,
-                topAlbumsDeferred,
-                uniqueSongCountDeferred,
-                uniqueArtistCountDeferred,
-                uniqueAlbumCountDeferred,
-                totalPlayTimeMsDeferred
+            val statsSnapshot = WrappedStatsSnapshot(
+                accountInfo = accountInfoDeferred.await(),
+                topSongs = topSongsDeferred.await(),
+                topArtists = topArtistsDeferred.await(),
+                topAlbums = topAlbumsDeferred.await(),
+                uniqueSongCount = uniqueSongCountDeferred.await(),
+                uniqueArtistCount = uniqueArtistCountDeferred.await(),
+                totalAlbumCount = uniqueAlbumCountDeferred.await(),
+                totalPlayTimeMs = totalPlayTimeMsDeferred.await(),
             )
-
-            @Suppress("UNCHECKED_CAST")
-            val topSongsResult = results[1] as List<SongWithStats>
-            @Suppress("UNCHECKED_CAST")
-            val topAlbumsResult = results[3] as List<com.mikasa.music.db.entities.Album>
-            @Suppress("UNCHECKED_CAST")
-            val topArtistsResult = results[2] as List<Artist>
-            _state.update {
-                it.copy(
-                    accountInfo = results[0] as AccountInfo?,
-                    topSongs = topSongsResult,
-                    topArtists = topArtistsResult,
-                    top5Albums = topAlbumsResult,
-                    topAlbum = topAlbumsResult.firstOrNull(),
-                    uniqueSongCount = results[4] as Int,
-                    uniqueArtistCount = results[5] as Int,
-                    totalAlbums = results[6] as Int,
-                    totalMinutes = (results[7] as Long) / 1000 / 60
-                )
-            }
+            _state.update { it.withStats(statsSnapshot) }
         }
 
         generatePlaylistMap()

@@ -1,12 +1,15 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-
+/**
+ * Mikasa Project (C) 2026
+ * Licensed under OpenSource | See git history for contributors
+ */
 
 package com.mikasa.music.ui.menu
 
-import com.mikasa.music.ui.component.IrideFolioDialog
-import com.mikasa.music.ui.component.IrideFolio
+import com.mikasa.music.ui.component.MikasaFolioDialog
+import com.mikasa.music.ui.component.MikasaFolio
 
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +44,7 @@ fun LoadingScreen(
 ) {
     if (!isVisible) return
 
-    IrideFolioDialog(
+    MikasaFolioDialog(
         onDismissRequest = { },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -51,7 +54,7 @@ fun LoadingScreen(
     ) {
         Column(
             modifier = Modifier
-                .padding(IrideFolio.DialogContentPadding),
+                .padding(MikasaFolio.DialogContentPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -98,7 +101,7 @@ fun LoadingScreen(
 
             if (onCancel != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                IrideFolioSecondaryButton(
+                MikasaFolioSecondaryButton(
                     onClick = onCancel,
                     modifier = Modifier.align(Alignment.End)
                 ) {

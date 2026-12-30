@@ -3,7 +3,6 @@ package com.mikasa.music.ui.component
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -21,14 +20,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -36,6 +34,7 @@ import kotlinx.coroutines.flow.filterNotNull
 internal data class IrideArtistArtwork(
     val bitmap: Bitmap,
     val tint: Color,
+    val sourceUrl: String? = null,
 )
 
 @Composable
@@ -46,6 +45,7 @@ internal fun rememberIrideArtistArtwork(
     channelId: String? = null,
     externalEnabled: Boolean = true,
     highResolution: Boolean = true,
+    detailResolutionOverride: Int? = null,
 ): State<IrideArtistArtwork?> {
     val loader = rememberArtistArtworkLoader()
     val request = remember(artistId, artistName, url, channelId, externalEnabled) {
@@ -61,16 +61,16 @@ internal fun rememberIrideArtistArtwork(
     }
     var resumeGeneration by remember(artistId) { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (highResolution) resumeGeneration++
+        resumeGeneration++
     }
     val selectedUrl = selected.value?.url
     DisposableEffect(artistId, selectedUrl) {
         if (selectedUrl != null) loader.retainPresentation(request, selectedUrl)
         onDispose { if (selectedUrl != null) loader.releasePresentation(request, selectedUrl) }
     }
-    LaunchedEffect(request, highResolution, resumeGeneration) {
+    LaunchedEffect(request, highResolution, detailResolutionOverride, resumeGeneration) {
         coroutineScope {
-            launch {
+            launch(start = CoroutineStart.UNDISPATCHED) {
                 loader.selectionUpdates.collect { key ->
                     if (key == request.id) {
                         val cached = loader.cachedForDisplay(request)
@@ -82,7 +82,8 @@ internal fun rememberIrideArtistArtwork(
             }
             if (highResolution) launch {
                 snapshotFlow { selected.value }.filterNotNull().collectLatest { displayed ->
-                    val detailed = loader.loadHighResolution(displayed) ?: return@collectLatest
+                    val detailed = loader.loadHighResolution(displayed, detailResolutionOverride)
+                        ?: return@collectLatest
                     // Upgrade definition without replacing the photo, including late cache updates.
                     if (selected.value?.url == displayed.url && detailed.artwork.bitmap.width > displayed.artwork.bitmap.width) {
                         selected.value = detailed
@@ -120,22 +121,15 @@ internal fun IrideArtistArtworkImage(
     contentScale: ContentScale = ContentScale.Fit,
     backingColor: Color? = null,
 ) {
-    val image = remember(artwork.bitmap) { artwork.bitmap.asImageBitmap() }
-    val motion = artistArtworkMotionModifier(scrollOffset, blurProgress, pullOffset, pagePullOffset)
+    val motion = artistArtworkMotionModifier(scrollOffset, { 0f }, pullOffset, pagePullOffset)
     Box(modifier) {
         Box(motion) {
-            if (backingColor != null) {
-                Canvas(Modifier.fillMaxSize()) {
-                    drawRect(backingColor)
-                }
-            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Image(
-                    image, null, contentScale = contentScale,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                ArtistCachedBlurredPhoto(artwork.bitmap, blurProgress, contentScale, backingColor)
             } else {
+                if (backingColor != null) {
+                    Canvas(Modifier.fillMaxSize()) { drawRect(backingColor) }
+                }
                 ArtistCompatBlurredPhoto(artwork.bitmap, blurProgress, contentScale)
             }
         }
@@ -150,7 +144,7 @@ internal fun artistArtworkMotionModifier(
     pullOffset: () -> Float,
     pagePullOffset: () -> Float,
 ): Modifier {
-    val maximumBlur = with(LocalDensity.current) { IrideFolio.ArtistPhotoBlurRadius.toPx() }
+    val maximumBlur = with(LocalDensity.current) { MikasaFolio.ArtistPhotoBlurRadius.toPx() }
     val effects = remember(maximumBlur) { ArtistPhotoBlurEffects(maximumBlur) }
     return Modifier.fillMaxSize().graphicsLayer {
         // Keep the photo anchored while the page follows the same pull that drives its zoom.

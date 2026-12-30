@@ -1,3 +1,9 @@
+/*
+ * Adapted from Mikasa (Mikasa-dev and contributors), licensed under OpenSource.
+ * Source: composeApp/src/commonMain/kotlin/com/Mikasa/Mikasa/ui/screen/home/ListenTogetherScreen.kt
+ * Revision: 068d74435f0cf0e8552af3da07879eafd328fea7.
+ * WorkArea, RoomCodePoster, Members and room-code validation adapted to Iride's manager and Folio UI.
+ */
 package com.mikasa.music.ui.player
 
 import android.content.ClipData
@@ -58,14 +64,14 @@ import com.mikasa.music.constants.ListenTogetherUsernameKey
 import com.mikasa.music.listentogether.ConnectionState
 import com.mikasa.music.listentogether.ListenTogetherEvent
 import com.mikasa.music.listentogether.UserInfo
-import com.mikasa.music.ui.component.IrideFolio
-import com.mikasa.music.ui.component.IrideFolioChoiceButton
-import com.mikasa.music.ui.component.IrideFolioContextMenu
+import com.mikasa.music.ui.component.MikasaFolio
+import com.mikasa.music.ui.component.MikasaFolioChoiceButton
+import com.mikasa.music.ui.component.MikasaFolioContextMenu
 import com.mikasa.music.ui.component.LocalArtworkContentColor
 import com.mikasa.music.ui.component.LocalMenuState
 import com.mikasa.music.ui.component.SongMenuIconButton
 import com.mikasa.music.ui.component.folioMenuAction
-import com.mikasa.music.ui.component.irideFolioGestures
+import com.mikasa.music.ui.component.mikasaFolioGestures
 import com.mikasa.music.ui.theme.FolioShape
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.utils.rememberPreference
@@ -95,9 +101,9 @@ internal fun IridePlayerPanelHeader(
                     fontSize = (10 * textScale).sp, lineHeight = (14 * textScale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        IconButton(onClick = onClose, modifier = Modifier.size(IrideFolio.ControlsTouchTargetSize)) {
+        IconButton(onClick = onClose, modifier = Modifier.size(MikasaFolio.ControlsTouchTargetSize)) {
             Icon(painterResource(R.drawable.close), stringResource(R.string.close),
-                tint = textColor, modifier = Modifier.size(IrideFolio.PlayerActionIconSize))
+                tint = textColor, modifier = Modifier.size(MikasaFolio.PlayerActionIconSize))
         }
     }
 }
@@ -172,7 +178,7 @@ internal fun ListenTogetherPanel(
                 IridePlayerPanelHeader(stringResource(R.string.listen_together), onClose)
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth().irideFolioGestures(listState),
+                    modifier = Modifier.weight(1f).fillMaxWidth().mikasaFolioGestures(listState),
                     overscrollEffect = null,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -327,9 +333,7 @@ internal fun ListenTogetherPanel(
 @Composable
 private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(FolioShape(8.dp))
-            .background(Color.White.copy(alpha = .04f))
-            .border(.5.dp, Color.White.copy(alpha = .12f), FolioShape(8.dp))
+        Modifier.fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp), content = content,
     )
@@ -337,9 +341,21 @@ private fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun PanelAction(label: Int, onClick: () -> Unit, enabled: Boolean = true) {
-    IrideFolioChoiceButton(selected = false, onClick = onClick, enabled = enabled, compact = true,
-        modifier = Modifier.semantics { role = Role.Button }) {
-        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val icon = when (label) {
+        R.string.approve -> R.drawable.check
+        R.string.reject -> R.drawable.close
+        R.string.settings -> R.drawable.settings
+        R.string.resync -> R.drawable.refresh
+        R.string.listen_together_create_room -> R.drawable.add
+        R.string.listen_together_join_room -> R.drawable.login
+        R.string.connect -> R.drawable.link
+        R.string.disconnect, R.string.leave_room -> R.drawable.logout
+        else -> R.drawable.close
+    }
+    IconButton(onClick = onClick, enabled = enabled,
+        modifier = Modifier.size(MikasaFolio.ControlsTouchTargetSize)) {
+        Icon(painterResource(icon), stringResource(label),
+            modifier = Modifier.size(MikasaFolio.PlayerActionIconSize))
     }
 }
 
@@ -396,7 +412,7 @@ private fun PanelMember(
         if (canManage && !isSelf && !member.isHost) {
             SongMenuIconButton(onClick = {
                 menu.show(anchored = true) {
-                    IrideFolioContextMenu(
+                    MikasaFolioContextMenu(
                         items = listOf(
                             folioMenuAction(R.string.kick_user, R.drawable.logout, onKick),
                             folioMenuAction(R.string.permanently_kick_user, R.drawable.close, onBlock),

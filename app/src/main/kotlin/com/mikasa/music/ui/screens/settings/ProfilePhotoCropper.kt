@@ -1,4 +1,8 @@
-/** Mikasa Profile Photo Cropper */
+/*
+ * Adapted from PhotoCropperOverlay.kt in Mikasa Music.
+ * Mikasa Music source is licensed under OpenSource.
+ */
+
 package com.mikasa.music.ui.screens.settings
 
 import android.graphics.Bitmap
@@ -51,8 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mikasa.music.LocalPlayerAwareWindowInsets
 import com.mikasa.music.R
-import com.mikasa.music.ui.component.IrideFolioPrimaryButton
-import com.mikasa.music.ui.component.IrideFolioSecondaryButton
+import com.mikasa.music.ui.component.MikasaFolioPrimaryButton
+import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.theme.IBMPlexMonoFontFamily
 import com.mikasa.music.ui.theme.textPrimary
 import com.mikasa.music.ui.theme.textSecondary
@@ -187,7 +191,7 @@ internal fun ProfilePhotoCropper(
             color = MaterialTheme.colorScheme.textSecondary,
         )
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            IrideFolioPrimaryButton(
+            MikasaFolioPrimaryButton(
                 onClick = {
                     if (containerSize.width > 0 && cropRadius > 0f && !saving) {
                         saving = true
@@ -214,7 +218,7 @@ internal fun ProfilePhotoCropper(
                     fontSize = 14.sp,
                 )
             }
-            IrideFolioSecondaryButton(
+            MikasaFolioSecondaryButton(
                 onClick = onCancel,
                 enabled = !saving,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
