@@ -1,30 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="ShapeCircle">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">50%</item>
-    </style>
-    <style name="ShapeRoundedSquare12">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">12dp</item>
-    </style>
-    <style name="ShapeRoundedSquare24">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">24dp</item>
-    </style>
-    <style name="Theme.Mikasa.Legacy" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/gold_primary</item>
-        <item name="colorOnPrimary">@color/bg_pure_black</item>
-        <item name="colorSecondary">@color/gold_bright</item>
-        <item name="colorOnSecondary">@color/bg_pure_black</item>
-        <item name="android:windowBackground">@color/bg_pure_black</item>
-        <item name="android:statusBarColor">@color/bg_pure_black</item>
-        <item name="android:navigationBarColor">@color/bg_pure_black</item>
-        <item name="android:windowActivityTransitions">true</item>
-        <item name="android:windowContentTransitions">true</item>
-        <item name="android:windowSharedElementEnterTransition">@transition/shared_avatar_transition</item>
-        <item name="android:windowSharedElementReturnTransition">@transition/shared_avatar_transition</item>
-    </style>
     <string name="about">About</string>
     <string name="about_artist">About</string>
     <string name="about_artist_title">About %1$s</string>
