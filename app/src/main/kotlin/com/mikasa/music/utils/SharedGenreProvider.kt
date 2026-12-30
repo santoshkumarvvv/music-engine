@@ -56,10 +56,10 @@ private val GENRE_TAG_BLACKLIST = setOf(
 )
 
 @Serializable
-private data class SharedSharedITunesSearchResponse(val results: List<SharedSharedITunesTrack> = emptyList())
+private data class SharedITunesSearchResponse(val results: List<SharedITunesTrack> = emptyList())
 
 @Serializable
-private data class SharedSharedITunesTrack(val primaryGenreName: String? = null)
+private data class SharedITunesTrack(val primaryGenreName: String? = null)
 
 /** Platform-neutral genre cache, source selection, canonicalization and iTunes lookup. */
 class SharedGenreProvider(

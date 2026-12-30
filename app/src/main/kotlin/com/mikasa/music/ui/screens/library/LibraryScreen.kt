@@ -178,7 +178,7 @@ import com.mikasa.music.constants.YtmSyncKey
 import com.mikasa.music.db.entities.Album
 import com.mikasa.music.db.currentLocalDateTime
 import com.mikasa.music.db.toJavaLocalDateTime
-import com.mikasa.music.db.toKotlinxLocalDateTime
+import com.mikasa.music.db.toKxLocalDateTime
 import com.mikasa.music.db.entities.isSingleRelease
 import com.mikasa.music.db.entities.Artist
 import com.mikasa.music.db.entities.Playlist
@@ -543,7 +543,7 @@ fun LibraryAlbumsScreen(
         if (sortType == AlbumSortType.RECENTLY_PLAYED) {
             RecentPlaybackOrder.sort(matching, recentPlaybackOrder, descending) { "album:${it.id}" }
         } else if (sortType != AlbumSortType.CREATE_DATE) matching else {
-            importOrder.sort(matching, descending) { (it.album.bookmarkedAt ?: it.album.inLibrary)?.toKotlinxLocalDateTime() }
+            importOrder.sort(matching, descending) { (it.album.bookmarkedAt ?: it.album.inLibrary)?.toKxLocalDateTime() }
         }
     }
 
@@ -906,7 +906,7 @@ fun LibraryArtistsScreen(
             sortType == ArtistSortType.RECENTLY_PLAYED ->
                 RecentPlaybackOrder.sort(filteredArtistsRaw, recentPlaybackOrder, descending) { "artist:${it.id}" }
             sortType != ArtistSortType.CREATE_DATE -> filteredArtistsRaw
-            else -> importOrder.sort(filteredArtistsRaw, descending) { it.artist.bookmarkedAt?.toKotlinxLocalDateTime() }
+            else -> importOrder.sort(filteredArtistsRaw, descending) { it.artist.bookmarkedAt?.toKxLocalDateTime() }
         }
     }
     val itemCountText = pluralStringResource(R.plurals.n_artist, filteredArtists.size, filteredArtists.size)
@@ -1183,7 +1183,7 @@ fun LibraryPlaylistsScreen(
             }
         }
         if (sortType != PlaylistSortType.CREATE_DATE) return@remember matching
-        importOrder.sort(matching, descending) { (it.playlist.bookmarkedAt ?: it.playlist.createdAt)?.toKotlinxLocalDateTime() }
+        importOrder.sort(matching, descending) { (it.playlist.bookmarkedAt ?: it.playlist.createdAt)?.toKxLocalDateTime() }
     }
 
     val offlineMode by rememberPreference(OfflineModeKey, false)
@@ -2096,10 +2096,10 @@ fun LibraryMixScreen(
         when (sortType) {
             MixSortType.CREATE_DATE -> importOrder.sort(base, descending = false) { item ->
                 when (item) {
-                    is Album -> item.album.bookmarkedAt?.toKotlinxLocalDateTime()
-                    is Artist -> item.artist.bookmarkedAt?.toKotlinxLocalDateTime()
-                    is Playlist -> (item.playlist.bookmarkedAt ?: item.playlist.createdAt)?.toKotlinxLocalDateTime()
-                    is Song -> (item.song.dateDownload ?: item.song.inLibrary)?.toKotlinxLocalDateTime()
+                    is Album -> item.album.bookmarkedAt?.toKxLocalDateTime()
+                    is Artist -> item.artist.bookmarkedAt?.toKxLocalDateTime()
+                    is Playlist -> (item.playlist.bookmarkedAt ?: item.playlist.createdAt)?.toKxLocalDateTime()
+                    is Song -> (item.song.dateDownload ?: item.song.inLibrary)?.toKxLocalDateTime()
                 }
             }
             MixSortType.NAME -> {

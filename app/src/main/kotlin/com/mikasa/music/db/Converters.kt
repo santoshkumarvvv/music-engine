@@ -34,3 +34,6 @@ fun LocalDateTime.toKotlinxLocalDateTime(): LocalDateTime = this
 
 @JvmName("javaNullableToKotlinxLocalDateTime")
 fun LocalDateTime?.toKotlinxLocalDateTime(): LocalDateTime? = this
+
+fun LocalDateTime.toKxLocalDateTime(): kotlinx.datetime.LocalDateTime =
+    kotlinx.datetime.LocalDateTime(year, monthValue, dayOfMonth, hour, minute, second, nano)

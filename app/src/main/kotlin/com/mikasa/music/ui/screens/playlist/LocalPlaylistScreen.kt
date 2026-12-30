@@ -438,7 +438,7 @@ fun LocalPlaylistScreen(
                         maps[start].setVideoId?.let { it to successor?.setVideoId }
                     } }
                     if (browseId != null && remoteMove != null) {
-                        YouTube.moveSongPlaylist(browseId, remoteMove.first, remoteMove.second)
+                        kotlinx.coroutines.runBlocking { YouTube.moveSongPlaylist(browseId, remoteMove.first, remoteMove.second) }
                     }
                 }
             }

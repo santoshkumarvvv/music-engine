@@ -2,7 +2,7 @@ package com.mikasa.music.models
 
 import com.mikasa.music.db.entities.CategoryStats
 import com.mikasa.music.db.entities.EventWithSong
-import com.mikasa.music.db.toKotlinxLocalDateTime
+import com.mikasa.music.db.toKxLocalDateTime
 import com.mikasa.music.models.aggregateReverieRecap
 import com.mikasa.music.models.ReverieMonth
 import com.mikasa.music.models.ReverieRecapArtistInput
@@ -122,7 +122,7 @@ fun createReverieRecap(
     val sharedEvents = events.map { row ->
         val song = row.song
         ReverieRecapEventInput(
-            timestamp = row.event.timestamp.toKotlinxLocalDateTime(),
+            timestamp = row.event.timestamp.toKxLocalDateTime(),
             playTime = row.event.playTime,
             song = ReverieRecapSongInput(
                 id = song.id,
