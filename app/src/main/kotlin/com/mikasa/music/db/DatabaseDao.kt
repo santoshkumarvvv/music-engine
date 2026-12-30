@@ -1156,6 +1156,7 @@ interface DatabaseDao {
         AlbumSortType.SONG_COUNT -> albumsBySongCountAsc()
         AlbumSortType.LENGTH -> albumsByLengthAsc()
         AlbumSortType.PLAY_TIME -> albumsByPlayTimeAsc()
+        AlbumSortType.RECENTLY_PLAYED -> albumsByPlayTimeAsc()
     }.map { albums ->
         if (sortType == AlbumSortType.YEAR) albums.sortedByReleaseDate(descending) else albums.reversed(descending)
     }
@@ -1183,6 +1184,7 @@ interface DatabaseDao {
         AlbumSortType.SONG_COUNT -> albumsLikedBySongCountAsc()
         AlbumSortType.LENGTH -> albumsLikedByLengthAsc()
         AlbumSortType.PLAY_TIME -> albumsLikedByPlayTimeAsc()
+        AlbumSortType.RECENTLY_PLAYED -> albumsLikedByPlayTimeAsc()
     }.map { albums ->
         if (sortType == AlbumSortType.YEAR) albums.sortedByReleaseDate(descending) else albums.reversed(descending)
     }
@@ -1210,6 +1212,7 @@ interface DatabaseDao {
         AlbumSortType.SONG_COUNT -> albumsUploadedBySongCountAsc()
         AlbumSortType.LENGTH -> albumsUploadedByLengthAsc()
         AlbumSortType.PLAY_TIME -> albumsUploadedByPlayTimeAsc()
+        AlbumSortType.RECENTLY_PLAYED -> albumsUploadedByPlayTimeAsc()
     }.map { albums ->
         if (sortType == AlbumSortType.YEAR) albums.sortedByReleaseDate(descending) else albums.reversed(descending)
     }
@@ -1304,6 +1307,7 @@ interface DatabaseDao {
 
         PlaylistSortType.SONG_COUNT -> playlistsBySongCountAsc()
         PlaylistSortType.LAST_UPDATED -> playlistsByUpdatedDateAsc()
+        PlaylistSortType.RECENTLY_PLAYED -> playlistsByUpdatedDateAsc()
     }.map { it.reversed(descending) }
 
     @Transaction
@@ -1412,6 +1416,7 @@ interface DatabaseDao {
                 AlbumSortType.SONG_COUNT -> albums.sortedBy { it.album.songCount }
                 AlbumSortType.LENGTH -> albums.sortedBy { it.album.duration }
                 AlbumSortType.PLAY_TIME -> albums.sortedBy { it.timeListened ?: 0L }
+                AlbumSortType.RECENTLY_PLAYED -> albums.sortedBy { it.timeListened ?: 0L }
                 AlbumSortType.YEAR -> albums.sortedByReleaseDate(descending)
             }
             if (sortType == AlbumSortType.YEAR) sorted else sorted.reversed(descending)
@@ -2380,8 +2385,13 @@ interface DatabaseDao {
     @Query("DELETE FROM search_history WHERE itemId = :itemId AND itemType = :itemType")
     fun deleteSearchHistoryForItem(itemId: String, itemType: String)
 
-}
 
+    @Query("SELECT EXISTS(SELECT 1 FROM song JOIN song_artist_map ON song.id = song_artist_map.songId WHERE song_artist_map.artistId = :artistId AND song.liked = 1)")
+    fun artistHasLikedSongs(artistId: String): Flow<Boolean>
+
+    @Query("UPDATE album SET releaseDate = :releaseDate, releaseDateSource = :releaseDateSource WHERE id = :albumId AND releaseDate IS :previousReleaseDate")
+    fun updateAlbumReleaseDate(albumId: String, releaseDate: String, releaseDateSource: String?, previousReleaseDate: String?)
+}
 private fun AlbumPage.toSongMediaMetadata(): List<MediaMetadata> = songs.map { song ->
     val metadata = song.toMediaMetadata()
     if (album.browseId.startsWith("itunes:")) {
@@ -2390,10 +2400,4 @@ private fun AlbumPage.toSongMediaMetadata(): List<MediaMetadata> = songs.map { s
             album = MediaMetadata.Album(id = album.browseId, title = album.title),
         )
     } else metadata
-
-    @Query("SELECT EXISTS(SELECT 1 FROM song JOIN song_artist_map ON song.id = song_artist_map.songId WHERE song_artist_map.artistId = :artistId AND song.liked = 1)")
-    fun artistHasLikedSongs(artistId: String): Flow<Boolean>
-
-    @Query("UPDATE album SET releaseDate = :releaseDate, releaseDateSource = :releaseDateSource WHERE id = :albumId AND releaseDate IS :previousReleaseDate")
-    fun updateAlbumReleaseDate(albumId: String, releaseDate: String, releaseDateSource: String?, previousReleaseDate: String?)
 }
