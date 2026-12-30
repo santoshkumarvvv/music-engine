@@ -2119,7 +2119,7 @@ object YouTube {
     suspend fun trackDetails(videoId: String): TrackDetails? {
         for (client in listOf(WEB, WEB_REMIX)) {
             val details = runCatching {
-                innerTube.player(client, videoId, null, null, useLogin = false)
+                innerTube.player(client, videoId, null, null)
                     .body<TrackResponse>().videoDetails
             }.onFailure { currentCoroutineContext().ensureActive() }.getOrNull()
             if (details?.videoId == videoId && details.viewCount?.toLongOrNull() != null) return details
