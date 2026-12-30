@@ -169,8 +169,10 @@ fun StorageSettings(navController: NavController) {
     LaunchedEffect(maxSongCacheSize) {
         if (maxSongCacheSize == 0) {
             coroutineScope.launch(Dispatchers.IO) {
-                playerCache?.keys?.toList()?.forEach { key ->
-                    playerCache.removeResource(key)
+                playerCache?.let { cache ->
+                    cache.keys.toList().forEach { key ->
+                        cache.removeResource(key)
+                    }
                 }
             }
         }
@@ -201,8 +203,10 @@ fun StorageSettings(navController: NavController) {
             onDismiss = { clearDownloads = false },
             onConfirm = {
                 coroutineScope.launch(Dispatchers.IO) {
-                    downloadCache?.keys?.toList()?.forEach { key ->
-                        downloadCache.removeResource(key)
+                    downloadCache?.let { cache ->
+                        cache.keys.toList().forEach { key ->
+                            cache.removeResource(key)
+                        }
                     }
                 }
                 clearDownloads = false
@@ -219,8 +223,10 @@ fun StorageSettings(navController: NavController) {
             onDismiss = { clearCacheDialog = false },
             onConfirm = {
                 coroutineScope.launch(Dispatchers.IO) {
-                    playerCache?.keys?.toList()?.forEach { key ->
-                        playerCache.removeResource(key)
+                    playerCache?.let { cache ->
+                        cache.keys.toList().forEach { key ->
+                            cache.removeResource(key)
+                        }
                     }
                 }
                 clearCacheDialog = false

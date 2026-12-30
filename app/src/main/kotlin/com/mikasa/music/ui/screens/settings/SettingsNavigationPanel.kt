@@ -42,8 +42,6 @@ internal fun rememberIrideExpansionCornerRadius(): Dp {
     val corners = rememberDeviceCornerInfo()
     val density = LocalDensity.current
     val maxPx = maxOf(
-        corners.topLeftRadiusPx,
-        corners.topRightRadiusPx,
         corners.bottomLeftRadiusPx,
         corners.bottomRightRadiusPx,
     )
