@@ -407,7 +407,7 @@ fun NavGraphBuilder.registerEngineRoutes(navController: NavHostController) {
             bottomContentPadding = bottomPadding,
             onCheckForUpdate = {
                 (context as? android.app.Activity)?.let { act ->
-                    MikasaGitHubUpdateManager.checkOnStart(act)
+                    MikasaGitHubUpdateManager.checkOnStart(act, force = true)
                 }
                 Toast.makeText(context, "Checking GitHub releases...", Toast.LENGTH_SHORT).show()
             },
@@ -427,7 +427,20 @@ fun NavGraphBuilder.registerEngineRoutes(navController: NavHostController) {
             onOpenWrapped = { navController.navigate(AppRoutes.ENGINE_WRAPPED) },
             onOpenDailyCharts = { navController.navigate(AppRoutes.ENGINE_DAILY_CHARTS) },
             onOpenSettingsSub = { section ->
-                navController.navigate("engine_settings_sub/${Uri.encode(section)}")
+                when (section.lowercase()) {
+                    "interface", "appearance", "settings" -> navController.navigate(AppRoutes.SETTINGS) { launchSingleTop = true }
+                    "player" -> navController.navigate(AppRoutes.SETTINGS_PLAYER) { launchSingleTop = true }
+                    "content" -> navController.navigate(AppRoutes.SETTINGS_CONTENT) { launchSingleTop = true }
+                    "storage" -> navController.navigate(AppRoutes.SETTINGS_STORAGE) { launchSingleTop = true }
+                    "privacy" -> navController.navigate(AppRoutes.SETTINGS_PRIVACY) { launchSingleTop = true }
+                    "ai" -> navController.navigate(AppRoutes.SETTINGS_AI) { launchSingleTop = true }
+                    "updater" -> navController.navigate(AppRoutes.SETTINGS_UPDATER) { launchSingleTop = true }
+                    "about" -> navController.navigate(AppRoutes.SETTINGS_ABOUT) { launchSingleTop = true }
+                    "account" -> navController.navigate(AppRoutes.SETTINGS_MY_ACCOUNT) { launchSingleTop = true }
+                    "backup" -> navController.navigate(AppRoutes.SETTINGS_BACKUP_RESTORE) { launchSingleTop = true }
+                    "android_auto" -> navController.navigate(AppRoutes.SETTINGS_ANDROID_AUTO) { launchSingleTop = true }
+                    else -> navController.navigate("engine_settings_sub/${Uri.encode(section)}")
+                }
             },
         )
     }

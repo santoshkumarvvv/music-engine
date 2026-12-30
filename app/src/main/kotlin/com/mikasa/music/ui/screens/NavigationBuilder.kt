@@ -70,6 +70,8 @@ import com.mikasa.music.ui.screens.settings.NotesScreen
 import com.mikasa.music.ui.screens.settings.PrivacySettings
 import com.mikasa.music.ui.screens.settings.RomanizationSettings
 import com.mikasa.music.ui.screens.settings.SettingsScreen
+import com.mikasa.music.ui.screens.settings.TileNavigationPanel
+import com.mikasa.music.ui.screens.settings.isSettingsRoute
 import com.mikasa.music.ui.screens.settings.UnifiedSettingsHubScreen
 import com.mikasa.music.ui.screens.settings.StorageSettings
 import com.mikasa.music.ui.screens.settings.UpdaterScreen
@@ -372,12 +374,12 @@ fun NavGraphBuilder.NavigationBuilder(
         )
     }
 
-    portraitComposable("settings") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = null)
+    portraitComposable("settings") {
+        SettingsScreen(navController, latestVersionName, activity, snackbarHostState)
     }
 
-    portraitComposable("settings/my_account") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = "account")
+    portraitComposable("settings/my_account") {
+        MyAccountScreen(navController)
     }
 
     portraitComposable("music_import") {
@@ -388,12 +390,12 @@ fun NavGraphBuilder.NavigationBuilder(
         AppleMusicImportScreen(navController)
     }
 
-    portraitComposable("settings/interface") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = null)
+    portraitComposable("settings/interface") {
+        InterfaceSettings(navController, activity)
     }
 
-    portraitComposable("settings/content") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = "track")
+    portraitComposable("settings/content") {
+        ContentSettings(navController)
     }
 
     portraitComposable("settings/content/design-test") {
@@ -404,16 +406,16 @@ fun NavGraphBuilder.NavigationBuilder(
         RomanizationSettings(navController)
     }
 
-    portraitComposable("settings/ai") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = null)
+    portraitComposable("settings/ai") {
+        AiSettings(navController)
     }
 
-    portraitComposable("settings/player") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = "track")
+    portraitComposable("settings/player") {
+        PlayerSettings(navController)
     }
 
-    portraitComposable("settings/storage") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = "storage")
+    portraitComposable("settings/storage") {
+        StorageSettings(navController)
     }
 
     portraitComposable("settings/privacy") {
@@ -444,12 +446,12 @@ fun NavGraphBuilder.NavigationBuilder(
         DiscordLoginScreen(navController)
     }
 
-    portraitComposable("settings/updater") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = "update")
+    portraitComposable("settings/updater") {
+        UpdaterScreen(navController)
     }
 
-    portraitComposable("settings/about") { entry ->
-        RedirectToSettingsHub(navController, entry.destination.id, section = "about")
+    portraitComposable("settings/about") {
+        AboutScreen(navController)
     }
 
     portraitComposable("settings/equalizer") {
@@ -519,23 +521,18 @@ private fun NavGraphBuilder.portraitComposable(
     content: @Composable AnimatedVisibilityScope.(NavBackStackEntry) -> Unit,
 ) {
     composable(route = route, arguments = arguments) { entry ->
-        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this, LocalCollectionSourceEntry provides entry.id) {
-            CollectionExpansionPage(entry) { content(entry) }
+        val animatedScope = this
+        CompositionLocalProvider(LocalAnimatedVisibilityScope provides animatedScope, LocalCollectionSourceEntry provides entry.id) {
+            CollectionExpansionPage(entry) {
+                if (entry.destination.route.isSettingsRoute()) {
+                    animatedScope.TileNavigationPanel(route = route) {
+                        content(animatedScope, entry)
+                    }
+                } else {
+                    content(animatedScope, entry)
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun RedirectToSettingsHub(
-    navController: NavHostController,
-    destinationId: Int,
-    section: String?,
-) {
-    LaunchedEffect(destinationId, section) {
-        val target = if (section != null) "settings_hub?section=$section" else "settings_hub"
-        navController.navigate(target) {
-            popUpTo(destinationId) { inclusive = true }
-            launchSingleTop = true
-        }
-    }
-}

@@ -2031,7 +2031,7 @@ fun LibraryMixScreen(
                     actions = {
                         IconButton(
                             onClick = {
-                                navController.navigate("settings_hub") {
+                                navController.navigate("settings") {
                                     launchSingleTop = true
                                 }
                             },

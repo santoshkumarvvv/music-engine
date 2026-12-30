@@ -49,7 +49,7 @@ sealed class Screens(
         titleId = R.string.account,
         iconIdInactive = R.drawable.account,
         iconIdActive = R.drawable.account,
-        route = "settings_hub"
+        route = "settings"
     )
 
     object SpotifyImport : Screens(

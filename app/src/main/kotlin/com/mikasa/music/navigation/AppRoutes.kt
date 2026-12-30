@@ -18,7 +18,21 @@ object AppRoutes {
     const val LIBRARY = "library"
     const val ACCOUNT = "account"
     const val ONBOARDING = "onboarding"
+    const val SETTINGS = "settings"
     const val SETTINGS_HUB = "settings_hub"
+    const val SETTINGS_MY_ACCOUNT = "settings/my_account"
+    const val SETTINGS_INTERFACE = "settings/interface"
+    const val SETTINGS_CONTENT = "settings/content"
+    const val SETTINGS_AI = "settings/ai"
+    const val SETTINGS_PLAYER = "settings/player"
+    const val SETTINGS_STORAGE = "settings/storage"
+    const val SETTINGS_PRIVACY = "settings/privacy"
+    const val SETTINGS_BACKUP_RESTORE = "settings/backup_restore"
+    const val SETTINGS_INTEGRATIONS = "settings/integrations"
+    const val SETTINGS_EQUALIZER = "settings/equalizer"
+    const val SETTINGS_ANDROID_AUTO = "settings/android_auto"
+    const val SETTINGS_UPDATER = "settings/updater"
+    const val SETTINGS_ABOUT = "settings/about"
     const val HISTORY = "history"
     const val STATS = "stats"
     const val WRAPPED = "wrapped"
@@ -59,4 +73,14 @@ object AppRoutes {
 
     fun engineOnlinePlaylist(playlistId: String, title: String = "", subtitle: String = "", artworkUrl: String = ""): String =
         "engine_online_playlist/${Uri.encode(playlistId)}?title=${Uri.encode(title)}&subtitle=${Uri.encode(subtitle)}&artwork=${Uri.encode(artworkUrl)}"
+
+    fun belongsToSettings(route: String?): Boolean {
+        if (route.isNullOrBlank()) return false
+        return route == SETTINGS ||
+            route == SETTINGS_HUB ||
+            route.startsWith("settings/") ||
+            route.startsWith("settings_hub") ||
+            route == ENGINE_SETTINGS ||
+            route.startsWith("engine_settings_sub")
+    }
 }

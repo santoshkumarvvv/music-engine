@@ -83,9 +83,9 @@ import okio.ByteString.Companion.encodeUtf8
 fun StorageSettings(navController: NavController) {
     val context = LocalContext.current
     val database = LocalDatabase.current
-    val imageDiskCache = context.imageLoader.diskCache ?: return
-    val playerCache = LocalPlayerConnection.current?.service?.playerCache ?: return
-    val downloadCache = LocalPlayerConnection.current?.service?.downloadCache ?: return
+    val imageDiskCache = context.imageLoader.diskCache
+    val playerCache = LocalPlayerConnection.current?.service?.playerCache
+    val downloadCache = LocalPlayerConnection.current?.service?.downloadCache
 
     val coroutineScope = rememberCoroutineScope()
     val songCacheString = stringResource(R.string.song_cache).lowercase()
@@ -113,13 +113,13 @@ fun StorageSettings(navController: NavController) {
     var onConfirmAction by remember { mutableStateOf<() -> Unit>({}) }
 
     var imageCacheSize by remember {
-        androidx.compose.runtime.mutableLongStateOf(imageDiskCache.size)
+        androidx.compose.runtime.mutableLongStateOf(tryOrNull { imageDiskCache?.size } ?: 0L)
     }
     var playerCacheSize by remember {
-        androidx.compose.runtime.mutableLongStateOf(tryOrNull { playerCache.cacheSpace } ?: 0)
+        androidx.compose.runtime.mutableLongStateOf(tryOrNull { playerCache?.cacheSpace } ?: 0L)
     }
     var downloadCacheSize by remember {
-        mutableLongStateOf(tryOrNull { downloadCache.cacheSpace } ?: 0)
+        mutableLongStateOf(tryOrNull { downloadCache?.cacheSpace } ?: 0L)
     }
     var resolvedTrackCount by remember {
         mutableStateOf(0)
@@ -131,37 +131,45 @@ fun StorageSettings(navController: NavController) {
         }
     }
 
+    val imageCacheLimitBytes = maxImageCacheSize * 1024L * 1024L
+    val playerCacheLimitBytes = maxSongCacheSize * 1024L * 1024L
     val imageCacheProgress by
         animateFloatAsState(
             targetValue =
-                (imageCacheSize.toFloat() / (maxImageCacheSize * 1024 * 1024L)).coerceIn(
-                    0f,
-                    1f,
-                ),
+                if (imageCacheLimitBytes > 0L) {
+                    (imageCacheSize.toFloat() / imageCacheLimitBytes).coerceIn(0f, 1f)
+                } else {
+                    0f
+                },
             label = "imageCacheProgress",
         )
     val playerCacheProgress by
         animateFloatAsState(
             targetValue =
-                (playerCacheSize.toFloat() / (maxSongCacheSize * 1024 * 1024L)).coerceIn(
-                    0f,
-                    1f,
-                ),
+                if (playerCacheLimitBytes > 0L) {
+                    (playerCacheSize.toFloat() / playerCacheLimitBytes).coerceIn(0f, 1f)
+                } else {
+                    0f
+                },
             label = "playerCacheProgress",
         )
 
+    var lastAppliedImageCacheSize by remember { mutableStateOf(maxImageCacheSize) }
     LaunchedEffect(maxImageCacheSize) {
-        SingletonImageLoader.reset()
+        if (lastAppliedImageCacheSize != maxImageCacheSize) {
+            lastAppliedImageCacheSize = maxImageCacheSize
+            SingletonImageLoader.reset()
+        }
         if (maxImageCacheSize == 0) {
             coroutineScope.launch(Dispatchers.IO) {
-                imageDiskCache.clear()
+                imageDiskCache?.clear()
             }
         }
     }
     LaunchedEffect(maxSongCacheSize) {
         if (maxSongCacheSize == 0) {
             coroutineScope.launch(Dispatchers.IO) {
-                playerCache.keys.forEach { key ->
+                playerCache?.keys?.toList()?.forEach { key ->
                     playerCache.removeResource(key)
                 }
             }
@@ -170,20 +178,20 @@ fun StorageSettings(navController: NavController) {
 
     LaunchedEffect(imageDiskCache) {
         while (isActive) {
-            delay(500)
-            imageCacheSize = imageDiskCache.size
+            imageCacheSize = tryOrNull { imageDiskCache?.size } ?: 0L
+            delay(1000)
         }
     }
     LaunchedEffect(playerCache) {
         while (isActive) {
-            delay(500)
-            playerCacheSize = tryOrNull { playerCache.cacheSpace } ?: 0
+            playerCacheSize = tryOrNull { playerCache?.cacheSpace } ?: 0L
+            delay(1000)
         }
     }
     LaunchedEffect(downloadCache) {
         while (isActive) {
-            delay(500)
-            downloadCacheSize = tryOrNull { downloadCache.cacheSpace } ?: 0
+            downloadCacheSize = tryOrNull { downloadCache?.cacheSpace } ?: 0L
+            delay(1000)
         }
     }
 
@@ -193,7 +201,7 @@ fun StorageSettings(navController: NavController) {
             onDismiss = { clearDownloads = false },
             onConfirm = {
                 coroutineScope.launch(Dispatchers.IO) {
-                    downloadCache.keys.forEach { key ->
+                    downloadCache?.keys?.toList()?.forEach { key ->
                         downloadCache.removeResource(key)
                     }
                 }
@@ -211,7 +219,7 @@ fun StorageSettings(navController: NavController) {
             onDismiss = { clearCacheDialog = false },
             onConfirm = {
                 coroutineScope.launch(Dispatchers.IO) {
-                    playerCache.keys.forEach { key ->
+                    playerCache?.keys?.toList()?.forEach { key ->
                         playerCache.removeResource(key)
                     }
                 }
@@ -244,8 +252,8 @@ fun StorageSettings(navController: NavController) {
                             urlsToPreserve.add(it.encodeUtf8().sha256().hex())
                         }
                     }
-                    val directory = imageDiskCache.directory.toFile()
-                    if (directory.exists() && directory.isDirectory) {
+                    val directory = imageDiskCache?.directory?.toFile()
+                    if (directory != null && directory.exists() && directory.isDirectory) {
                         directory.listFiles()?.forEach { file ->
                             if (file.isFile && !file.name.startsWith("journal")) {
                                 val isPreserved = urlsToPreserve.any { hash ->
@@ -257,7 +265,7 @@ fun StorageSettings(navController: NavController) {
                             }
                         }
                     }
-                    imageDiskCache.clear()
+                    imageDiskCache?.clear()
                 }
                 clearImageCacheDialog = false
             },

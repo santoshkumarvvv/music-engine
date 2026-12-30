@@ -77,6 +77,9 @@ val LocalIridePageTitleVisible = staticCompositionLocalOf { true }
 /** A detached editor shares its page's pull when it returns to rest. */
 val LocalIridePageOverscrollPull = staticCompositionLocalOf<RubberBandPull?> { null }
 
+/** Optional shared-element transition applied to the page title by tile hosts. */
+val LocalPageTitleTransition = staticCompositionLocalOf<Modifier> { Modifier }
+
 private const val PAGE_TITLE_KEY = "iride_page_title"
 
 /**
@@ -380,6 +383,7 @@ private fun PageTitle(title: String, horizontalPadding: Dp, visible: Boolean = t
             Modifier.then(
                     if (visible) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
                 )
+                .then(LocalPageTitleTransition.current)
                 .padding(
                     start = horizontalPadding,
                     end = horizontalPadding,

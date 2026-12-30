@@ -1271,7 +1271,7 @@ private fun HomeScreenContent(
                                 accountName = accountName,
                                 accountImageUrl = accountImageUrl,
                                 onClick = {
-                                    navController.navigate("settings_hub") {
+                                    navController.navigate("settings") {
                                         launchSingleTop = true
                                     }
                                 },
