@@ -23,6 +23,7 @@ import androidx.navigation.compose.dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.navArgument
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.mikasa.music.constants.PureBlackKey
 import com.mikasa.music.navigation.AppRoutes
 import com.mikasa.music.repository.ChartPlaylistIdentity
@@ -442,11 +443,11 @@ fun NavGraphBuilder.NavigationBuilder(
         UpdaterScreen(navController)
     }
 
-    portraitComposable(AppRoutes.SETTINGS_ABOUT)
+    portraitComposable(AppRoutes.SETTINGS_ABOUT) {
+        AboutScreen(navController)
+    }
     portraitComposable(AppRoutes.SETTINGS_PROFILE_PHOTO) {
         ProfilePhotoScreen(navController)
-    } {
-        AboutScreen(navController)
     }
 
     portraitComposable(AppRoutes.SETTINGS_EQUALIZER) {
