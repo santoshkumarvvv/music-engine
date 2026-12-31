@@ -43,6 +43,7 @@ internal class IrideFrozenBackdrop(
     private var viewport = Size.Zero
 
     private fun DrawScope.drawSource() {
+        if (image.width <= 0 || image.height <= 0 || viewport.width <= 0f || viewport.height <= 0f) return
         clipRect(right = viewport.width, bottom = viewport.height) {
             backingColor?.let { drawRect(it, size = viewport) }
             val factor = contentScale.computeScaleFactor(Size(image.width.toFloat(), image.height.toFloat()), viewport)

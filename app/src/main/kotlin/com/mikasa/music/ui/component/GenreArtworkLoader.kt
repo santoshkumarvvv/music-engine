@@ -279,7 +279,7 @@ internal class GenreArtworkLoader @Inject constructor(
 private fun squareGenreArtwork(bitmap: Bitmap, requestedSide: Int): Bitmap {
     val side = minOf(bitmap.width, bitmap.height)
     val output = minOf(side, requestedSide)
-    if (bitmap.width == output && bitmap.height == output) return bitmap
+    if (side <= 0 || output <= 0 || (bitmap.width == output && bitmap.height == output)) return bitmap
     val left = (bitmap.width - side) / 2
     val top = (bitmap.height - side) / 2
     return Bitmap.createBitmap(output, output, Bitmap.Config.ARGB_8888).also {

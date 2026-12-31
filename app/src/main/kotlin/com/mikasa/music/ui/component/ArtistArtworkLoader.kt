@@ -608,9 +608,10 @@ internal class ArtistArtworkLoader @Inject constructor(
 }
 
 private fun squareArtistBitmap(bitmap: Bitmap, resolution: Int): Bitmap {
-    val outputSide = artistArtworkSquareSide(bitmap.width, bitmap.height, resolution)
-    if (bitmap.width == outputSide && bitmap.height == outputSide) return bitmap
     val side = minOf(bitmap.width, bitmap.height)
+    if (side <= 0 || resolution <= 0) return bitmap
+    val outputSide = artistArtworkSquareSide(bitmap.width, bitmap.height, resolution).coerceAtLeast(1)
+    if (bitmap.width == outputSide && bitmap.height == outputSide) return bitmap
     val left = (bitmap.width - side) / 2
     val top = (bitmap.height - side) / 2
     return Bitmap.createBitmap(outputSide, outputSide, Bitmap.Config.ARGB_8888).also {

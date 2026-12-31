@@ -15,6 +15,7 @@ internal object ArtistPortraitDetector {
     private var detector: FaceDetector? = null
 
     fun quality(bitmap: Bitmap): Float {
+        if (bitmap.width <= 0 || bitmap.height <= 0) return 0f
         val sample = Bitmap.createBitmap(SampleSize, SampleSize, Bitmap.Config.RGB_565)
         return try {
             // Fit wide video frames without stretching faces into the square detector input.

@@ -5,6 +5,7 @@ import kotlin.math.roundToInt
 
 /** Small blurred sample for evaluating the photo's transition into the page pigment. */
 internal fun frostedArtistBitmap(bitmap: Bitmap): Bitmap {
+    if (bitmap.width <= 0 || bitmap.height <= 0) return bitmap
     val scale = minOf(1f, 240f / maxOf(bitmap.width, bitmap.height))
     val width = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
     val height = (bitmap.height * scale).roundToInt().coerceAtLeast(1)

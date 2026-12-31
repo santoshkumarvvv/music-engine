@@ -92,6 +92,7 @@ internal fun IrideArtistEditorialMotion(
 }
 
 internal fun Bitmap.cropBlackEditorialBars(): Bitmap {
+    if (width <= 0 || height <= 0) return this
     val pixels = IntArray(width * height)
     getPixels(pixels, 0, width, 0, 0, width, height)
     fun isBlack(color: Int): Boolean {
@@ -125,7 +126,7 @@ internal fun Bitmap.cropBlackEditorialBars(): Bitmap {
     if (height - bottom < height * 0.02f) bottom = height
     if (left < width * 0.02f) left = 0
     if (width - right < width * 0.02f) right = width
-    return if (left == 0 && top == 0 && right == width && bottom == height) this
+    return if ((left == 0 && top == 0 && right == width && bottom == height) || right <= left || bottom <= top) this
     else Bitmap.createBitmap(this, left, top, right - left, bottom - top)
 }
 

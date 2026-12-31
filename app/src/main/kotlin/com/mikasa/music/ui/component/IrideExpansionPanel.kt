@@ -272,6 +272,7 @@ internal inline fun DrawScope.drawWithArtworkAlpha(bounds: Rect, paint: Paint, a
 }
 
 internal fun DrawScope.drawIrideReturnArtwork(image: ImageBitmap, bounds: Rect) {
+    if (image.width <= 0 || image.height <= 0 || bounds.isEmpty) return
     val coverScale = maxOf(bounds.width / image.width, bounds.height / image.height)
     val x = bounds.center.x - image.width * coverScale / 2f
     val y = bounds.center.y - image.height * coverScale / 2f

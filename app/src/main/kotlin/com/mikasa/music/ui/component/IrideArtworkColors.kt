@@ -64,6 +64,7 @@ internal fun Bitmap.irideArtworkTint(fallback: Color): Color {
 }
 
 internal fun Bitmap.irideAlbumArtworkPigments(readableOnly: Boolean = false): List<AlbumArtworkPigment> {
+    if (width <= 0 || height <= 0) return emptyList()
     val scale = (128f / maxOf(width, height)).coerceAtMost(1f)
     val sample = Bitmap.createScaledBitmap(
         this, (width * scale).roundToInt().coerceAtLeast(1),
@@ -79,6 +80,7 @@ internal fun Bitmap.irideAlbumArtworkPigments(readableOnly: Boolean = false): Li
 }
 
 internal fun Bitmap.irideArtistArtworkTint(imageAspectRatio: Float): Color {
+    if (width <= 0 || height <= 0 || imageAspectRatio <= 0f) return Color(0xFF19191D)
     val scale = (128f / maxOf(width, height)).coerceAtMost(1f)
     val sample = Bitmap.createScaledBitmap(
         this,

@@ -83,7 +83,7 @@ internal class ReverieFilmPainter(private val context: Context, private val reca
         text(canvas, month.uppercase(Locale.getDefault()), 24f, 35f, 38f, ink, true, maxLines = 1)
         val hero = recap.albums.firstOrNull() ?: recap.songs.firstOrNull()
         hero?.let { item ->
-            images[item.id]?.let { bitmap ->
+            images[item.id]?.takeIf { it.width > 0 && it.height > 0 }?.let { bitmap ->
                 val bounds = RectF(60f, 88f, 300f, 328f)
                 val scale = maxOf(bounds.width() / bitmap.width, bounds.height() / bitmap.height)
                 val width = bitmap.width * scale; val height = bitmap.height * scale

@@ -51,16 +51,20 @@ class WrappedManager(
                     val playlistId = UUID.randomUUID().toString()
 
                     val drawableId = context.resources.getIdentifier(imageResName, "drawable", context.packageName)
-                    val bitmap = BitmapFactory.decodeResource(context.resources, drawableId)
+                    val bitmap = if (drawableId != 0) {
+                        BitmapFactory.decodeResource(context.resources, drawableId)
+                    } else null
                     val file = File(context.cacheDir, "$playlistId.png")
-                    FileOutputStream(file).use {
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    if (bitmap != null) {
+                        FileOutputStream(file).use {
+                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                        }
                     }
 
                     val newPlaylist = PlaylistEntity(
                         id = playlistId,
                         name = WrappedConstants.PLAYLIST_NAME,
-                        thumbnailUrl = file.toURI().toString(),
+                        thumbnailUrl = file.takeIf { it.exists() }?.toURI()?.toString(),
                         bookmarkedAt = currentLocalDateTime(),
                         isEditable = true
                     )

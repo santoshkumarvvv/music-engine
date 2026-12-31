@@ -3,7 +3,9 @@ package com.mikasa.music.ui.component
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas as AndroidCanvas
 import androidx.compose.foundation.Canvas
+import androidx.core.content.res.ResourcesCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -40,20 +42,46 @@ internal data class PlaylistBadges(
 private val wordmarkCache = android.util.LruCache<Int, Bitmap>(2)
 private val contrastCache = android.util.LruCache<Int, ChartLightMask>(96)
 
-private fun wordmarkBitmap(resources: Resources): Bitmap {
-    val width = (MikasaFolio.PlaylistBadgeMaxSize.value * 3.55f * resources.displayMetrics.density).toInt()
+private fun wordmarkBitmap(resources: Resources): Bitmap? {
+    val width = (MikasaFolio.PlaylistBadgeMaxSize.value * 3.55f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
     wordmarkCache.get(width)?.let { return it }
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
-    BitmapFactory.decodeResource(resources, R.drawable.app_logo, options)
-    options.inJustDecodeBounds = false
-    while (options.outWidth / (options.inSampleSize * 2) >= width) options.inSampleSize *= 2
-    val master = BitmapFactory.decodeResource(resources, R.drawable.app_logo, options)
-    val height = (master.height * width.toFloat() / master.width).toInt().coerceAtLeast(1)
-    return Bitmap.createScaledBitmap(master, width, height, true).also { wordmarkCache.put(width, it) }
+    val raster = runCatching {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+        BitmapFactory.decodeResource(resources, R.drawable.app_logo, options)
+        if (options.outWidth > 0 && options.outHeight > 0) {
+            options.inJustDecodeBounds = false
+            while (options.outWidth / (options.inSampleSize * 2) >= width) options.inSampleSize *= 2
+            val master = BitmapFactory.decodeResource(resources, R.drawable.app_logo, options)
+            if (master != null && master.width > 0 && master.height > 0) {
+                val height = (master.height * width.toFloat() / master.width).toInt().coerceAtLeast(1)
+                return@runCatching Bitmap.createScaledBitmap(master, width, height, true)
+            }
+        }
+        null
+    }.getOrNull()
+    if (raster != null) {
+        wordmarkCache.put(width, raster)
+        return raster
+    }
+    // app_logo is an XML VectorDrawable, which BitmapFactory.decodeResource returns null for; render via Drawable.
+    val rendered = runCatching {
+        val drawable = ResourcesCompat.getDrawable(resources, R.drawable.app_logo, null) ?: return@runCatching null
+        val intrinsicWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: width
+        val intrinsicHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: width
+        val targetHeight = (intrinsicHeight * width.toFloat() / intrinsicWidth).toInt().coerceAtLeast(1)
+        Bitmap.createBitmap(width, targetHeight, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = AndroidCanvas(bitmap)
+            drawable.setBounds(0, 0, canvas.width, canvas.height)
+            drawable.draw(canvas)
+        }
+    }.getOrNull() ?: return null
+    wordmarkCache.put(width, rendered)
+    return rendered
 }
 
 internal class ChartLightMask(private val width: Int, private val height: Int, private val pixels: IntArray) {
     fun exceedsThreshold(cover: Rect, mark: Rect): Boolean {
+        if (width <= 0 || height <= 0 || cover.width <= 0f || cover.height <= 0f) return false
         fun x(value: Float) = ((value - cover.left) * width / cover.width).roundToInt().coerceIn(0, width)
         fun y(value: Float) = ((value - cover.top) * height / cover.height).roundToInt().coerceIn(0, height)
         val columns = x(mark.left) until x(mark.right)
@@ -73,11 +101,17 @@ private fun isLightArtworkPixel(rgb: Int): Boolean {
 }
 
 private fun chartContrast(resources: Resources, id: Int): ChartLightMask? {
+    if (id == 0) return null
     contrastCache.get(id)?.let { return it }
-    val bitmap = BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inSampleSize = 8 })
-        ?: return null
+    val bitmap = runCatching {
+        BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inSampleSize = 8 })
+    }.getOrNull() ?: return null
     val width = bitmap.width
     val height = bitmap.height
+    if (width <= 0 || height <= 0) {
+        bitmap.recycle()
+        return null
+    }
     val pixels = IntArray(width * height)
     bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
     bitmap.recycle()
@@ -96,7 +130,8 @@ internal fun rememberPlaylistBadges(chartCode: String?, branded: Boolean = false
     return remember(icon, resources, chartCode, branded) {
         if (chartCode == null && !branded) PlaylistBadges(icon) else {
             val mask = chartCode?.let { chartContrast(resources, chartArtworkResource(it)) }
-            PlaylistBadges(icon, BitmapPainter(wordmarkBitmap(resources).asImageBitmap()), mask)
+            val wordmarkPainter = wordmarkBitmap(resources)?.let { BitmapPainter(it.asImageBitmap()) }
+            PlaylistBadges(icon, wordmarkPainter, mask)
         }
     }
 }
@@ -147,17 +182,22 @@ internal fun DrawScope.drawPlaylistArtworkBadgeForCover(
         y = coverBounds.bottom - inset - iconSize,
     )
     badges.wordmark?.let { wordmark ->
-        val width = (iconSize * 3.55f).coerceAtMost(coverSide * 0.46f)
-        val height = width * wordmark.intrinsicSize.height / wordmark.intrinsicSize.width
-        // Align the wordmark with the animated playlist glyph margins.
-        val horizontal = inset + iconSize * (0.075f + 0.05f * expanded)
-        val vertical = inset + iconSize * (0.10f + 0.17f * expanded)
-        val origin = Offset(coverBounds.right - horizontal - width, coverBounds.top + vertical)
-        if (markAlpha > 0f) {
-            drawChartMark(wordmark, origin, Size(width, height), coverBounds, badges.lightMask, markAlpha)
+        val intrinsicWidth = wordmark.intrinsicSize.width
+        val intrinsicHeight = wordmark.intrinsicSize.height
+        if (intrinsicWidth.isFinite() && intrinsicHeight.isFinite() && intrinsicWidth > 0f && intrinsicHeight > 0f) {
+            val rawWidth = (iconSize * 3.55f).coerceAtMost(coverSide * 0.46f)
+            val height = (rawWidth * intrinsicHeight / intrinsicWidth).coerceAtMost(iconSize * 1.35f)
+            val width = height * intrinsicWidth / intrinsicHeight
+            // Align the wordmark with the animated playlist glyph margins.
+            val horizontal = inset + iconSize * (0.075f + 0.05f * expanded)
+            val vertical = inset + iconSize * (0.10f + 0.17f * expanded)
+            val origin = Offset(coverBounds.right - horizontal - width, coverBounds.top + vertical)
+            if (markAlpha > 0f) {
+                drawChartMark(wordmark, origin, Size(width, height), coverBounds, badges.lightMask, markAlpha)
+            }
+            drawChartMark(badges.icon, topLeft, Size(iconSize, iconSize), coverBounds, badges.lightMask, 1f, OfficialPlaylistIconTint)
+            return
         }
-        drawChartMark(badges.icon, topLeft, Size(iconSize, iconSize), coverBounds, badges.lightMask, 1f, OfficialPlaylistIconTint)
-        return
     }
     val painter = badges.icon
     val badgeBounds = Size(iconSize, iconSize)
