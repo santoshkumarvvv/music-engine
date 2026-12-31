@@ -167,8 +167,7 @@ class CrashActivity : ComponentActivity() {
             it.startsWith("at com.mikasa.") || it.startsWith("at com.iride.")
         }
         return listOfNotNull(exceptionLine, firstAppFrame)
-            .joinToString("
-")
+            .joinToString("\n")
             .takeIf { it.isNotBlank() }
     }
 
