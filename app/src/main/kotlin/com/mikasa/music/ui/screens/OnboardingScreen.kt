@@ -16,6 +16,7 @@ import com.iride.innertube.models.ArtistItem
 import com.mikasa.music.constants.Android14AcknowledgedBuildKey
 import com.mikasa.music.constants.OnboardingCompletedKey
 import com.mikasa.music.constants.ReducedFolioModeKey
+import com.mikasa.music.navigation.AppRoutes
 import com.mikasa.music.ui.component.rememberFolioDeviceProfile
 import com.mikasa.music.ui.screens.onboarding.OnboardingPage
 import com.mikasa.music.ui.screens.onboarding.OnboardingPageFlowPolicy
@@ -74,7 +75,7 @@ fun OnboardingScreen(navController: NavController, homeViewModel: HomeViewModel)
                     if (changedPerformanceMode) it.setManualFolioMode(!fullMotion)
                 }
                 navController.navigate(Screens.Home.route) {
-                    popUpTo("onboarding") { inclusive = true }
+                    popUpTo(AppRoutes.Onboarding) { inclusive = true }
                 }
             } catch (_: IOException) {
                 saveFailed = true

@@ -18,9 +18,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import timber.log.Timber
 import javax.inject.Singleton
 
 @Module
@@ -31,7 +33,10 @@ object AppModule {
     @Singleton
     @ApplicationScope
     fun provideApplicationScope(): CoroutineScope {
-        return CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val handler = CoroutineExceptionHandler { _, throwable ->
+            Timber.tag("ApplicationScope").e(throwable, "Uncaught coroutine exception")
+        }
+        return CoroutineScope(SupervisorJob() + Dispatchers.Default + handler)
     }
 
     @Singleton
@@ -65,15 +70,17 @@ object AppModule {
         @ApplicationContext context: Context,
         databaseProvider: DatabaseProvider,
     ): SimpleCache {
-        val cacheSize = context.dataStore[MaxSongCacheSizeKey] ?: 512
-        return SimpleCache(
-            context.filesDir.resolve("exoplayer"),
-            when (cacheSize) {
-                -1 -> NoOpCacheEvictor()
-                else -> LeastRecentlyUsedCacheEvictor(cacheSize * 1024 * 1024L)
-            },
-            databaseProvider,
-        )
+        val cacheSize = runCatching { context.dataStore[MaxSongCacheSizeKey] }.getOrNull() ?: 512
+        val evictor = when (cacheSize) {
+            -1 -> NoOpCacheEvictor()
+            else -> LeastRecentlyUsedCacheEvictor(cacheSize * 1024 * 1024L)
+        }
+        return try {
+            SimpleCache(context.filesDir.resolve("exoplayer"), evictor, databaseProvider)
+        } catch (t: Throwable) {
+            Timber.tag("AppModule").e(t, "Primary player cache unavailable; using recovery cache")
+            SimpleCache(context.cacheDir.resolve("exoplayer_recovery"), evictor, databaseProvider)
+        }
     }
 
     @Singleton
@@ -83,11 +90,12 @@ object AppModule {
         @ApplicationContext context: Context,
         databaseProvider: DatabaseProvider,
     ): SimpleCache {
-        return SimpleCache(
-            context.filesDir.resolve("download"),
-            NoOpCacheEvictor(),
-            databaseProvider
-        )
+        return try {
+            SimpleCache(context.filesDir.resolve("download"), NoOpCacheEvictor(), databaseProvider)
+        } catch (t: Throwable) {
+            Timber.tag("AppModule").e(t, "Primary download cache unavailable; using recovery cache")
+            SimpleCache(context.cacheDir.resolve("download_recovery"), NoOpCacheEvictor(), databaseProvider)
+        }
     }
 
     @Singleton

@@ -1,5 +1,6 @@
 package com.mikasa.music.ui.screens.settings
 
+import com.mikasa.music.navigation.AppRoutes
 import com.mikasa.music.ui.utils.formatFileSize
 import com.mikasa.music.utils.OfflineArtwork
 import androidx.annotation.DrawableRes
@@ -81,10 +82,10 @@ private enum class Category(
     @DrawableRes val symbol: Int,
     val accent: Color,
 ) {
-    Playback("settings/player", R.string.playback, R.drawable.play, Color(0xFF388AFF)),
+    Playback(AppRoutes.SettingsPlayer, R.string.playback, R.drawable.play, Color(0xFF388AFF)),
     Interface(INTERFACE_SETTINGS_ROUTE, R.string.interface_settings, R.drawable.palette, Color(0xFFFFAB20)),
-    Content("settings/content", R.string.content, R.drawable.library_music, Color(0xFF15D58A)),
-    Storage("settings/storage", R.string.storage_heading, R.drawable.hard_drive, Color(0xFFAB67FF)),
+    Content(AppRoutes.SettingsContent, R.string.content, R.drawable.library_music, Color(0xFF15D58A)),
+    Storage(AppRoutes.SettingsStorage, R.string.storage_heading, R.drawable.hard_drive, Color(0xFFAB67FF)),
 }
 
 internal fun String?.isSettingsTileRoute(): Boolean = Category.entries.any { it.route == this }

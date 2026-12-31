@@ -10,22 +10,28 @@ import org.json.JSONObject
 
 /** A small display-only snapshot; playback and queue restoration remain owned by MusicService. */
 object MiniPlayerSnapshotStore {
-    private lateinit var preferences: SharedPreferences
+    @Volatile
+    private var preferences: SharedPreferences? = null
     private val snapshot = MutableStateFlow<MediaMetadata?>(null)
     val metadata = snapshot.asStateFlow()
 
-    fun bottomInsetPx(layoutKey: String): Int = preferences.getInt("bottom_inset_$layoutKey", 0)
+    fun bottomInsetPx(layoutKey: String): Int =
+        runCatching { preferences?.getInt("bottom_inset_$layoutKey", 0) ?: 0 }.getOrDefault(0)
 
     fun updateBottomInset(layoutKey: String, insetPx: Int) {
+        val prefs = preferences ?: return
         if (bottomInsetPx(layoutKey) != insetPx) {
-            preferences.edit().putInt("bottom_inset_$layoutKey", insetPx).apply()
+            runCatching { prefs.edit().putInt("bottom_inset_$layoutKey", insetPx).apply() }
         }
     }
 
     fun initialize(context: Context) {
-        preferences = context.getSharedPreferences("mini_player_snapshot", Context.MODE_PRIVATE)
+        val prefs = runCatching {
+            context.getSharedPreferences("mini_player_snapshot", Context.MODE_PRIVATE)
+        }.getOrNull() ?: return
+        preferences = prefs
         snapshot.value = runCatching {
-            val raw = preferences.getString("metadata", null) ?: return@runCatching null
+            val raw = prefs.getString("metadata", null) ?: return@runCatching null
             val json = JSONObject(raw)
             val artists = json.getJSONArray("artists")
             MediaMetadata(
@@ -48,21 +54,24 @@ object MiniPlayerSnapshotStore {
     fun update(metadata: MediaMetadata?) {
         if (snapshot.value == metadata) return
         snapshot.value = metadata
+        val prefs = preferences ?: return
         if (metadata == null) {
-            preferences.edit().remove("metadata").apply()
+            runCatching { prefs.edit().remove("metadata").apply() }
             return
         }
-        val json = JSONObject()
-            .put("id", metadata.id)
-            .put("title", metadata.title)
-            .put("duration", metadata.duration)
-            .put("thumbnail", metadata.thumbnailUrl.orEmpty())
-            .put("liked", metadata.liked)
-            .put("artists", JSONArray().apply {
-                metadata.artists.forEach { artist ->
-                    put(JSONObject().put("id", artist.id.orEmpty()).put("name", artist.name))
-                }
-            })
-        preferences.edit().putString("metadata", json.toString()).apply()
+        runCatching {
+            val json = JSONObject()
+                .put("id", metadata.id)
+                .put("title", metadata.title)
+                .put("duration", metadata.duration)
+                .put("thumbnail", metadata.thumbnailUrl.orEmpty())
+                .put("liked", metadata.liked)
+                .put("artists", JSONArray().apply {
+                    metadata.artists.forEach { artist ->
+                        put(JSONObject().put("id", artist.id.orEmpty()).put("name", artist.name))
+                    }
+                })
+            prefs.edit().putString("metadata", json.toString()).apply()
+        }
     }
 }

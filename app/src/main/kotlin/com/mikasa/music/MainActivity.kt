@@ -187,8 +187,6 @@ import com.mikasa.music.constants.LastUpdateCheckKey
 import com.mikasa.music.constants.PendingUpdateNotesKey
 import com.mikasa.music.constants.PendingUpdateReleaseKey
 import com.mikasa.music.constants.UpdateAnnouncementDismissedTagKey
-import com.mikasa.music.ui.component.AppUpdateDialog
-import com.mikasa.music.utils.ReleaseInfo
 import kotlinx.serialization.json.Json
 import com.mikasa.music.constants.PendingUpdateTagKey
 import com.mikasa.music.constants.PendingUpdateVersionNameKey
@@ -294,7 +292,6 @@ import com.mikasa.music.utils.IconUtils
 import com.mikasa.music.utils.LauncherIcon
 import com.mikasa.music.utils.SyncUtils
 import com.mikasa.music.utils.UpdateDownloader
-import com.mikasa.music.utils.Updater
 import com.mikasa.music.utils.dataStore
 import com.mikasa.music.utils.get
 import com.mikasa.music.utils.rememberEnumPreference
@@ -436,20 +433,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        mikasaUpdateManager.checkForUpdate(this)
-        MikasaGitHubUpdateManager.checkOnStart(this)
+        runCatching { mikasaUpdateManager.checkForUpdate(this) }
+            .onFailure { Timber.tag("MainActivity").w(it, "Play Core update check skipped") }
+        runCatching { MikasaGitHubUpdateManager.checkOnStart(this) }
+            .onFailure { Timber.tag("MainActivity").w(it, "GitHub update check skipped") }
         // Optional notifications are disabled; do not request notification permission.
         // Re-asking here on every launch would only nag users who deliberately declined:
         // Android silences the prompt after two denials anyway, so the call is dead weight.
 
         if (!MusicService.isRunning) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                ContextCompat.startForegroundService(this, Intent(this, MusicService::class.java))
-            } else {
-                startService(Intent(this, MusicService::class.java))
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    ContextCompat.startForegroundService(this, Intent(this, MusicService::class.java))
+                } else {
+                    startService(Intent(this, MusicService::class.java))
+                }
+            }.onFailure {
+                Timber.tag("MainActivity").w(it, "startForegroundService skipped; falling back to bindService")
             }
         }
-        bindPlaybackService()
+        runCatching { bindPlaybackService() }
+            .onFailure { Timber.tag("MainActivity").e(it, "Failed to bind MusicService") }
     }
 
     override fun onStop() {
@@ -462,30 +466,34 @@ class MainActivity : ComponentActivity() {
         val refreshCloudPlaylists = hasResumedOnce
         hasResumedOnce = true
         lifecycleScope.launch {
-            val prefs = dataStore.data.first()
-            val cookie = prefs[InnerTubeCookieKey]
-            val visitorData = prefs[VisitorDataKey]
+            runCatching {
+                val prefs = dataStore.data.first()
+                val cookie = prefs[InnerTubeCookieKey]
+                val visitorData = prefs[VisitorDataKey]
 
-            if (!cookie.isNullOrEmpty()) {
-                YouTube.cookie = cookie
-            }
-            if (!visitorData.isNullOrEmpty() && visitorData != "null") {
-                YouTube.visitorData = visitorData
-            }
-            prefs[DataSyncIdKey]?.takeIf { it.isNotEmpty() }?.let { raw ->
-                YouTube.dataSyncId = if (raw.contains("||")) {
-                    if (raw.endsWith("||")) raw.substringBefore("||") else raw.substringAfter("||")
-                } else {
-                    raw
+                if (!cookie.isNullOrEmpty()) {
+                    YouTube.cookie = cookie
                 }
-            }
+                if (!visitorData.isNullOrEmpty() && visitorData != "null") {
+                    YouTube.visitorData = visitorData
+                }
+                prefs[DataSyncIdKey]?.takeIf { it.isNotEmpty() }?.let { raw ->
+                    YouTube.dataSyncId = if (raw.contains("||")) {
+                        if (raw.endsWith("||")) raw.substringBefore("||") else raw.substringAfter("||")
+                    } else {
+                        raw
+                    }
+                }
 
-            if ((cookie != null && YouTube.cookie == null) ||
-                (visitorData != null && YouTube.visitorData == null)) {
-                (application as App).initializeSettings()
-            }
+                if ((cookie != null && YouTube.cookie == null) ||
+                    (visitorData != null && YouTube.visitorData == null)) {
+                    (application as App).initializeSettings()
+                }
 
-            if (refreshCloudPlaylists) syncUtils.tryAutoSync()
+                if (refreshCloudPlaylists) syncUtils.tryAutoSync()
+            }.onFailure {
+                Timber.tag("MainActivity").w(it, "onResume sync/credential restore skipped")
+            }
         }
     }
 
@@ -539,8 +547,8 @@ class MainActivity : ComponentActivity() {
         // DataStore operator: after App.onCreate has warmed the store they never touch disk,
         // so unlike the previous runBlocking round trip they cannot stall the main thread
         // even on a cold process.
-        val darkModeRaw = dataStore[DarkModeKey]
-        val pureBlackPreferred = dataStore[PureBlackKey] ?: false
+        val darkModeRaw = runCatching { dataStore[DarkModeKey] }.getOrNull()
+        val pureBlackPreferred = runCatching { dataStore[PureBlackKey] }.getOrNull() ?: false
         val systemDark =
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -561,16 +569,18 @@ class MainActivity : ComponentActivity() {
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        listenTogetherManager.initialize()
-
+        runCatching { listenTogetherManager.initialize() }
+            .onFailure { Timber.tag("MainActivity").e(it, "listenTogetherManager.initialize failed") }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val locale =
-                dataStore[AppLanguageKey]
-                    ?.takeIf { it in FullyTranslatedAppLanguageNames }
-                    ?.let { Locale.forLanguageTag(it) }
-                    ?: Locale.getDefault()
-            setAppLocale(this, locale)
+            runCatching {
+                val locale =
+                    dataStore[AppLanguageKey]
+                        ?.takeIf { it in FullyTranslatedAppLanguageNames }
+                        ?.let { Locale.forLanguageTag(it) }
+                        ?: Locale.getDefault()
+                setAppLocale(this, locale)
+            }.onFailure { Timber.tag("MainActivity").w(it, "setAppLocale skipped") }
         }
 
         lifecycleScope.launch {
@@ -1944,9 +1954,11 @@ class MainActivity : ComponentActivity() {
         val autoStart = intent.getBooleanExtra(EXTRA_AUTO_START_RECOGNITION, false)
         intent.action = null
         intent.removeExtra(EXTRA_AUTO_START_RECOGNITION)
-        navController.navigate(AppRoutes.recognition(autoStart)) {
-            launchSingleTop = true
-        }
+        runCatching {
+            navController.navigate(AppRoutes.recognition(autoStart)) {
+                launchSingleTop = true
+            }
+        }.onFailure { Timber.tag("MainActivity").w(it, "Failed to navigate to recognition route") }
     }
 
     private fun handleDeepLinkIntent(

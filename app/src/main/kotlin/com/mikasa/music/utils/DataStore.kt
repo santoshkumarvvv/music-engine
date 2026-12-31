@@ -10,6 +10,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.flow.catch
+import timber.log.Timber
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.mikasa.music.extensions.toEnum
 import kotlinx.coroutines.CoroutineScope
@@ -54,13 +57,23 @@ internal var preferencesSnapshot: Preferences? = null
 /** Starts mirroring this store into [preferencesSnapshot]. Call once, at process start. */
 fun DataStore<Preferences>.keepPreferencesWarm(scope: CoroutineScope) {
     scope.launch(Dispatchers.IO) {
-        data.collect { preferencesSnapshot = it }
+        data
+            .catch { error ->
+                Timber.tag("DataStore").e(error, "Error collecting preferences stream")
+                emit(emptyPreferences())
+            }
+            .collect { preferencesSnapshot = it }
     }
 }
 
 internal fun DataStore<Preferences>.snapshot(): Preferences =
-    preferencesSnapshot ?: runBlocking(Dispatchers.IO) {
-        data.first().also { preferencesSnapshot = it }
+    preferencesSnapshot ?: runCatching {
+        runBlocking(Dispatchers.IO) {
+            data.first().also { preferencesSnapshot = it }
+        }
+    }.getOrElse { error ->
+        Timber.tag("DataStore").e(error, "Failed to read initial preferences snapshot")
+        emptyPreferences()
     }
 
 // Snapshot non-bloccante per chiamate su Main (usa default se non ancora caldo)

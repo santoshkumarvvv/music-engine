@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.util.lerp
+import com.mikasa.music.navigation.AppRoutes
 import com.mikasa.music.ui.theme.drawFolioRoundRect
 import com.mikasa.music.ui.utils.IrideMotion
 import kotlinx.coroutines.CancellationException
@@ -62,7 +63,7 @@ fun SharedOnboardingLaunchOverlay(reveal: OnboardingLaunchReveal, currentRoute: 
     val button = reveal.origin ?: return
     var windowPosition by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(reveal, currentRoute) {
-        if (currentRoute != null && currentRoute != "onboarding") reveal.uncover()
+        if (currentRoute != null && currentRoute != AppRoutes.Onboarding) reveal.uncover()
     }
     Canvas(
         Modifier.fillMaxSize()

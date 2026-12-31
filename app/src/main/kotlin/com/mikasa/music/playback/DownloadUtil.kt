@@ -274,16 +274,20 @@ constructor(
     init {
         val result = mutableMapOf<String, Download>()
         val invalid = mutableListOf<String>()
-        downloadManager.downloadIndex.getDownloads().use { cursor ->
-            while (cursor.moveToNext()) {
-                val download = cursor.download
-                val id = download.request.id
-                if (download.state == Download.STATE_COMPLETED && cachedDownloadLength(download) == null) {
-                    invalid += id
-                } else {
-                    result[id] = download
+        try {
+            downloadManager.downloadIndex.getDownloads().use { cursor ->
+                while (cursor.moveToNext()) {
+                    val download = cursor.download
+                    val id = download.request.id
+                    if (download.state == Download.STATE_COMPLETED && cachedDownloadLength(download) == null) {
+                        invalid += id
+                    } else {
+                        result[id] = download
+                    }
                 }
             }
+        } catch (t: Throwable) {
+            Timber.tag(TAG).e(t, "Failed to read download index on startup; continuing with empty map")
         }
         downloads.value = result
         scope.launch(Dispatchers.Main.immediate) {

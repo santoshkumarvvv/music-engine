@@ -13,6 +13,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import android.util.Log
 import com.mikasa.music.ui.component.MikasaFolioToast as Toast
 import androidx.datastore.preferences.core.edit
 import coil3.ImageLoader
@@ -58,6 +59,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,63 +100,112 @@ class App :
         processName == "$packageName:crash"
     }
 
+    private val startupExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("MikasaApp", "Startup coroutine failed", throwable)
+        runCatching { Timber.e(throwable, "Startup coroutine failed") }
+    }
+
+    private inline fun safeInit(label: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            Log.e("MikasaApp", "Non-fatal init failure in $label", t)
+            runCatching { Timber.e(t, "Non-fatal init failure in %s", label) }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         if (isCrashRecoveryProcess) return
 
         CrashHandler.install(this)
-        OfflineNetwork.setEnabled(dataStore.get(OfflineModeKey, false))
-        PerformanceModes.start(this, applicationScope)
-        applicationScope.launch(Dispatchers.Main) {
-            dataStore.data.map { it[OfflineModeKey] ?: false }.distinctUntilChanged().collect { enabled ->
-                OfflineNetwork.setEnabled(enabled)
-                MikasaFolioWebView.setOfflineMode(enabled)
-                if (enabled) UpdateDownloader.pauseForOffline(this@App)
+
+        safeInit("Timber") {
+            if (BuildConfig.DEBUG) {
+                Timber.plant(Timber.DebugTree())
+            }
+            Timber.plant(DiagnosticLog.tree)
+        }
+        safeInit("OfflineNetwork") {
+            OfflineNetwork.setEnabled(dataStore.get(OfflineModeKey, false))
+        }
+        safeInit("PerformanceModes") {
+            PerformanceModes.start(this, applicationScope)
+        }
+        safeInit("OfflineModeObserver") {
+            applicationScope.launch(Dispatchers.Main + startupExceptionHandler) {
+                dataStore.data
+                    .map { it[OfflineModeKey] ?: false }
+                    .distinctUntilChanged()
+                    .catch { Timber.e(it, "OfflineMode flow failed") }
+                    .collect { enabled ->
+                        safeInit("OfflineModeApply") {
+                            OfflineNetwork.setEnabled(enabled)
+                            MikasaFolioWebView.setOfflineMode(enabled)
+                            if (enabled) UpdateDownloader.pauseForOffline(this@App)
+                        }
+                    }
             }
         }
-        com.mikasa.engine.InnerTubeEngine.attachContext(this)
-
-        CipherDeobfuscator.initialize(this)
-
-        GenreProvider.init(this)
-
-        JapaneseDictManager.init(this)
-
-        dataStore.keepPreferencesWarm(applicationScope)
-
-        applicationScope.launch(Dispatchers.IO) {
-            EntryPointAccessors.fromApplication(this@App, ArtistArtworkEntryPoint::class.java)
-                .artistArtworkLoader().restoreSelections()
+        safeInit("InnerTubeEngine") {
+            com.mikasa.engine.InnerTubeEngine.attachContext(this)
         }
-
-        playerAnchorCache = persistablePlayerAnchor(dataStore.get(PlayerAnchorKey, dismissedAnchor))
-        MiniPlayerSnapshotStore.initialize(this)
-        if (!dataStore.get(PersistentQueueKey, true)) MiniPlayerSnapshotStore.update(null)
-
+        safeInit("CipherDeobfuscator") {
+            CipherDeobfuscator.initialize(this)
+        }
+        safeInit("GenreProvider") {
+            GenreProvider.init(this)
+        }
+        safeInit("JapaneseDictManager") {
+            JapaneseDictManager.init(this)
+        }
+        safeInit("keepPreferencesWarm") {
+            dataStore.keepPreferencesWarm(applicationScope)
+        }
+        safeInit("ArtistArtworkLoader") {
+            applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
+                EntryPointAccessors.fromApplication(this@App, ArtistArtworkEntryPoint::class.java)
+                    .artistArtworkLoader().restoreSelections()
+            }
+        }
+        safeInit("playerAnchorCache") {
+            playerAnchorCache = persistablePlayerAnchor(dataStore.get(PlayerAnchorKey, dismissedAnchor))
+        }
+        safeInit("MiniPlayerSnapshotStore") {
+            MiniPlayerSnapshotStore.initialize(this)
+            if (!dataStore.get(PersistentQueueKey, true)) MiniPlayerSnapshotStore.update(null)
+        }
         if (BuildConfig.DEBUG) {
-            Timber.plant(Timber.DebugTree())
-            removeLibraryPreviewSong()
-        }
-        Timber.plant(DiagnosticLog.tree)
-
-        applicationScope.launch {
-            initializeSettings()
-            applicationScope.launch(Dispatchers.IO) {
-                EntryPointAccessors.fromApplication(this@App, SearchGenreCardsEntryPoint::class.java)
-                    .searchGenreCards().keepWarm(connectivityObserver.get().networkStatus)
+            safeInit("removeLibraryPreviewSong") {
+                removeLibraryPreviewSong()
             }
-                        observeSettingsChanges()
         }
-
-        observeConnectivity()
+        safeInit("initializeSettings") {
+            applicationScope.launch(startupExceptionHandler) {
+                runCatching { initializeSettings() }
+                    .onFailure { Timber.e(it, "initializeSettings failed") }
+                applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
+                    runCatching {
+                        EntryPointAccessors.fromApplication(this@App, SearchGenreCardsEntryPoint::class.java)
+                            .searchGenreCards().keepWarm(connectivityObserver.get().networkStatus)
+                    }.onFailure { Timber.e(it, "SearchGenreCards.keepWarm failed") }
+                }
+                safeInit("observeSettingsChanges") { observeSettingsChanges() }
+            }
+        }
+        safeInit("observeConnectivity") {
+            observeConnectivity()
+        }
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (!isCrashRecoveryProcess && level >= TRIM_MEMORY_MODERATE) {
-            coil3.SingletonImageLoader.get(this).memoryCache?.clear()
-            EntryPointAccessors.fromApplication(this, ArtistArtworkEntryPoint::class.java)
-                .artistArtworkLoader().clearMemory()
+            safeInit("onTrimMemory") {
+                coil3.SingletonImageLoader.get(this).memoryCache?.clear()
+                EntryPointAccessors.fromApplication(this, ArtistArtworkEntryPoint::class.java)
+                    .artistArtworkLoader().clearMemory()
+            }
         }
     }
 
@@ -170,10 +222,13 @@ class App :
      */
     @OptIn(FlowPreview::class)
     private fun observeConnectivity() {
-        val connectivity = connectivityObserver.get()
-        applicationScope.launch(Dispatchers.IO) {
+        val connectivity = runCatching { connectivityObserver.get() }
+            .onFailure { Timber.e(it, "Failed to obtain NetworkConnectivityObserver") }
+            .getOrNull() ?: return
+        applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
             connectivity.networkChanged
                 .debounce(300)
+                .catch { Timber.e(it, "Connectivity observer flow failed") }
                 .collectLatest {
                     YouTube.resetConnections()
                     if (connectivity.networkStatus.value) {
@@ -278,52 +333,60 @@ class App :
     }
 
     private fun observeSettingsChanges() {
-        applicationScope.launch(Dispatchers.IO) {
+        applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
             dataStore.data
                 .map { it[VisitorDataKey] }
                 .distinctUntilChanged()
+                .catch { Timber.e(it, "VisitorData flow failed") }
                 .collect { visitorData ->
-                    YouTube.visitorData = visitorData?.takeIf { it != "null" }
-                        ?: YouTube.visitorData().getOrNull()?.also { newVisitorData ->
-                            dataStore.edit { settings ->
-                                settings[VisitorDataKey] = newVisitorData
+                    runCatching {
+                        YouTube.visitorData = visitorData?.takeIf { it != "null" }
+                            ?: YouTube.visitorData().getOrNull()?.also { newVisitorData ->
+                                dataStore.edit { settings ->
+                                    settings[VisitorDataKey] = newVisitorData
+                                }
                             }
-                        }
+                    }.onFailure { Timber.w(it, "Failed to update visitorData") }
                 }
         }
 
-        applicationScope.launch(Dispatchers.IO) {
+        applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
             dataStore.data
                 .map { it[DataSyncIdKey] }
                 .distinctUntilChanged()
+                .catch { Timber.e(it, "DataSyncId flow failed") }
                 .collect { dataSyncId ->
-                    YouTube.dataSyncId =
-                        dataSyncId?.let {
-                            it.takeIf { !it.contains("||") }
-                                ?: it.takeIf { it.endsWith("||") }?.substringBefore("||")
-                                ?: it.substringAfter("||")
-                        }
+                    runCatching {
+                        YouTube.dataSyncId =
+                            dataSyncId?.let {
+                                it.takeIf { !it.contains("||") }
+                                    ?: it.takeIf { it.endsWith("||") }?.substringBefore("||")
+                                    ?: it.substringAfter("||")
+                            }
+                    }.onFailure { Timber.w(it, "Failed to update dataSyncId") }
                 }
         }
 
-        applicationScope.launch(Dispatchers.IO) {
+        applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
             dataStore.data
                 .map { it[InnerTubeCookieKey] }
                 .distinctUntilChanged()
+                .catch { Timber.e(it, "Cookie flow failed") }
                 .collect { cookie ->
                     try {
                         YouTube.cookie = cookie
                     } catch (e: Exception) {
                         Timber.e(e, "Could not parse cookie. Clearing existing cookie.")
-                        forgetAccount(this@App)
+                        runCatching { forgetAccount(this@App) }
                     }
                 }
         }
 
-        applicationScope.launch(Dispatchers.IO) {
+        applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
             dataStore.data
                 .map { it[LastFMSessionKey] }
                 .distinctUntilChanged()
+                .catch { Timber.e(it, "LastFM flow failed") }
                 .collect { session ->
                     try {
                         LastFM.sessionKey = session
@@ -333,61 +396,74 @@ class App :
                 }
         }
 
-        applicationScope.launch(Dispatchers.IO) {
+        applicationScope.launch(Dispatchers.IO + startupExceptionHandler) {
             dataStore.data
                 .map { Triple(it[ContentCountryKey], it[ContentLanguageKey], it[AppLanguageKey]) }
                 .distinctUntilChanged()
+                .catch { Timber.e(it, "Locale flow failed") }
                 .collect { (contentCountry, contentLanguage, appLanguage) ->
-                    val systemLocale = Locale.getDefault()
-                    val effectiveAppLocale =
-                        appLanguage
-                            ?.takeIf { it in FullyTranslatedAppLanguageNames }
-                            ?.let { Locale.forLanguageTag(it) }
-                            ?: systemLocale
+                    runCatching {
+                        val systemLocale = Locale.getDefault()
+                        val effectiveAppLocale =
+                            appLanguage
+                                ?.takeIf { it in FullyTranslatedAppLanguageNames }
+                                ?.let { Locale.forLanguageTag(it) }
+                                ?: systemLocale
 
-                    YouTube.locale =
-                        YouTubeLocale(
-                            gl =
-                                contentCountry?.takeIf { it != SYSTEM_DEFAULT }
-                                    ?: effectiveAppLocale.country.takeIf { it in CountryCodeToName }
-                                    ?: systemLocale.country.takeIf { it in CountryCodeToName }
-                                    ?: "US",
-                            hl =
-                                contentLanguage?.takeIf { it != SYSTEM_DEFAULT }
-                                    ?: effectiveAppLocale.toLanguageTag().takeIf { it in LanguageCodeToName }
-                                    ?: effectiveAppLocale.language.takeIf { it in LanguageCodeToName }
-                                    ?: "en",
-                        )
+                        YouTube.locale =
+                            YouTubeLocale(
+                                gl =
+                                    contentCountry?.takeIf { it != SYSTEM_DEFAULT }
+                                        ?: effectiveAppLocale.country.takeIf { it in CountryCodeToName }
+                                        ?: systemLocale.country.takeIf { it in CountryCodeToName }
+                                        ?: "US",
+                                hl =
+                                    contentLanguage?.takeIf { it != SYSTEM_DEFAULT }
+                                        ?: effectiveAppLocale.toLanguageTag().takeIf { it in LanguageCodeToName }
+                                        ?: effectiveAppLocale.language.takeIf { it in LanguageCodeToName }
+                                        ?: "en",
+                            )
+                    }.onFailure { Timber.w(it, "Failed to update YouTube locale") }
                 }
         }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        // Read synchronously from snapshot to avoid blocking Main thread (App.onCreate warms it)
-        val cacheSize = preferencesSnapshot?.get(MaxImageCacheSizeKey) ?: 256
-        return OfflineArtwork.configure(ImageLoader.Builder(this), this)
-            .apply {
-                crossfade(true)
-                allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-                memoryCache {
-                    MemoryCache
-                        .Builder()
-                        .maxSizePercent(context, 0.25)
-                        .build()
-                }
-                if (cacheSize == 0) {
-                    diskCachePolicy(CachePolicy.DISABLED)
-                } else {
-                    diskCache(
-                        DiskCache
+        return try {
+            // Read synchronously from snapshot to avoid blocking Main thread (App.onCreate warms it)
+            val cacheSize = preferencesSnapshot?.get(MaxImageCacheSizeKey) ?: 256
+            OfflineArtwork.configure(ImageLoader.Builder(this), this)
+                .apply {
+                    crossfade(true)
+                    allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                    memoryCache {
+                        MemoryCache
                             .Builder()
-                            .directory(cacheDir.resolve("coil"))
-                            .maxSizeBytes(cacheSize * 1024 * 1024L)
-                            .build(),
-                    )
-                    networkCachePolicy(CachePolicy.ENABLED)
-                }
-            }.build()
+                            .maxSizePercent(context, 0.25)
+                            .build()
+                    }
+                    if (cacheSize == 0) {
+                        diskCachePolicy(CachePolicy.DISABLED)
+                    } else {
+                        runCatching {
+                            diskCache(
+                                DiskCache
+                                    .Builder()
+                                    .directory(cacheDir.resolve("coil"))
+                                    .maxSizeBytes(cacheSize * 1024 * 1024L)
+                                    .build(),
+                            )
+                        }.onFailure {
+                            Timber.e(it, "Coil disk cache unavailable; disabling disk cache")
+                            diskCachePolicy(CachePolicy.DISABLED)
+                        }
+                        networkCachePolicy(CachePolicy.ENABLED)
+                    }
+                }.build()
+        } catch (t: Throwable) {
+            Log.e("MikasaApp", "Failed to build primary ImageLoader; using minimal fallback", t)
+            ImageLoader.Builder(context).build()
+        }
     }
 
     companion object {

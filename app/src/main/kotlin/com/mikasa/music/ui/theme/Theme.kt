@@ -65,8 +65,9 @@ suspend fun Bitmap.extractThemeColor(): Color = withContext(Dispatchers.Default)
         .generate()
         .swatches
         .associate { it.rgb to it.population }
+    if (colorsToPopulation.isEmpty()) return@withContext DefaultThemeColor
     val rankedColors = Score.score(colorsToPopulation)
-    Color(rankedColors.first())
+    rankedColors.firstOrNull()?.let(::Color) ?: DefaultThemeColor
 }
 
 suspend fun Bitmap.extractGradientColors(): List<Color> = withContext(Dispatchers.Default) {

@@ -24,8 +24,14 @@ object DiagnosticLog {
                 else -> "?"
             }
             val cause = t?.let { " | ${it.javaClass.simpleName}: ${it.message}" } ?: ""
-            record("${timeFormat.format(Date())} $label/${tag ?: "App"}: $message$cause")
+            recordFormatted(label, tag ?: "App", "$message$cause")
         }
+    }
+
+    @Synchronized
+    private fun recordFormatted(label: String, tag: String, body: String) {
+        if (entries.size >= MAX_ENTRIES) entries.removeFirst()
+        entries.addLast("${timeFormat.format(Date())} $label/$tag: $body")
     }
 
     @Synchronized
