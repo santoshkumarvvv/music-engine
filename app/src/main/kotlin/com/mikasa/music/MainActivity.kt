@@ -307,6 +307,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -462,7 +463,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        mikasaUpdateManager.checkForUpdate(this, isResumeCheck = true)
+        runCatching { mikasaUpdateManager.checkForUpdate(this, isResumeCheck = true) }
+            .onFailure { Timber.tag("MainActivity").w(it, "Play Core resume check skipped") }
         val refreshCloudPlaylists = hasResumedOnce
         hasResumedOnce = true
         lifecycleScope.launch {
@@ -563,11 +565,12 @@ class MainActivity : ComponentActivity() {
         } else {
             setTheme(R.style.Theme_Mikasa_Splash)
         }
-        val splash = installSplashScreen()
+        runCatching { installSplashScreen() }
+            .onFailure { Timber.tag("MainActivity").w(it, "installSplashScreen skipped") }
         super.onCreate(savedInstanceState)
-        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        runCatching { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        runCatching { window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR }
+        runCatching { WindowCompat.setDecorFitsSystemWindows(window, false) }
 
         runCatching { listenTogetherManager.initialize() }
             .onFailure { Timber.tag("MainActivity").e(it, "listenTogetherManager.initialize failed") }
@@ -587,19 +590,23 @@ class MainActivity : ComponentActivity() {
             dataStore.data
                 .map { it[DisableScreenshotKey] ?: false }
                 .distinctUntilChanged()
-                .collectLatest {
-                    if (it) {
-                        window.setFlags(
-                            WindowManager.LayoutParams.FLAG_SECURE,
-                            WindowManager.LayoutParams.FLAG_SECURE,
-                        )
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                .catch { Timber.tag("MainActivity").w(it, "DisableScreenshot flow failed") }
+                .collectLatest { disabled ->
+                    runCatching {
+                        if (disabled) {
+                            window.setFlags(
+                                WindowManager.LayoutParams.FLAG_SECURE,
+                                WindowManager.LayoutParams.FLAG_SECURE,
+                            )
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
                     }
                 }
         }
 
-        holdFirstFrameUntilReady()
+        runCatching { holdFirstFrameUntilReady() }
+            .onFailure { Timber.tag("MainActivity").w(it, "holdFirstFrameUntilReady skipped") }
         setContent {
             IrideApp(
                 playerConnection = playerConnectionSnapshot,

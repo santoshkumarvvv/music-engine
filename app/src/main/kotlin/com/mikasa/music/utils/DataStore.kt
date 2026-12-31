@@ -30,13 +30,19 @@ private val dataStores = WeakHashMap<Context, MutableMap<String, DataStore<Prefe
 
 /** Uses the original Android file path with the shared Preferences implementation. */
 fun Context.preferencesStore(name: String): DataStore<Preferences> = synchronized(dataStoreLock) {
-    val appContext = applicationContext
+    val appContext = applicationContext ?: this
     dataStores.getOrPut(appContext) { mutableMapOf() }.getOrPut(name) {
-        val settingsFile = appContext.preferencesDataStoreFile(name)
-        check(settingsFile.parentFile?.isDirectory == true || settingsFile.parentFile?.mkdirs() == true) {
-            "Unable to create Mikasa preferences directory: ${settingsFile.parentFile}"
+        try {
+            val settingsFile = appContext.preferencesDataStoreFile(name)
+            val parent = settingsFile.parentFile
+            check(parent == null || parent.isDirectory || parent.mkdirs()) {
+                "Unable to create Mikasa preferences directory: $parent"
+            }
+            createSettingsDataStore(settingsFile.absolutePath)
+        } catch (t: Throwable) {
+            Timber.tag("DataStore").e(t, "Preferences directory unavailable for %s; using in-memory fallback", name)
+            InMemoryPreferencesDataStore()
         }
-        createSettingsDataStore(settingsFile.absolutePath)
     }
 }
 

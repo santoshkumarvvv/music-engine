@@ -5,8 +5,10 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -77,23 +79,28 @@ class CrashActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        crashLog = intent.getStringExtra(CrashHandler.EXTRA_CRASH_LOG)?.takeIf { it.isNotBlank() }
+        runCatching { enableEdgeToEdge() }
+        crashLog = runCatching {
+            intent?.getStringExtra(CrashHandler.EXTRA_CRASH_LOG)?.takeIf { it.isNotBlank() }
+        }.getOrNull()
         autoRestart =
             crashLog != null &&
                 recordCrashAndShouldAutoRestart(
-                    intent.getStringExtra(CrashHandler.EXTRA_CRASH_SIGNATURE),
-                    intent.getStringExtra(CrashHandler.EXTRA_CRASH_ID),
+                    runCatching { intent?.getStringExtra(CrashHandler.EXTRA_CRASH_SIGNATURE) }.getOrNull(),
+                    runCatching { intent?.getStringExtra(CrashHandler.EXTRA_CRASH_ID) }.getOrNull(),
                 )
+        val summary = crashLog?.let(::extractCrashSummary)
         setContent {
             IrideTheme {
                 CrashScreen(
                     autoRestart = autoRestart,
                     reportAvailable = crashLog != null,
                     reportCopied = reportCopied,
+                    crashSummary = summary,
                     onCopy = { reportCopied = copyCrashLog() },
                     onRestart = { restart() },
                     onShare = { crashLog?.let(::shareCrashLog) },
+                    onOpenSettings = { openAppSettings() },
                 )
             }
         }
@@ -121,25 +128,58 @@ class CrashActivity : ComponentActivity() {
 
     private fun recordCrashAndShouldAutoRestart(signature: String?, crashId: String?): Boolean {
         if (signature.isNullOrBlank() || crashId.isNullOrBlank()) return false
+        return runCatching {
+            val prefs = recoveryPreferences
+            val now = System.currentTimeMillis()
+            val previousSignature = prefs.getString(LastCrashSignature, null)
+            val previousCrashId = prefs.getString(LastCrashId, null)
+            val previousCount = prefs.getInt(SameCrashCount, 0)
+            val previousCrashAt = prefs.getLong(LastCrashTimestampMs, 0L)
+            val crashCount =
+                if (previousCrashId == crashId && previousSignature == signature) {
+                    previousCount
+                } else if (previousSignature == signature) {
+                    (previousCount + 1).coerceAtMost(3)
+                } else {
+                    1
+                }
+            val cooldownElapsed = previousCrashAt == 0L || (now - previousCrashAt) >= RestartCooldownMillis
+            val recorded =
+                prefs.edit()
+                    .putString(LastCrashSignature, signature)
+                    .putString(LastCrashId, crashId)
+                    .putInt(SameCrashCount, crashCount)
+                    .putLong(LastCrashTimestampMs, now)
+                    .commit()
+            // Only auto-restart once after at least 30 seconds since the previous crash.
+            recorded && cooldownElapsed && crashCount == 1
+        }.getOrDefault(false)
+    }
 
-        val previousSignature = recoveryPreferences.getString(LastCrashSignature, null)
-        val previousCrashId = recoveryPreferences.getString(LastCrashId, null)
-        val previousCount = recoveryPreferences.getInt(SameCrashCount, 0)
-        val crashCount =
-            if (previousCrashId == crashId && previousSignature == signature) {
-                previousCount
-            } else if (previousSignature == signature) {
-                (previousCount + 1).coerceAtMost(3)
-            } else {
-                1
+    private fun extractCrashSummary(log: String): String? {
+        val lines = log.lineSequence().map { it.trim() }.toList()
+        val stackStart = lines.indexOfFirst { it == "Stacktrace:" }
+        val traceLines = if (stackStart >= 0) lines.drop(stackStart + 1) else lines
+        val exceptionLine = traceLines.firstOrNull {
+            it.isNotEmpty() && !it.startsWith("=") && !it.startsWith("at ")
+        }
+        val firstAppFrame = traceLines.firstOrNull {
+            it.startsWith("at com.mikasa.") || it.startsWith("at com.iride.")
+        }
+        return listOfNotNull(exceptionLine, firstAppFrame)
+            .joinToString("
+")
+            .takeIf { it.isNotBlank() }
+    }
+
+    private fun openAppSettings() {
+        runCatching {
+            val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-        val recorded =
-            recoveryPreferences.edit()
-                .putString(LastCrashSignature, signature)
-                .putString(LastCrashId, crashId)
-                .putInt(SameCrashCount, crashCount)
-                .commit()
-        return recorded && crashCount != 2
+            startActivity(settingsIntent)
+        }
     }
 
     private fun restart() {
@@ -189,13 +229,15 @@ class CrashActivity : ComponentActivity() {
                 }
             startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_title)))
         } catch (e: Exception) {
-            val shareIntent =
-                Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, crashLog)
-                    putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_report_subject))
-                }
-            startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_title)))
+            runCatching {
+                val shareIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, crashLog)
+                        putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_report_subject))
+                    }
+                startActivity(Intent.createChooser(shareIntent, getString(R.string.crash_share_title)))
+            }
         }
     }
 
@@ -203,6 +245,8 @@ class CrashActivity : ComponentActivity() {
         const val LastCrashSignature = "last_crash_signature"
         const val LastCrashId = "last_crash_id"
         const val SameCrashCount = "same_crash_count"
+        const val LastCrashTimestampMs = "last_crash_timestamp_ms"
+        const val RestartCooldownMillis = 30_000L
         const val RestartDelayMillis = 1_600L
     }
 }
@@ -212,9 +256,11 @@ private fun CrashScreen(
     autoRestart: Boolean,
     reportAvailable: Boolean,
     reportCopied: Boolean,
+    crashSummary: String?,
     onCopy: () -> Unit,
     onRestart: () -> Unit,
     onShare: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
@@ -267,6 +313,28 @@ private fun CrashScreen(
                     )
                 }
                 if (!autoRestart) {
+                    Text(
+                        text = stringResource(R.string.crash_reset_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (!crashSummary.isNullOrBlank()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MikasaFolio.ButtonShape,
+                            color = colors.surfaceContainerLowest,
+                            border = BorderStroke(MikasaFolio.DialogBorderWidth, colors.strokeHairline),
+                        ) {
+                            Text(
+                                text = crashSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = IBMPlexMonoFontFamily,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -282,6 +350,14 @@ private fun CrashScreen(
                             ),
                         ) {
                             Text(stringResource(R.string.restart), fontFamily = IBMPlexMonoFontFamily)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MikasaFolio.ButtonShape,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface),
+                        ) {
+                            Text(stringResource(R.string.crash_open_settings), fontFamily = IBMPlexMonoFontFamily)
                         }
                         if (reportAvailable) {
                             OutlinedButton(
