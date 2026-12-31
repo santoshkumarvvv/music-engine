@@ -2248,7 +2248,7 @@
     <string name="settings_hub_title">Settings</string>
     <string name="settings_installed_version">Installed version v%1$s</string>
     <string name="settings_integrations_desc">Discord, Last.fm and Listen Together</string>
-    <string name="settings_open_ko_fi_in_browser">Open Ko-fi in browser</string>
+    <string name="settings_open_ko_fi_in_browser">Open GitHub in browser</string>
     <string name="settings_outdated">Your version is out of date</string>
     <string name="settings_playback_desc">Audio quality, crossfade &amp; playback</string>
     <string name="settings_privacy_desc">Listening history and security</string>

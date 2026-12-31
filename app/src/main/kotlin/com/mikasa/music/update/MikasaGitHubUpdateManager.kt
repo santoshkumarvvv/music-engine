@@ -26,8 +26,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -188,7 +195,7 @@ object MikasaGitHubUpdateManager {
                     if (release != null && _state.value is GitHubUpdateUiState.Hidden) {
                         val dismissedTag = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                             .getString(KEY_DISMISSED_TAG, null)
-                        if (release.tagName != dismissedTag) {
+                        if (force || release.tagName != dismissedTag) {
                             _state.value = GitHubUpdateUiState.Available(release)
                         }
                     }
@@ -557,14 +564,33 @@ private fun UpdateVersionHero(
             )
         }
         Spacer(modifier = Modifier.height(14.dp))
+        val heroScale = remember(nextDisplay) { Animatable(0.88f) }
+        val heroAlpha = remember(nextDisplay) { Animatable(0f) }
+        LaunchedEffect(nextDisplay) {
+            heroAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220))
+        }
+        LaunchedEffect(nextDisplay) {
+            heroScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
         Text(
             text = nextDisplay,
+            modifier = Modifier.graphicsLayer {
+                scaleX = heroScale.value
+                scaleY = heroScale.value
+                alpha = heroAlpha.value
+            },
             style = MaterialTheme.typography.displaySmall.copy(
                 fontFamily = SatoshiFontFamily,
-                fontSize = 42.sp,
-                lineHeight = 46.sp,
+                fontSize = 44.sp,
+                lineHeight = 48.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = (-1.2).sp,
+                letterSpacing = (-1.3).sp,
             ),
             color = accentColor,
             maxLines = 1,

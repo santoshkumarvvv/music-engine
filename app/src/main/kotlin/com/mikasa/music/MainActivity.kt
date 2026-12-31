@@ -458,6 +458,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        mikasaUpdateManager.checkForUpdate(this, isResumeCheck = true)
         val refreshCloudPlaylists = hasResumedOnce
         hasResumedOnce = true
         lifecycleScope.launch {
@@ -490,7 +491,17 @@ class MainActivity : ComponentActivity() {
 
     private fun persistableAnchor(anchor: Int): Int = persistablePlayerAnchor(anchor)
 
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (mikasaUpdateManager.handleActivityResult(this, requestCode, resultCode)) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onDestroy() {
+        mikasaUpdateManager.unregisterListener()
         if (isFinishing) {
             listenTogetherManager.disconnect()
             val anchor = persistableAnchor(App.playerAnchorCache)
@@ -636,34 +647,8 @@ class MainActivity : ComponentActivity() {
         syncUtils: SyncUtils,
     ) {
         val onboardingCompleted by rememberPreference(OnboardingCompletedKey, defaultValue = false)
-        if (BuildConfig.UPDATER_AVAILABLE) {
-            LaunchedEffect(Unit) {
-                dataStore.data.first()[PendingUpdateReleaseKey]?.let(Updater::restoreUpdate)
-                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    delay(5_000)
-                    Updater.checkForAnyUpdate()
-                        .onSuccess { (release, hasUpdate) ->
-                            dataStore.edit { prefs ->
-                                prefs[LastUpdateCheckKey] = System.currentTimeMillis()
-                                if (hasUpdate && release != null) {
-                                    prefs[PendingUpdateReleaseKey] = Json.encodeToString(ReleaseInfo.serializer(), release)
-                                } else {
-                                    prefs.remove(PendingUpdateReleaseKey)
-                                    prefs.remove(PendingUpdateTagKey)
-                                    prefs.remove(PendingUpdateVersionNameKey)
-                                    prefs.remove(PendingUpdateNotesKey)
-                                }
-                            }
-                            if (!hasUpdate) {
-                                UpdateDownloader.discardObsoleteDownload(applicationContext)
-                            }
-                        }
-                        .onFailure {
-                            Timber.tag("Updater").w(it, "Automatic update check failed")
-                        }
-                }
-            }
-        }
+        // Update checks are unified: Play Core owns Play Store installs and
+        // MikasaGitHubUpdateManager owns sideloaded installs (zero double-prompt).
 
         val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
         val enableHighRefreshRate by rememberPreference(EnableHighRefreshRateKey, defaultValue = true)
@@ -804,13 +789,6 @@ class MainActivity : ComponentActivity() {
             themeColor = themeColor,
         ) {
             MikasaGitHubUpdateDialog()
-            if (BuildConfig.UPDATER_AVAILABLE && onboardingCompleted) {
-                val update by Updater.availableUpdate.collectAsStateWithLifecycle()
-                var dismissed by rememberPreference(UpdateAnnouncementDismissedTagKey, "")
-                update?.takeUnless { it.tagName == dismissed }?.let { release ->
-                    AppUpdateDialog(release, downloadOnOpen = false) { dismissed = release.tagName }
-                }
-            }
             val systemNavigationMode by com.mikasa.music.utils.rememberSystemNavigationMode()
             val homeScrollPerformance = rememberHomeScrollPerformance(window)
             BoxWithConstraints(
@@ -977,8 +955,8 @@ class MainActivity : ComponentActivity() {
                 val tabOpenedFromShortcut =
                     remember {
                         when (intent?.action) {
-                            ACTION_SEARCH -> NavigationTab.LIBRARY
-                            ACTION_LIBRARY -> NavigationTab.SEARCH
+                            ACTION_SEARCH -> NavigationTab.SEARCH
+                            ACTION_LIBRARY -> NavigationTab.LIBRARY
                             else -> null
                         }
                     }

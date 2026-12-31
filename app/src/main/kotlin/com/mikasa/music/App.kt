@@ -101,6 +101,7 @@ class App :
         super.onCreate()
         if (isCrashRecoveryProcess) return
 
+        CrashHandler.install(this)
         OfflineNetwork.setEnabled(dataStore.get(OfflineModeKey, false))
         PerformanceModes.start(this, applicationScope)
         applicationScope.launch(Dispatchers.Main) {
@@ -110,8 +111,6 @@ class App :
                 if (enabled) UpdateDownloader.pauseForOffline(this@App)
             }
         }
-
-        CrashHandler.install(this)
         com.mikasa.engine.InnerTubeEngine.attachContext(this)
 
         CipherDeobfuscator.initialize(this)
@@ -161,7 +160,7 @@ class App :
     private fun removeLibraryPreviewSong() {
         applicationScope.launch(Dispatchers.IO) {
             database.get().query {
-                getSongByIdBlocking("iride-debug-local-track")?.let { delete(it.song) }
+                getSongByIdBlocking("mikasa-debug-local-track")?.let { delete(it.song) }
             }
         }
     }

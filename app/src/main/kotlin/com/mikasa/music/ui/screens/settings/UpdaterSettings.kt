@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,7 @@ import com.mikasa.music.ui.component.IridePageBackButton
 import com.mikasa.music.ui.component.IridePageFrame
 import com.mikasa.music.ui.component.Material3SettingsGroup
 import com.mikasa.music.ui.component.Material3SettingsItem
+import com.mikasa.music.update.MikasaGitHubUpdateManager
 import com.mikasa.music.utils.Updater
 import kotlinx.coroutines.launch
 
@@ -53,12 +55,14 @@ fun UpdaterScreen(navController: NavController) {
     val failedToCheckUpdatesTemplate = stringResource(R.string.failed_to_check_updates)
     val unknownError = stringResource(R.string.error_unknown)
 
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     fun performManualCheck() {
         coroutineScope.launch {
             isChecking = true
             checkError = null
+            MikasaGitHubUpdateManager.checkOnStart(context, force = true)
             Updater.checkForAnyUpdate(forceRefresh = true)
                 .onSuccess { (releaseInfo, _) -> checkedVersion = releaseInfo?.versionName }
                 .onFailure {

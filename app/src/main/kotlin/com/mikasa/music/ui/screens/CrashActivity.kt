@@ -170,7 +170,7 @@ class CrashActivity : ComponentActivity() {
     private fun shareCrashLog(crashLog: String) {
         try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val fileName = "iride_crash_$timestamp.txt"
+            val fileName = "mikasa_crash_$timestamp.txt"
             val reportDirectory = File(cacheDir, "crashes").apply { mkdirs() }
             val crashFile = File(reportDirectory, fileName)
             crashFile.writeText(crashLog)

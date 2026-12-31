@@ -177,6 +177,8 @@
             android:name="com.mikasa.music.ui.screens.CrashActivity"
             android:screenOrientation="portrait"
             android:exported="false"
+            android:excludeFromRecents="true"
+            android:process=":crash"
             android:theme="@style/Theme.Mikasa" />
 
         <activity
@@ -298,6 +300,8 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.mikasa.music.widget.PLAY_PAUSE" />
+                <action android:name="com.mikasa.music.widget.NEXT" />
+                <action android:name="com.mikasa.music.widget.PREVIOUS" />
                 <action android:name="com.mikasa.music.widget.LIKE" />
                 <action android:name="com.mikasa.music.widget.UPDATE_WIDGET" />
             </intent-filter>
@@ -313,6 +317,8 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.mikasa.music.widget.TURNTABLE_PLAY_PAUSE" />
+                <action android:name="com.mikasa.music.widget.TURNTABLE_NEXT" />
+                <action android:name="com.mikasa.music.widget.TURNTABLE_PREVIOUS" />
                 <action android:name="com.mikasa.music.widget.TURNTABLE_LIKE" />
                 <action android:name="com.mikasa.music.widget.UPDATE_TURNTABLE_WIDGET" />
             </intent-filter>

@@ -31,7 +31,7 @@ fun Context.preferencesStore(name: String): DataStore<Preferences> = synchronize
     dataStores.getOrPut(appContext) { mutableMapOf() }.getOrPut(name) {
         val settingsFile = appContext.preferencesDataStoreFile(name)
         check(settingsFile.parentFile?.isDirectory == true || settingsFile.parentFile?.mkdirs() == true) {
-            "Unable to create Iride preferences directory: ${settingsFile.parentFile}"
+            "Unable to create Mikasa preferences directory: ${settingsFile.parentFile}"
         }
         createSettingsDataStore(settingsFile.absolutePath)
     }

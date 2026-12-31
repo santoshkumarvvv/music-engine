@@ -45,7 +45,7 @@ class CrashHandler private constructor(
 
     private fun saveCrashReportToFile(report: String) {
         try {
-            val fileName = "iride-crash-${System.currentTimeMillis()}.txt"
+            val fileName = "mikasa-crash-${System.currentTimeMillis()}.txt"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -71,7 +71,7 @@ class CrashHandler private constructor(
         }.toString()
 
         return buildString {
-            appendLine("IRIDE CRASH REPORT")
+            appendLine("MIKASA CRASH REPORT")
             appendLine("=".repeat(50))
             appendLine()
             appendLine("Manufacturer: ${Build.MANUFACTURER}")
