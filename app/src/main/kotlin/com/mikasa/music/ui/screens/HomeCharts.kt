@@ -7,6 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import android.content.Intent
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import com.mikasa.music.LocalDatabase
 import com.mikasa.music.models.toMediaMetadata
@@ -194,6 +197,7 @@ internal fun artistMixLongPress(mix: HomeArtistMix, title: String): () -> Unit {
     val menu = LocalMenuState.current
     val database = LocalDatabase.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     return {
         menu.show(anchored = true) {
             val saved = remember(mix.id) { database.playlist(mix.id) }
@@ -207,8 +211,8 @@ internal fun artistMixLongPress(mix: HomeArtistMix, title: String): () -> Unit {
                         if (saved) R.drawable.favorite else R.drawable.favorite_border,
                         {
                             menu.dismiss()
-                            database.query {
-                                saveLivePlaylist(mix.id, title, mix.tracks.map { it.toMediaMetadata() }, mix.artist.url, toggle = true)
+                            scope.launch(Dispatchers.IO) {
+                                database.saveLivePlaylist(mix.id, title, mix.tracks.map { it.toMediaMetadata() }, mix.artist.url, toggle = true)
                             }
                         },
                     ),
