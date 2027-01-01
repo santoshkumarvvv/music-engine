@@ -1,0 +1,93 @@
+name: Build DebugView Debug APK
+
+on:
+  push:
+    branches:
+      - firebase-debugview
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-debugview:
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (targeting Java 17 bytecode)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Install protoc and Generate Protobuf Lite Sources
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          (cd app && bash generate_proto.sh)
+
+      - name: Accept Android SDK Licenses
+        run: |
+          SDK_MGR="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager 2>/dev/null | head -n 1)"
+          if [ -n "$SDK_MGR" ]; then
+            yes | "$SDK_MGR" --licenses >/dev/null 2>&1 || true
+          fi
+
+      - name: Build Debug APK (DebugView Enabled)
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace -PversionName=1.0.118-debug -PversionCode=118
+          cp app/build/outputs/apk/debug/app-debug.apk app-debug.apk
+          ls -lh app-debug.apk
+
+      - name: Verify Debuggable Flag & Firebase Config in Debug APK
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          echo "=== MANIFEST DEBUGGABLE & FIREBASE META-DATA ==="
+          "$BUILD_TOOLS/aapt2" dump xmltree app-debug.apk --file AndroidManifest.xml > /tmp/manifest.txt
+          grep -n -E "debuggable|firebase_analytics_collection_enabled|firebase_analytics_collection_deactivated|google_analytics_automatic_screen_reporting_enabled" /tmp/manifest.txt -A 1
+          grep -qE 'android:debuggable.*=true|android:debuggable.*0xffffffff' /tmp/manifest.txt
+          grep -q "firebase_analytics_collection_enabled" /tmp/manifest.txt
+          grep -q "firebase_analytics_collection_deactivated" /tmp/manifest.txt
+          echo "=== FIREBASE RESOURCES FROM google-services.json ==="
+          "$BUILD_TOOLS/aapt2" dump resources app-debug.apk > /tmp/res.txt
+          grep -A 2 -E "string/google_app_id|string/project_id|string/gcm_defaultSenderId" /tmp/res.txt | head -n 20
+          grep -q "1:774560969791:android:9854a9e95d52ba43c2b48a" /tmp/res.txt
+          grep -q "mikasa-music" /tmp/res.txt
+          echo "=== VERIFY DEBUG SIGNATURE ==="
+          "$BUILD_TOOLS/apksigner" verify --verbose app-debug.apk | head -n 15
+
+      - name: Upload DebugView APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikasa-debugview-v1.0.118
+          path: app-debug.apk
+          retention-days: 7
+
+      - name: Publish DebugView Prerelease (Does NOT touch v1.0.118)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="v1.0.118-debug"
+          NOTES="Mikasa DebugView Test APK (${TAG}) — prerelease only; v1.0.118 release APK untouched.\n\nDirect Debug APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-debug.apk\n\nTo activate Firebase Analytics DebugView on a connected device:\nadb shell setprop debug.firebase.analytics.app com.mikasa.music\n(To disable: adb shell setprop debug.firebase.analytics.app .none.)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" app-debug.apk --clobber
+            gh release edit "$TAG" --title "Mikasa ${TAG} (DebugView)" --notes "$(printf "$NOTES")" --prerelease
+          else
+            gh release create "$TAG" app-debug.apk \
+              --target firebase-debugview \
+              --title "Mikasa ${TAG} (DebugView)" \
+              --notes "$(printf "$NOTES")" \
+              --prerelease \
+             
+          fi

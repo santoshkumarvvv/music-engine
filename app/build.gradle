@@ -55,6 +55,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            debuggable true
+        }
         release {
             minifyEnabled false
             def ksFile = System.getenv("KEYSTORE_FILE")
