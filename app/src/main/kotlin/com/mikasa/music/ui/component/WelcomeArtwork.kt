@@ -72,7 +72,7 @@ internal fun WelcomeArtwork(id: String, modifier: Modifier) {
         Box(Modifier.matchParentSize()) {
             if (portraitLoaded) {
                 images.forEachIndexed { index, url ->
-                    val (x, y) = positions[index]
+                    val (x, y) = positions.getOrNull(index) ?: return@forEachIndexed
                     disc(url, x, y, if (index < 4) 0.56f else 0.44f)
                 }
             }

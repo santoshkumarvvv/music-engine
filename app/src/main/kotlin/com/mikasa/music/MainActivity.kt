@@ -607,6 +607,8 @@ class MainActivity : ComponentActivity() {
 
         runCatching { holdFirstFrameUntilReady() }
             .onFailure { Timber.tag("MainActivity").w(it, "holdFirstFrameUntilReady skipped") }
+        runCatching { mikasaUpdateManager.checkForUpdate(this) }
+            .onFailure { Timber.tag("MainActivity").w(it, "Play Core onCreate check skipped") }
         setContent {
             IrideApp(
                 playerConnection = playerConnectionSnapshot,

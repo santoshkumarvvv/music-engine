@@ -1380,7 +1380,64 @@ class HomeViewModel @Inject constructor(
         val followed = database.artistsBookmarkedByCreateDateAsc().first().asReversed()
         val existingArtistIds = existing.mapTo(mutableSetOf()) { it.artist.id }
         val previousArtistIds = previous.map { it.artist.id }
-        val artists = (followed + recent)
+        val fallbackFeedArtists = buildList {
+            quickPicks.value.orEmpty().forEach { song ->
+                song.artists.firstOrNull { it.id.startsWith("UC") }?.let { artist ->
+                    add(
+                        Artist(
+                            artist = com.mikasa.music.db.entities.ArtistEntity(
+                                id = artist.id,
+                                name = artist.name,
+                                thumbnailUrl = song.thumbnailUrl,
+                            ),
+                            songCount = 0,
+                        )
+                    )
+                }
+            }
+            homePage.value?.sections.orEmpty().flatMap { it.items }.forEach { item ->
+                when (item) {
+                    is ArtistItem -> if (item.id.startsWith("UC") && !item.isProfile) {
+                        add(
+                            Artist(
+                                artist = com.mikasa.music.db.entities.ArtistEntity(
+                                    id = item.id,
+                                    name = item.title,
+                                    thumbnailUrl = item.thumbnail,
+                                ),
+                                songCount = 0,
+                            )
+                        )
+                    }
+                    is SongItem -> item.artists.firstOrNull()?.takeIf { !it.id.isNullOrBlank() && it.id!!.startsWith("UC") }?.let { a ->
+                        add(
+                            Artist(
+                                artist = com.mikasa.music.db.entities.ArtistEntity(
+                                    id = a.id!!,
+                                    name = a.name,
+                                    thumbnailUrl = item.thumbnail,
+                                ),
+                                songCount = 0,
+                            )
+                        )
+                    }
+                    is AlbumItem -> item.artists.orEmpty().firstOrNull()?.takeIf { !it.id.isNullOrBlank() && it.id!!.startsWith("UC") }?.let { a ->
+                        add(
+                            Artist(
+                                artist = com.mikasa.music.db.entities.ArtistEntity(
+                                    id = a.id!!,
+                                    name = a.name,
+                                    thumbnailUrl = item.thumbnail,
+                                ),
+                                songCount = 0,
+                            )
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        val artists = (followed + recent + fallbackFeedArtists)
             .filter {
                 it.artist.isYouTubeArtist && !it.artist.isPodcastChannel &&
                     !it.thumbnailUrl.isNullOrBlank() && it.id !in existingArtistIds
@@ -1444,9 +1501,11 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun getForYouRemoteAlbums(artistId: String, hideExplicit: Boolean): List<AlbumItem> {
-        fun List<YTItem>.albums() = filterIsInstance<AlbumItem>()
+        fun List<YTItem>.albums(allowSingles: Boolean = false) = filterIsInstance<AlbumItem>()
             .filter { it.thumbnail.isNotBlank() && (!hideExplicit || !it.explicit) }
-            .filterNot { it.albumType?.trim()?.lowercase() in setOf("single", "singolo") }
+            .let { list ->
+                if (allowSingles) list else list.filterNot { it.albumType?.trim()?.lowercase() in setOf("single", "singolo") }
+            }
 
         var seedAlbums = emptyList<AlbumItem>()
         var relatedArtists = emptyList<ArtistItem>()
@@ -1455,7 +1514,8 @@ class HomeViewModel @Inject constructor(
                 ?.takeUnless { it.artist.isProfile }
                 ?: return@withTimeoutOrNull
             val items = page.sections.flatMap { it.items }
-            seedAlbums = items.albums().distinctBy { it.id }
+            val studioAlbums = items.albums(allowSingles = false).distinctBy { it.id }
+            seedAlbums = if (studioAlbums.size >= 3) studioAlbums else (studioAlbums + items.albums(allowSingles = true)).distinctBy { it.id }
             relatedArtists = items.filterIsInstance<ArtistItem>()
                 .filter { it.id.startsWith("UC") && !it.isProfile }
                 .distinctBy { it.id }

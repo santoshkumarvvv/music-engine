@@ -31,6 +31,8 @@ class MikasaUpdateManager(context: Context) {
     companion object {
         const val UPDATE_REQUEST_CODE = 1100
         private const val TAG = "MikasaUpdateManager"
+        private const val PREFS_NAME = "mikasa_play_update"
+        private const val KEY_DISMISSED_VERSION_CODE = "dismissed_version_code"
     }
 
     private val appContext = context.applicationContext
@@ -47,8 +49,9 @@ class MikasaUpdateManager(context: Context) {
     private var activeUpdateType: Int? = null
     private var isListenerRegistered: Boolean = false
     private var isUpdateFlowLaunched: Boolean = false
-    private var hasRepromptedAfterCancel: Boolean = false
+    private var isCheckInFlight: Boolean = false
     private var userDismissedSession: Boolean = false
+    private var lastPromptedVersionCode: Int? = null
 
     private val installStateListener = InstallStateUpdatedListener { state ->
         when (state.installStatus()) {
@@ -139,6 +142,7 @@ class MikasaUpdateManager(context: Context) {
         appUpdateInfo: AppUpdateInfo,
         preferredType: Int,
         isResumeCheck: Boolean,
+        ignoreDismissed: Boolean,
     ) {
         if (activity.isFinishing || activity.isDestroyed) {
             return
@@ -183,6 +187,7 @@ class MikasaUpdateManager(context: Context) {
                     appUpdateInfo.availableVersionCode(),
                     if (selectedType == AppUpdateType.IMMEDIATE) "IMMEDIATE" else "FLEXIBLE",
                 )
+                lastPromptedVersionCode = availableVersion
                 launchUpdateFlow(
                     activity = activity,
                     manager = manager,
@@ -266,26 +271,17 @@ class MikasaUpdateManager(context: Context) {
         when (resultCode) {
             Activity.RESULT_OK -> {
                 Timber.tag(TAG).i("User accepted Play Core in-app update (type=%s)", activeUpdateType)
-                hasRepromptedAfterCancel = false
-                userDismissedSession = false
+                clearDismissedVersion()
             }
 
             Activity.RESULT_CANCELED -> {
-                Timber.tag(TAG).w(
-                    "User canceled Play Core in-app update (type=%s, reprompted=%s)",
-                    activeUpdateType,
-                    hasRepromptedAfterCancel,
-                )
-                if (!hasRepromptedAfterCancel) {
-                    hasRepromptedAfterCancel = true
-                    checkForUpdate(
-                        activity = activity,
-                        preferredType = activeUpdateType ?: AppUpdateType.IMMEDIATE,
-                        isResumeCheck = false,
-                    )
-                } else {
-                    userDismissedSession = true
-                    Timber.tag(TAG).w("Update prompt canceled again; allowing app usage without blocking")
+                Timber.tag(TAG).w("User dismissed Play Core in-app update (versionCode=%s)", lastPromptedVersionCode)
+                userDismissedSession = true
+                lastPromptedVersionCode?.let { dismissedCode ->
+                    appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt(KEY_DISMISSED_VERSION_CODE, dismissedCode)
+                        .apply()
                 }
             }
 
