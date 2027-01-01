@@ -108,31 +108,48 @@ class MikasaUpdateManager(context: Context) {
         activity: Activity,
         preferredType: Int = AppUpdateType.IMMEDIATE,
         isResumeCheck: Boolean = false,
+        ignoreDismissed: Boolean = false,
     ) {
         if (activity.isFinishing || activity.isDestroyed) {
             Timber.tag(TAG).d("Skipping update check: host activity is finishing/destroyed")
             return
         }
+        if (isCheckInFlight || isUpdateFlowLaunched) {
+            return
+        }
 
         val manager = appUpdateManager ?: return
+        isCheckInFlight = true
 
         try {
             manager.appUpdateInfo
                 .addOnSuccessListener { appUpdateInfo ->
+                    isCheckInFlight = false
                     handleAppUpdateInfo(
                         activity = activity,
                         manager = manager,
                         appUpdateInfo = appUpdateInfo,
                         preferredType = preferredType,
                         isResumeCheck = isResumeCheck,
+                        ignoreDismissed = ignoreDismissed,
                     )
                 }
                 .addOnFailureListener { error ->
+                    isCheckInFlight = false
                     logSkippedOrFailedCheck(error)
                 }
         } catch (t: Throwable) {
+            isCheckInFlight = false
             logSkippedOrFailedCheck(t)
         }
+    }
+
+    fun clearDismissedVersion() {
+        userDismissedSession = false
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_DISMISSED_VERSION_CODE)
+            .apply()
     }
 
     @Suppress("DEPRECATION")
@@ -171,20 +188,23 @@ class MikasaUpdateManager(context: Context) {
                     Timber.tag(TAG).d("Update flow already launched; skipping duplicate prompt")
                     return
                 }
-                if (isResumeCheck && userDismissedSession) {
-                    Timber.tag(TAG).d("User already dismissed update prompt in this session; not blocking app")
+                val availableVersion = appUpdateInfo.availableVersionCode()
+                val dismissedVersion = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getInt(KEY_DISMISSED_VERSION_CODE, -1)
+                if (!ignoreDismissed && (userDismissedSession || (dismissedVersion > 0 && availableVersion <= dismissedVersion))) {
+                    Timber.tag(TAG).d("Update prompt (versionCode=%d) already dismissed; skipping duplicate prompt", availableVersion)
                     return
                 }
 
                 val selectedType = resolveUpdateType(appUpdateInfo, preferredType)
                 if (selectedType == null) {
-                    Timber.tag(TAG).w("Update available (versionCode=%d) but neither IMMEDIATE nor FLEXIBLE is allowed", appUpdateInfo.availableVersionCode())
+                    Timber.tag(TAG).w("Update available (versionCode=%d) but neither IMMEDIATE nor FLEXIBLE is allowed", availableVersion)
                     return
                 }
 
                 Timber.tag(TAG).i(
                     "Update available (versionCode=%d, type=%s)",
-                    appUpdateInfo.availableVersionCode(),
+                    availableVersion,
                     if (selectedType == AppUpdateType.IMMEDIATE) "IMMEDIATE" else "FLEXIBLE",
                 )
                 lastPromptedVersionCode = availableVersion

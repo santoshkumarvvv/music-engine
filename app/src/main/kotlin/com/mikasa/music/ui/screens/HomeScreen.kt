@@ -1320,9 +1320,7 @@ private fun HomeScreenContent(
                     }
                     val displayForYouShelves = forYouShelves
                     val forYouSection: LazyListScope.(HomeShelfOrder) -> Unit = { shelfOrder ->
-                        if (!isForYouLoading && displayForYouShelves.isEmpty() && !showMonthlyDrop) {
-                            return@forYouSection
-                        }
+                        if (isForYouLoading || displayForYouShelves.isNotEmpty() || showMonthlyDrop) {
                         shelfOrder.added(hasFourRows = false)
                         item(key = "for_you_section", contentType = "home_mosaic_shelf") {
                                 MikasaFolioSection(
@@ -1449,6 +1447,7 @@ private fun HomeScreenContent(
                                         }
                                     }
                                 }
+                        }
                         }
                     }
 
