@@ -467,7 +467,7 @@ class MainActivity : ComponentActivity() {
             .onFailure { Timber.tag("MainActivity").w(it, "Play Core resume check skipped") }
         val refreshCloudPlaylists = hasResumedOnce
         hasResumedOnce = true
-        lifecycleScope.launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
                 val prefs = dataStore.data.first()
                 val cookie = prefs[InnerTubeCookieKey]

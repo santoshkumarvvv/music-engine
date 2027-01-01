@@ -124,7 +124,7 @@ fun PrivacySettings(navController: NavController) {
                 MikasaFolioPrimaryButton(
                     onClick = {
                         showClearSearchHistoryDialog = false
-                        coroutineScope.launch { database.searchHistoryRepository.clear() }
+                        coroutineScope.launch(Dispatchers.IO) { database.searchHistoryRepository.clear() }
                     }
                 ) {
                     Text(text = stringResource(android.R.string.ok))

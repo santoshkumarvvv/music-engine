@@ -71,13 +71,13 @@ class MusicDatabase(
         }
     }
 
-    fun saveLivePlaylist(
+    suspend fun saveLivePlaylist(
         id: String,
         name: String,
         tracks: List<com.mikasa.music.models.MediaMetadata>,
         thumbnailUrl: String?,
         toggle: Boolean,
-    ) = kotlinx.coroutines.runBlocking { withTransaction {
+    ) = withTransaction {
         val type = requireNotNull(com.mikasa.music.db.entities.GeneratedPlaylist.fromId(id))
         val current = playlistBlocking(id)?.playlist
         if (toggle && current?.bookmarkedAt != null) {
@@ -105,7 +105,7 @@ class MusicDatabase(
             }
             insert(PlaylistSongMap(playlistId = id, songId = track.id, position = index))
         }
-    } }
+    }
 
     suspend fun restoreMissingSongArtists(
         songId: String,

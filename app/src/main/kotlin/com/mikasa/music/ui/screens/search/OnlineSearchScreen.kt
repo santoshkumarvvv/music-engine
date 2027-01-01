@@ -126,6 +126,7 @@ import com.mikasa.music.utils.distinctSearchHistoryEntries
 import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.OnlineSearchSuggestionViewModel
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
@@ -321,7 +322,7 @@ fun OnlineSearchScreen(
                                     explicitTrack = item.isExplicitSong(),
                                     onClick = {
                                         if (!pauseSearchHistory) {
-                                            coroutineScope.launch {
+                                            coroutineScope.launch(Dispatchers.IO) {
                                                 database.recordSearchHistoryOpen(query, item)
                                             }
                                         }
@@ -506,7 +507,7 @@ fun OnlineSearchScreen(
                                 val artistId = history.itemId
                                 if (!artistId.isNullOrBlank()) {
                                     val artistName = history.title?.takeIf(String::isNotBlank) ?: history.query
-                                    coroutineScope.launch {
+                                    coroutineScope.launch(Dispatchers.IO) {
                                         database.recordArtistSearchHistoryOpen(artistId, artistName, history.thumbnailUrl)
                                     }
                                     onDismiss()
@@ -528,7 +529,7 @@ fun OnlineSearchScreen(
                         }
                     },
                     onDelete = {
-                        coroutineScope.launch {
+                        coroutineScope.launch(Dispatchers.IO) {
                             database.searchHistoryRepository.delete(history)
                         }
                     },
@@ -671,7 +672,7 @@ fun OnlineSearchScreen(
                                 explicitTrack = item.isExplicitSong(),
                                 onClick = {
                                     if (!pauseSearchHistory)
-                                        coroutineScope.launch {
+                                        coroutineScope.launch(Dispatchers.IO) {
                                             database.recordSearchHistoryOpen(query, item)
                                         }
                                     when (item) {

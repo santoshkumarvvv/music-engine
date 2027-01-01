@@ -49,6 +49,7 @@ import com.mikasa.music.ui.component.MikasaFolioSecondaryButton
 import com.mikasa.music.ui.component.rubberBandOverscroll
 import com.mikasa.music.ui.utils.rememberReducedMotion
 import com.mikasa.music.utils.distinctSearchHistoryEntries
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -314,7 +315,7 @@ internal fun SearchRecallPanel(
                     item(key = "clear_search_history") {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                             MikasaFolioSecondaryButton(
-                                onClick = { coroutineScope.launch { database.searchHistoryRepository.clear() } },
+                                onClick = { coroutineScope.launch(Dispatchers.IO) { database.searchHistoryRepository.clear() } },
                                 modifier = Modifier.fillMaxWidth().requiredHeight(40.dp),
                             ) {
                                 Text(stringResource(R.string.mikasa_clear_search_history))

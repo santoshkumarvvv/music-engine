@@ -349,14 +349,14 @@ class PrimaryDatabaseDaoAdapter(
 
     override suspend fun insertSearchHistory(item: SearchHistory) {
         withContext(Dispatchers.IO) {
-            primaryDb.query { insert(PrimarySearchHistory(query = item.query)) }
+            primaryDb.insert(PrimarySearchHistory(query = item.query))
         }
     }
 
     override suspend fun deleteSearchHistory(query: String) {
         withContext(Dispatchers.IO) {
             val matching = primaryDb.searchHistory(query).first()
-            primaryDb.query {
+            primaryDb.withTransaction {
                 matching.filter { it.query == query }.forEach { delete(it) }
             }
         }
@@ -364,7 +364,7 @@ class PrimaryDatabaseDaoAdapter(
 
     override suspend fun clearSearchHistory() {
         withContext(Dispatchers.IO) {
-            primaryDb.query { clearSearchHistory() }
+            primaryDb.clearSearchHistory()
         }
     }
 

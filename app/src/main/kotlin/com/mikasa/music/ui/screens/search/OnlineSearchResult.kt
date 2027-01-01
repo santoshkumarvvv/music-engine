@@ -122,6 +122,7 @@ import com.mikasa.music.utils.rememberPreference
 import com.mikasa.music.viewmodels.OnlineSearchViewModel
 import java.net.URLDecoder
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 internal fun PlaylistItem.searchPlaylistRoute() =
@@ -402,7 +403,7 @@ fun OnlineSearchResultsBody(
                             explicitTrack = item.isExplicitSong(),
                             onClick = {
                                     if (!pauseSearchHistory) {
-                                        coroutineScope.launch {
+                                        coroutineScope.launch(Dispatchers.IO) {
                                             database.recordSearchHistoryOpen(viewModel.query, item)
                                         }
                                     }
@@ -504,7 +505,7 @@ fun OnlineSearchResultsBody(
                                 explicitTrack = rowItem.isExplicitSong(),
                                 onClick = {
                                     if (!pauseSearchHistory) {
-                                        coroutineScope.launch {
+                                        coroutineScope.launch(Dispatchers.IO) {
                                             database.recordSearchHistoryOpen(viewModel.query, rowItem)
                                         }
                                     }

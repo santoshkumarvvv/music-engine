@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -100,6 +101,7 @@ constructor(
                 val order = database.albumArtistMaps(albumId).associate { it.artistId to it.order }
                 album.copy(artists = album.artists.sortedBy { order[it.id] ?: Int.MAX_VALUE })
             }
+            .flowOn(Dispatchers.IO)
             .onEach { album ->
                 if (album == null) snapshots.remove(albumId) else snapshots.put(albumId, album)
             }

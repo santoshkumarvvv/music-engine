@@ -426,7 +426,7 @@ fun SearchScreen(
             onSubmit = { handleSearch(it) },
             onComplete = ::acceptCompletion,
             onOpenArtist = { artistId, artistName, thumbnailUrl ->
-                coroutineScope.launch {
+                coroutineScope.launch(Dispatchers.IO) {
                     database.recordArtistSearchHistoryOpen(artistId, artistName, thumbnailUrl)
                 }
                 openSection(AppRoutes.artist(artistId))
@@ -436,7 +436,7 @@ fun SearchScreen(
             },
             onOpenItem = { item ->
                 if (!pauseSearchHistory) {
-                    coroutineScope.launch {
+                    coroutineScope.launch(Dispatchers.IO) {
                         database.recordSearchHistoryOpen(query.text, item)
                     }
                 }

@@ -300,25 +300,25 @@ interface DatabaseDao {
     fun categorySongMapsForPlaylist(playlistId: String): Flow<List<PlaylistCategorySongMap>>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insert(category: PlaylistCategoryEntity)
+    suspend fun insert(category: PlaylistCategoryEntity)
 
     @Update
-    fun update(category: PlaylistCategoryEntity)
+    suspend fun update(category: PlaylistCategoryEntity)
 
     @Delete
-    fun delete(category: PlaylistCategoryEntity)
+    suspend fun delete(category: PlaylistCategoryEntity)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insertCategorySongMaps(maps: List<PlaylistCategorySongMap>)
+    suspend fun insertCategorySongMaps(maps: List<PlaylistCategorySongMap>)
 
     @Query("DELETE FROM playlist_category_song_map WHERE categoryId = :categoryId")
-    fun deleteCategorySongMaps(categoryId: String)
+    suspend fun deleteCategorySongMaps(categoryId: String)
 
     @Query("UPDATE playlist_category SET position = :position WHERE id = :categoryId")
-    fun updateCategoryPosition(categoryId: String, position: Int)
+    suspend fun updateCategoryPosition(categoryId: String, position: Int)
 
     @Query("DELETE FROM playlist_category WHERE playlistId = :playlistId")
-    fun deleteCategoriesForPlaylist(playlistId: String)
+    suspend fun deleteCategoriesForPlaylist(playlistId: String)
 
     @Transaction
     @Query(
@@ -1797,7 +1797,7 @@ interface DatabaseDao {
 
     @Transaction
     @Query("DELETE FROM search_history")
-    fun clearSearchHistory()
+    suspend fun clearSearchHistory()
 
     @Transaction
     @Query("SELECT * FROM recognition_history ORDER BY recognizedAt DESC")
@@ -1813,21 +1813,21 @@ interface DatabaseDao {
 
     @Transaction
     @Query("DELETE FROM recognition_history")
-    fun clearRecognitionHistory()
+    suspend fun clearRecognitionHistory()
 
     @Transaction
     @Query("DELETE FROM recognition_history WHERE id = :id")
-    fun deleteRecognitionHistoryById(id: Long)
+    suspend fun deleteRecognitionHistoryById(id: Long)
 
     @Transaction
     @Query("UPDATE recognition_history SET liked = :liked WHERE id = :id")
-    fun updateRecognitionHistoryLiked(id: Long, liked: Boolean)
+    suspend fun updateRecognitionHistoryLiked(id: Long, liked: Boolean)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(recognitionHistory: RecognitionHistory): Long
+    suspend fun insert(recognitionHistory: RecognitionHistory): Long
 
     @Delete
-    fun delete(recognitionHistory: RecognitionHistory)
+    suspend fun delete(recognitionHistory: RecognitionHistory)
 
     @Query("UPDATE song SET totalPlayTime = totalPlayTime + :playTime WHERE id = :songId")
     fun incrementTotalPlayTime(songId: String, playTime: Long)
@@ -1841,19 +1841,6 @@ interface DatabaseDao {
     suspend fun incrementPlayCountSuspend(songId: String) {
         val time = LocalDateTime.now().atOffset(ZoneOffset.UTC)
         val oldCount = getPlayCountByMonth(songId, time.year, time.monthValue).first()
-        if (oldCount <= 0) {
-            insert(PlayCountEntity(songId, time.year, time.monthValue, 0))
-        }
-        incrementPlayCount(songId, time.year, time.monthValue)
-    }
-
-    fun incrementPlayCount(songId: String) {
-        val time = LocalDateTime.now().atOffset(ZoneOffset.UTC)
-        var oldCount: Int
-        runBlocking {
-            oldCount = getPlayCountByMonth(songId, time.year, time.monthValue).first()
-        }
-
         if (oldCount <= 0) {
             insert(PlayCountEntity(songId, time.year, time.monthValue, 0))
         }
@@ -1957,16 +1944,16 @@ interface DatabaseDao {
     fun insert(map: PlaylistSongMap)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insertSearchHistoryRow(searchHistory: SearchHistory)
+    suspend fun insertSearchHistoryRow(searchHistory: SearchHistory)
 
     @Transaction
-    fun insert(searchHistory: SearchHistory) {
+    suspend fun insert(searchHistory: SearchHistory) {
         insertSearchHistoryRow(searchHistory)
         trimSearchHistory()
     }
 
     @Query("DELETE FROM search_history WHERE id NOT IN (SELECT id FROM search_history ORDER BY id DESC LIMIT 15)")
-    fun trimSearchHistory()
+    suspend fun trimSearchHistory()
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(event: Event)
@@ -1978,13 +1965,13 @@ interface DatabaseDao {
     fun insert(playCountEntity: PlayCountEntity): Long
 
     @Upsert
-    fun insert(setVideoIdEntity: SetVideoIdEntity)
+    suspend fun insert(setVideoIdEntity: SetVideoIdEntity)
 
     @Query("DELETE FROM set_video_id WHERE videoId NOT IN (SELECT videoId FROM set_video_id ORDER BY timestamp DESC LIMIT :limit)")
-    fun trimSetVideoIdCache(limit: Int)
+    suspend fun trimSetVideoIdCache(limit: Int)
 
     @Query("DELETE FROM set_video_id")
-    fun clearSetVideoIdCache()
+    suspend fun clearSetVideoIdCache()
 
     @Query("SELECT COUNT(*) FROM set_video_id")
     fun getSetVideoIdCount(): Int
@@ -2291,7 +2278,7 @@ interface DatabaseDao {
     fun delete(lyrics: LyricsEntity)
 
     @Delete
-    fun delete(searchHistory: SearchHistory)
+    suspend fun delete(searchHistory: SearchHistory)
 
     @Delete
     fun delete(event: Event)
@@ -2393,7 +2380,7 @@ interface DatabaseDao {
     fun artistAlbumsForArtists(artistIds: List<String>): Flow<List<Album>>
 
     @Query("DELETE FROM search_history WHERE itemId = :itemId AND itemType = :itemType")
-    fun deleteSearchHistoryForItem(itemId: String, itemType: String)
+    suspend fun deleteSearchHistoryForItem(itemId: String, itemType: String)
 
 
     @Query("SELECT EXISTS(SELECT 1 FROM song JOIN song_artist_map ON song.id = song_artist_map.songId WHERE song_artist_map.artistId = :artistId AND song.liked = 1)")
