@@ -4,7 +4,7 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'com.google.devtools.ksp'
     id 'com.google.dagger.hilt.android'
-    id 'com.google.gms.google-services'
+    id 'com.google.gms.google-services' apply true
 }
 
 android {
@@ -15,8 +15,8 @@ android {
         applicationId "com.mikasa.music"
         minSdk 24
         targetSdk 35
-        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 118
-        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.118"
+        versionCode project.hasProperty("versionCode") ? project.property("versionCode").toInteger() : 119
+        versionName project.hasProperty("versionName") ? project.property("versionName").toString() : "1.0.119"
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField "String", "LASTFM_API_KEY", "\"\""

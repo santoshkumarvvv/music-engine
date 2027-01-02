@@ -58,7 +58,7 @@ jobs:
       - name: Build Debug APK with gradlew
         run: |
           set -euo pipefail
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace -PversionName=1.0.118 -PversionCode=118
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace -PversionName=1.0.119 -PversionCode=119
           ls -la app/build/outputs/apk/debug/
           cp app/build/outputs/apk/debug/app-debug.apk app-debug.apk
           ls -lh app-debug.apk
@@ -66,7 +66,7 @@ jobs:
       - name: Upload Verified Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mikasa-debug-v1.0.118
+          name: mikasa-debug-v1.0.119
           path: app-debug.apk
           retention-days: 5
 
@@ -86,7 +86,7 @@ jobs:
           trap 'rm -f "$KS_TMP"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KS_TMP"
           export KEYSTORE_FILE="$KS_TMP"
-          ./gradlew clean assembleRelease --no-daemon --stacktrace -PversionName=1.0.118 -PversionCode=118
+          ./gradlew clean assembleRelease --no-daemon --stacktrace -PversionName=1.0.119 -PversionCode=119
           ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*-release*.apk app-release.apk
           ls -lh app-release.apk
@@ -128,20 +128,34 @@ jobs:
           grep -q "mipmap/ic_launcher" /tmp/apk_resources.txt
           grep -E "app_logo|splash_eye_blink|home_film_grain|widget_music_player|widget_turntable|ic_launcher" /tmp/apk_resources.txt | sed -n '1,30p' || true
 
+          echo "=== CHECK RELEASE NON-DEBUGGABLE & FIREBASE CONFIG ==="
+          "$BUILD_TOOLS/aapt2" dump xmltree app-release.apk --file AndroidManifest.xml > /tmp/release_manifest.txt
+          if grep -qE 'android:debuggable.*=true|android:debuggable.*0xffffffff' /tmp/release_manifest.txt; then
+            echo "::error::Release APK must NOT be debuggable!"
+            exit 1
+          fi
+          grep -n "debuggable" /tmp/release_manifest.txt || echo "android:debuggable not set (defaults to false in release APK)"
+          echo "=== CHECK BADGING DEBUGGABLE ==="
+          grep -n "application-debuggable" /tmp/apk_badging.txt || echo "application-debuggable absent (release non-debuggable)"
+          echo "=== CHECK FIREBASE RESOURCES ==="
+          grep -A 2 -E "string/project_id|string/google_app_id|string/gcm_defaultSenderId" /tmp/apk_resources.txt
+          grep -q "mikasa-music" /tmp/apk_resources.txt
+          grep -q "1:774560969791:android:9854a9e95d52ba43c2b48a" /tmp/apk_resources.txt
+
       - name: Upload Verified Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mikasa-release-v1.0.118
+          name: mikasa-release-v1.0.119
           path: app-release.apk
           retention-days: 5
 
-      - name: Publish Release v1.0.118
+      - name: Publish Release v1.0.119
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="v1.0.118"
+          TAG="v1.0.119"
           NOTES="Mikasa Release ${TAG}\n\nDirect APK Download:\nhttps://github.com/${{ github.repository }}/releases/download/${TAG}/app-release.apk"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" app-release.apk --clobber
